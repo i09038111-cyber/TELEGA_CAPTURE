@@ -74,13 +74,13 @@ class Store:
         """)
         self._migrate_identity()
 
-    def _load_raw(self, row):
+    def _load_raw(self, row, *, check_identity=True):
         path = self._object_path("raw", row["raw_sha"], row["raw_path"])
         payload = path.read_bytes()
         if sha256(payload).hexdigest() != row["raw_sha"]:
             raise IOError("Retained original failed SHA-256 verification")
         raw = json.loads(payload)
-        if row["content_sha"] is not None and fingerprint(raw) != row["content_sha"]:
+        if check_identity and row["content_sha"] is not None and fingerprint(raw) != row["content_sha"]:
             raise IOError("Retained original failed content identity verification")
         return raw
 
@@ -92,8 +92,16 @@ class Store:
             columns = {row[1] for row in self.db.execute("PRAGMA table_info(revisions)")}
             if "content_sha" not in columns:
                 self.db.execute("ALTER TABLE revisions ADD COLUMN content_sha TEXT")
-            for row in self.db.execute("SELECT * FROM revisions WHERE content_sha IS NULL"):
-                digest = fingerprint(self._load_raw(row))
+            previous = self.db.execute("SELECT value FROM metadata WHERE key='revision_identity'").fetchone()
+            previous_version = previous[0] if previous else None
+            if previous_version not in (None, "telegram-content-v1", IDENTITY_VERSION):
+                raise ValueError("Unsupported content identity version")
+            rehash_all = previous_version != IDENTITY_VERSION
+            query = "SELECT * FROM revisions" if rehash_all else "SELECT * FROM revisions WHERE content_sha IS NULL"
+            for row in self.db.execute(query):
+                # A version upgrade cannot validate retained v1 hashes as v2.
+                # The immutable full JSON and SHA-256 remain independently verified.
+                digest = fingerprint(self._load_raw(row, check_identity=not rehash_all))
                 self.db.execute("UPDATE revisions SET content_sha=? WHERE id=?", (digest, row["id"]))
             self.db.execute("CREATE INDEX IF NOT EXISTS content_lookup ON revisions(chat_id,message_id,content_sha)")
             self.db.execute("""CREATE TABLE IF NOT EXISTS observations (
