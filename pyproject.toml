@@ -7,7 +7,7 @@ name = "telega-capture"
 version = "0.1.0"
 description = "Resumable Telegram MTProto source archive for Termux"
 requires-python = ">=3.11"
-dependencies = ["Telethon>=1.37,<2"]
+dependencies = ["Telethon>=1.37,<2", "tzdata>=2024.1"]
 
 [project.scripts]
 telega-capture = "telega_capture.cli:main"
