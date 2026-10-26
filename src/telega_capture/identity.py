@@ -3,7 +3,7 @@ from hashlib import sha256
 import json
 
 
-IDENTITY_VERSION = "telegram-content-v1"
+IDENTITY_VERSION = "telegram-content-v2"
 MESSAGE_METRICS = frozenset({"views", "forwards", "reactions"})
 FILE_TYPES = frozenset({"Photo", "Document", "InputPhoto", "InputDocument"})
 REPLY_METRICS = frozenset({"replies", "replies_pts", "recent_repliers", "max_id", "read_max_id"})
@@ -27,6 +27,9 @@ def content(raw):
             ignored.update({"file_reference", "access_hash"})
         if value.get("_") == "MessageReplies":
             ignored.update(REPLY_METRICS)
+        if value.get("_") == "PollResults":
+            # Poll turnout is a live counter, not a change to the poll itself.
+            ignored.add("total_voters")
         result = {key: normalize(item) for key, item in value.items() if key not in ignored}
         # A counter-only reply object may appear after the first comment.
         if root and result.get("_") in ("Message", "MessageService"):
