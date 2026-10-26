@@ -55,7 +55,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="TELEGA_CAPTURE: Telegram MTProto source archive")
     parser.add_argument("--config", type=Path, default=Path("config.json"))
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("login", "sync", "status", "verify"):
+    for name in ("login", "sync", "status", "verify", "revision-audit"):
         sub.add_parser(name)
     audit = sub.add_parser("audit", help="Re-fetch a bounded ID interval; never advances checkpoint")
     audit.add_argument("--source", required=True, help="Exact source value from config")
@@ -74,6 +74,8 @@ def main(argv=None):
         store.bind_since(config.since)
         if args.command == "status":
             emit(store.report())
+        elif args.command == "revision-audit":
+            emit(store.revision_audit())
         elif args.command == "verify":
             errors = store.verify()
             emit({"ok": not errors, "errors": errors})

@@ -250,7 +250,7 @@ class ConfigAndCliTests(unittest.TestCase):
             path = Path(tmp) / "config.json"
             path.write_text('{"sources": ["@test"]}')
             with patch.dict(os.environ, {}, clear=True), patch("telega_capture.cli.online", side_effect=AssertionError("online")):
-                for command in ("status", "verify"):
+                for command in ("status", "verify", "revision-audit"):
                     with redirect_stdout(StringIO()):
                         self.assertEqual(main(["--config", str(path), command]), 0)
 

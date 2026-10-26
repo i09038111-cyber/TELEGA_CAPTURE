@@ -22,7 +22,7 @@ def main():
         print(f"Python {sys.version.split()[0]}; Telethon {telethon.__version__}; network blocked", flush=True)
         suite = unittest.defaultTestLoader.discover(str(ROOT / "tests"))
         result = unittest.TextTestRunner(verbosity=2).run(suite)
-    return 0 if result.wasSuccessful() and not result.skipped and result.testsRun >= 18 else 1
+    return 0 if result.wasSuccessful() and not result.skipped and result.testsRun >= 60 else 1
 
 
 if __name__ == "__main__":
