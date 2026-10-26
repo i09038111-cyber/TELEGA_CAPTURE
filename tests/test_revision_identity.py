@@ -20,6 +20,17 @@ def raw(mid=1, text="Ставка 2.10", views=1):
             "entities": [], "media": None, "reply_to": None}
 
 
+def poll_raw(total_voters=1):
+    snapshot = raw()
+    snapshot["media"] = {
+        "_": "MessageMediaPoll",
+        "poll": {"_": "Poll", "id": 91, "question": {"_": "TextWithEntities", "text": "Which?"},
+                 "answers": [{"_": "PollAnswer", "text": {"text": "A"}, "option": "A"}]},
+        "results": {"_": "PollResults", "total_voters": total_voters,
+                    "results": [{"_": "PollAnswerVoters", "option": "A", "voters": 1}]}}
+    return snapshot
+
+
 class Snapshot(Message):
     def __init__(self, snapshot, media=False):
         super().__init__(snapshot["id"], snapshot["message"], media=media)
@@ -52,6 +63,14 @@ class RevisionIdentityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, {"new_revisions": 1, "checkpoint": 437})
         report = self.store.report()[0]
         self.assertEqual((report["messages"], report["revisions"], report["raw_snapshots"]), (437, 437, 437))
+        self.assertEqual(self.store.verify(), [])
+
+    async def test_poll_turnout_updates_do_not_create_revisions(self):
+        self.assertTrue(await self.collector.capture(None, -1, Snapshot(poll_raw(1))))
+        self.assertFalse(await self.collector.capture(None, -1, Snapshot(poll_raw(2))))
+        self.assertEqual(self.store.report()[0]["revisions"], 1)
+        self.assertEqual(self.store.report()[0]["raw_snapshots"], 1)
+        self.assertEqual(self.store.report()[0]["metadata_only_observations"], 1)
         self.assertEqual(self.store.verify(), [])
 
     async def test_repeated_counter_updates_do_not_create_raw_objects(self):
@@ -208,6 +227,17 @@ class NormalizationTests(unittest.TestCase):
         other["media"] = {"_": "UnknownType", "file_reference": "different"}
         self.assertNotEqual(fingerprint(raw()), fingerprint(other))
 
+    def test_poll_turnout_is_telemetry_but_poll_definition_and_results_are_significant(self):
+        first = poll_raw(1)
+        later = poll_raw(999)
+        self.assertEqual(fingerprint(first), fingerprint(later))
+        self.assertEqual(content(later)["media"]["results"]["results"][0]["voters"], 1)
+        later["media"]["poll"]["question"]["text"] = "Changed question"
+        self.assertNotEqual(fingerprint(first), fingerprint(later))
+        later = poll_raw(999)
+        later["media"]["results"]["results"][0]["voters"] = 2
+        self.assertNotEqual(fingerprint(first), fingerprint(later))
+
     def test_content_normalization_never_mutates_raw(self):
         snapshot = raw()
         before = deepcopy(snapshot)
@@ -287,6 +317,35 @@ class MigrationTests(unittest.TestCase):
             try:
                 self.assertEqual(reopened.report()[0]["revisions"], 2)
                 self.assertEqual(reopened.db.execute("PRAGMA user_version").fetchone()[0], 2)
+            finally:
+                reopened.close()
+
+    def test_prior_identity_migrates_poll_turnout_without_losing_originals(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "legacy"
+            make_v1(root, [poll_raw(1), poll_raw(2)])
+            retained = {p.relative_to(root): p.read_bytes() for p in (root / "raw").glob("*/*")}
+            with sqlite3.connect(root / "capture.sqlite3") as db:
+                db.execute("ALTER TABLE revisions ADD COLUMN content_sha TEXT")
+                db.execute("UPDATE revisions SET content_sha=?", ("old-version-hash",))
+                db.execute("INSERT INTO metadata VALUES (?,?)", ("revision_identity", "telegram-content-v1"))
+                db.execute("PRAGMA user_version=2")
+            store = Store(root)
+            try:
+                report = store.report()[0]
+                self.assertEqual((report["messages"], report["revisions"], report["raw_snapshots"]), (1, 1, 2))
+                self.assertEqual(report["legacy_metadata_snapshots"], 1)
+                self.assertEqual(store.db.execute("SELECT value FROM metadata WHERE key='revision_identity'").fetchone()[0],
+                                 "telegram-content-v2")
+                self.assertEqual(store.db.execute("SELECT COUNT(DISTINCT content_sha) FROM revisions").fetchone()[0], 1)
+                self.assertEqual(store.verify(), [])
+            finally:
+                store.close()
+            self.assertEqual(retained, {p.relative_to(root): p.read_bytes() for p in (root / "raw").glob("*/*")})
+            reopened = Store(root)
+            try:
+                self.assertEqual(reopened.report()[0]["revisions"], 1)
+                self.assertEqual(reopened.verify(), [])
             finally:
                 reopened.close()
 
