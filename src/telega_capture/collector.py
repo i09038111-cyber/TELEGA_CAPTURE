@@ -21,6 +21,10 @@ class Collector:
         if downloadable:
             key = f"{type(downloadable).__name__}:{downloadable.id}"
             media = self.store.cached_media(chat_id, message.id, key)
+            if media is not None:
+                # The bytes may be unchanged while the document name was edited.
+                name = getattr(getattr(message, "file", None), "name", None)
+                media = (media[0], media[1], name or media[2])
             if media is None:
                 with self.store.staging() as tmp:
                     # An existing fixed filename prevents the transport from using
@@ -28,7 +32,7 @@ class Collector:
                     target = tmp / "payload"
                     target.touch(mode=0o600)
                     filename = await self.client.download_media(message, file=str(target))
-                    if not filename or not Path(filename).is_file():
+                    if target.is_symlink() or not filename or not Path(filename).is_file():
                         raise IOError(f"media download incomplete for {chat_id}/{message.id}")
                     if Path(filename).resolve() != target.resolve():
                         raise IOError("transport returned an unexpected media path")

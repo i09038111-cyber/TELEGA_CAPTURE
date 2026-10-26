@@ -8,6 +8,7 @@ import os
 import sqlite3
 import tempfile
 import fcntl
+import re
 
 
 def utcnow():
@@ -16,15 +17,35 @@ def utcnow():
 
 class Store:
     def __init__(self, root: Path):
+        root = root.resolve()
         self.root = root
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.lock = (root / "capture.lock").open("a")
+        root.chmod(0o700)
+        self.db = None
+        fd = os.open(root / "capture.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        self.lock = os.fdopen(fd, "a")
         try:
             fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             self.lock.close()
             raise RuntimeError("Another capture process is using this data directory") from None
-        self.db = sqlite3.connect(root / "capture.sqlite3")
+        try:
+            database = root / "capture.sqlite3"
+            if any((root / name).is_symlink() for name in (
+                "capture.sqlite3", "capture.sqlite3-wal", "capture.sqlite3-shm"
+            )):
+                raise ValueError("Unsafe database path")
+            self.db = sqlite3.connect(database)
+            database.chmod(0o600)
+            version = self.db.execute("PRAGMA user_version").fetchone()[0]
+            if version not in (0, 1):
+                raise ValueError("Unsupported database schema version")
+            self._initialize()
+        except BaseException:
+            self.close()
+            raise
+
+    def _initialize(self):
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")
@@ -52,8 +73,11 @@ class Store:
         """)
 
     def close(self):
-        self.db.close()
-        self.lock.close()
+        if self.db is not None:
+            self.db.close()
+            self.db = None
+        if not self.lock.closed:
+            self.lock.close()
 
     def bind_since(self, since):
         value = since.isoformat()
@@ -75,16 +99,16 @@ class Store:
     @contextmanager
     def staging(self):
         folder = self.root / "staging"
-        folder.mkdir(exist_ok=True, mode=0o700)
+        self._ensure_directory(folder)
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
             yield Path(tmp)
 
     def put_bytes(self, payload: bytes, kind: str):
         digest = sha256(payload).hexdigest()
         rel = Path(kind) / digest[:2] / digest
-        target = self.root / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if not target.exists():
+        target = self._object_path(kind, digest, rel.as_posix())
+        self._ensure_directory(target.parent)
+        if not self._matches(target, digest):
             fd, name = tempfile.mkstemp(dir=target.parent)
             try:
                 with os.fdopen(fd, "wb") as stream:
@@ -92,10 +116,47 @@ class Store:
                     stream.flush()
                     os.fsync(stream.fileno())
                 os.replace(name, target)
-                self._sync_dir(target.parent)
             finally:
                 Path(name).unlink(missing_ok=True)
+        self._sync_dir(target.parent)
         return digest, rel.as_posix()
+
+    def _ensure_directory(self, path):
+        current = self.root
+        for part in path.relative_to(self.root).parts:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError("Unsafe storage directory")
+            if not current.exists():
+                current.mkdir(mode=0o700)
+                self._sync_dir(current.parent)
+
+    def _object_path(self, kind, digest, rel):
+        if kind not in ("raw", "blobs") or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError("Unsafe object digest")
+        expected = Path(kind) / digest[:2] / digest
+        if rel != expected.as_posix():
+            raise ValueError("Unsafe object path")
+        current = self.root
+        for part in expected.parts:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError("Unsafe object symlink")
+        return current
+
+    @staticmethod
+    def _hash_file(path):
+        digest = sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+
+    def _matches(self, path, digest):
+        try:
+            return self._hash_file(path) == digest
+        except FileNotFoundError:
+            return False
 
     @staticmethod
     def _sync_dir(path):
@@ -107,19 +168,16 @@ class Store:
 
     def put_file(self, path: Path):
         # Stream large archives: never load an attachment into RAM.
-        digest = sha256()
-        with path.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
-        hex_digest = digest.hexdigest()
+        hex_digest = self._hash_file(path)
         rel = Path("blobs") / hex_digest[:2] / hex_digest
-        target = self.root / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if not target.exists():
+        target = self._object_path("blobs", hex_digest, rel.as_posix())
+        self._ensure_directory(target.parent)
+        if not self._matches(target, hex_digest):
+            path.chmod(0o600)
             with path.open("rb") as stream:
                 os.fsync(stream.fileno())
             os.replace(path, target)
-            self._sync_dir(target.parent)
+        self._sync_dir(target.parent)
         return hex_digest, rel.as_posix()
 
     def cached_media(self, chat_id, message_id, key):
@@ -127,7 +185,7 @@ class Store:
             "SELECT media_sha,media_path,media_name FROM revisions "
             "WHERE chat_id=? AND message_id=? AND media_key=? AND media_sha IS NOT NULL "
             "ORDER BY id DESC LIMIT 1", (chat_id, message_id, key)).fetchone()
-        if row and (self.root / row["media_path"]).is_file():
+        if row and self._matches(self._object_path("blobs", row["media_sha"], row["media_path"]), row["media_sha"]):
             return tuple(row)
         return None
 
@@ -187,17 +245,17 @@ class Store:
         integrity = self.db.execute("PRAGMA integrity_check").fetchone()[0]
         if integrity != "ok":
             errors.append({"database": integrity})
+        for row in self.db.execute("PRAGMA foreign_key_check"):
+            errors.append({"foreign_key": list(row)})
         for kind in ("raw", "media"):
             for row in self.db.execute(f"SELECT DISTINCT {kind}_sha,{kind}_path FROM revisions WHERE {kind}_sha IS NOT NULL"):
                 digest, rel = row
-                path = self.root / rel
-                actual = sha256()
                 try:
-                    with path.open("rb") as stream:
-                        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                            actual.update(chunk)
-                    if actual.hexdigest() != digest:
+                    path = self._object_path("raw" if kind == "raw" else "blobs", digest, rel)
+                    if self._hash_file(path) != digest:
                         errors.append({"path": rel, "error": "sha256 mismatch"})
+                except ValueError:
+                    errors.append({"path": rel, "error": "unsafe object path"})
                 except OSError:
                     errors.append({"path": rel, "error": "missing or unreadable"})
         return errors
