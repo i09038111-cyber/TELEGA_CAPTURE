@@ -55,4 +55,12 @@ UI Telegram — реакции, просмотры, комментарии, сч
 
 ## Текущая реализация
 
-Чистая функция `telega_capture.parser.parse_message(message, source_chat_id=..., source_revision_id=..., ocr_blocks=...)` принимает Telethon JSON и OCR-блоки вида `{text, media_sha, engine, version, confidence}`. Она возвращает кандидаты без записи в базу. Извлечение намеренно консервативно: неразобранные поля остаются пустыми; неоднозначные суммы и общий коэффициент получают warning. CLI и хранилище сборщика пока не подключаются к парсеру.
+Чистая функция `telega_capture.parser.parse_message(message, source_chat_id=..., source_revision_id=..., ocr_blocks=...)` принимает Telethon JSON и OCR-блоки вида `{text, media_sha, engine, version, confidence}`. Она возвращает кандидаты без записи в базу. Команда `parse-json` запускает её на одном архивном JSON-снимке и печатает результат в stdout:
+
+```bash
+telega-capture parse-json --input data/raw/ab/<sha256>
+telega-capture parse-json --input data/raw/ab/<sha256> \
+  --ocr-json ocr.json --source-chat-id=-1001326889073 --source-revision-id=123
+```
+
+OCR-файл — JSON-массив блоков или объект вида `{"blocks": [...]}`. Команда не читает конфигурацию, не открывает SQLite, не меняет архив и не подключается к Telegram. Извлечение намеренно консервативно: неразобранные поля остаются пустыми; неоднозначные суммы и общий коэффициент получают warning.
