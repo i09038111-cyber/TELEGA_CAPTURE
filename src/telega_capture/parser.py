@@ -38,8 +38,8 @@ _CURRENCY_AMOUNT = re.compile(
     re.IGNORECASE,
 )
 _TOTAL_ODDS = re.compile(
-    rf"(?:общий\s+коэфф(?:ициент)?|экспресс\s+кф|кф|коэфф(?:ициент)?|odds)"
-    rf"\s*[:：-]?\s*({_ODDS})",
+    rf"(?:общий\\s+коэфф(?:ициент)?|экспресс\\s+кф|коэфф(?:ициент)?\\s+экспресса|total\\s+odds)"
+    rf"\\s*[:：-]?\\s*({_ODDS})",
     re.IGNORECASE,
 )
 _EVENT_DATE = re.compile(
@@ -58,6 +58,12 @@ _REMOVAL_EVENT = re.compile(
 )
 _SLIP_HEADER = re.compile(r"\b(?:одинар|экспресс)\b", re.IGNORECASE)
 _EXPLICIT_KF = re.compile(rf"(?:кф|коэфф(?:ициент)?|odds)\s*[:：-]?\s*({_ODDS})", re.IGNORECASE)
+
+_BOOKMAKER = re.compile(
+    r"\\b(?:мелбет|лига\\s+ставок|фонбет|winline|bet365|parimatch)\\b",
+    re.IGNORECASE,
+)
+
 
 
 def _text(value: Any) -> str:
@@ -88,14 +94,17 @@ def _decimal(value: str) -> str | None:
 
 def _values(pattern: re.Pattern[str], text: str, source: Mapping[str, Any], field: str) -> list[dict[str, Any]]:
     found = []
+    lines = text.splitlines()
     for match in pattern.finditer(text):
         raw = match.group(1)
+        line_index = text[:match.start()].count("\\n")
         found.append({
             "value": _decimal(raw),
             "raw": raw,
             "source": source["source"],
             "media_sha": source.get("media_sha"),
-            "line": text.splitlines()[0] if text.splitlines() else "",
+            "line_index": line_index + 1,
+            "line": lines[line_index] if line_index < len(lines) else "",
             "field": field,
         })
     return [item for item in found if item["value"] is not None]
@@ -115,6 +124,7 @@ def _pair_in_line(line: str) -> str | None:
     # Bookmaker slips may put score/time before the event, separated by a pipe.
     segments = re.split(r"[|｜]", line)
     for segment in reversed(segments):
+        segment = re.sub(r"^\\s*(?:\\d{1,2}:\\d{1,2}\\s*)+", "", segment.strip())
         match = _PAIR.search(segment)
         if match:
             left = match.group("left").strip(" •|")
@@ -224,16 +234,25 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             leg["warnings"] = [status["warning"]]
         else:
             leg["warnings"] = []
-        for context_line in lines[max(0, line_index - 2):min(len(lines), line_index + 3)]:
-            if leg["event_time_raw"] is None:
-                date = _EVENT_DATE.search(context_line)
-                if date:
-                    leg["event_time_raw"] = date.group(0)
-            if leg["live"] and leg["score_raw"] is None:
-                score = _SCORE.search(context_line)
+        context = lines[max(0, line_index - 2):min(len(lines), line_index + 4)]
+        leg["live"] = any(re.search(r"\\blive\\b", item, re.IGNORECASE) for item in context)
+        date_line = next((
+            item for item in context
+            if _EVENT_DATE.search(item) and re.search(r"не\\s+рассчитан|unsettled", item, re.IGNORECASE)
+        ), None)
+        if date_line:
+            date = _EVENT_DATE.search(date_line)
+            leg["event_time_raw"] = date.group(0) if date else None
+        elif event_index is not None:
+            date = _EVENT_DATE.search(lines[event_index])
+            leg["event_time_raw"] = date.group(0) if date else None
+        if leg["live"]:
+            for context_line in context:
+                score = re.search(r"\\|\\s*(\\d{1,2}:\\d{1,2})\\b|\\b(\\d{1,2}:\\d{1,2})\\s*\\(", context_line)
                 if score:
-                    leg["score_raw"] = score.group(1)
-        legs.append(leg)
+                    leg["score_raw"] = score.group(1) or score.group(2)
+                    break
+        legs.append(leg)        legs.append(leg)
     return legs
 
 
@@ -254,6 +273,11 @@ def _source_texts(message: Mapping[str, Any], ocr_blocks: Sequence[Mapping[str, 
                 "confidence": block.get("confidence"),
             })
     return sources
+
+
+def _bookmaker(text: str) -> str | None:
+    match = _BOOKMAKER.search(text)
+    return match.group(0) if match else None
 
 
 def _classify(all_text: str, legs: list[dict[str, Any]]) -> str:
@@ -349,6 +373,8 @@ def parse_message(
         "stake": fields.get("stake"),
         "possible_payout": fields.get("possible_payout"),
         "total_odds": fields.get("total_odds"),
+        "bookmaker": _bookmaker(all_text),
+        "cashout_offer": bool(_CASHOUT_OFFER.search(all_text)),
         "reported_status": reported_outcomes,
         "evidence": fields.get("evidence", {}),
         "ocr": ocr_metadata,
