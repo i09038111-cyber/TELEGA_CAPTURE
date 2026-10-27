@@ -4,7 +4,11 @@ import getpass
 import json
 import os
 from pathlib import Path
+import shutil
+import sqlite3
 import sys
+import tempfile
+from hashlib import sha256
 
 from .collector import Collector
 from .config import Config
@@ -51,6 +55,84 @@ async def online(args, config, store):
         await client.disconnect()
 
 
+def parse_archive(args):
+    root = args.data_dir.expanduser().resolve()
+    output = args.output.expanduser().resolve()
+    if output == root or root in output.parents:
+        raise ValueError("Parser output must be outside the capture data directory")
+    database = root / "capture.sqlite3"
+    if database.is_symlink() or not database.is_file():
+        raise ValueError("Capture database is missing or unsafe")
+    connection = sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)
+    connection.row_factory = sqlite3.Row
+    temp_path = None
+    published = False
+    count = 0
+    try:
+        rows = connection.execute(
+            "SELECT m.chat_id,m.message_id,r.id,r.raw_sha,r.raw_path "
+            "FROM messages m JOIN revisions r ON r.id=m.revision_id "
+            "WHERE m.chat_id=? ORDER BY m.message_id",
+            (args.chat_id,),
+        )
+        output.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp_name = tempfile.mkstemp(prefix=".telega-parse-", dir=output.parent)
+        temp_path = Path(temp_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            for row in rows:
+                digest = row["raw_sha"]
+                expected = f"raw/{digest[:2]}/{digest}"
+                if (
+                    not isinstance(digest, str)
+                    or len(digest) != 64
+                    or any(char not in "0123456789abcdef" for char in digest)
+                    or row["raw_path"] != expected
+                ):
+                    raise ValueError(f"Unsafe archived object for message {row['message_id']}")
+                raw_path = root / expected
+                if any(part.is_symlink() for part in (root / "raw", root / "raw" / digest[:2], raw_path)):
+                    raise ValueError(f"Unsafe archived object for message {row['message_id']}")
+                payload = raw_path.read_bytes()
+                if sha256(payload).hexdigest() != digest:
+                    raise ValueError(f"Archived JSON hash mismatch for message {row['message_id']}")
+                message = json.loads(payload)
+                if not isinstance(message, dict):
+                    raise ValueError(f"Invalid archived JSON for message {row['message_id']}")
+                result = parse_message(
+                    message,
+                    source_chat_id=row["chat_id"],
+                    source_revision_id=row["id"],
+                )
+                stream.write(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n")
+                count += 1
+            stream.flush()
+            os.fsync(stream.fileno())
+        fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as destination, temp_path.open("rb") as source:
+                shutil.copyfileobj(source, destination)
+                destination.flush()
+                os.fsync(destination.fileno())
+            published = True
+        except BaseException:
+            output.unlink(missing_ok=True)
+            raise
+        dir_fd = os.open(output.parent, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+        emit({"chat_id": args.chat_id, "parsed_messages": count, "output": str(output)})
+        return 0
+    finally:
+        connection.close()
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+        if not published:
+            # The destination is created only after every archived message parsed.
+            pass
+
+
 def main(argv=None):
     os.umask(0o077)
     parser = argparse.ArgumentParser(description="TELEGA_CAPTURE: Telegram MTProto source archive")
@@ -67,9 +149,15 @@ def main(argv=None):
     parse_json.add_argument("--ocr-json", type=Path, help="Optional OCR JSON list or object with a blocks list")
     parse_json.add_argument("--source-chat-id")
     parse_json.add_argument("--source-revision-id")
+    parse_archive_args = sub.add_parser("parse-archive", help="Parse current messages from a capture database into JSONL")
+    parse_archive_args.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
+    parse_archive_args.add_argument("--chat-id", type=int, required=True, help="Numeric Telegram chat ID")
+    parse_archive_args.add_argument("--output", type=Path, required=True, help="New JSONL output path outside data-dir")
     args = parser.parse_args(argv)
     store = None
     try:
+        if args.command == "parse-archive":
+            return parse_archive(args)
         if args.command == "parse-json":
             message = json.loads(args.input.read_text(encoding="utf-8"))
             if not isinstance(message, dict):
