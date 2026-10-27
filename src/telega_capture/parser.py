@@ -128,8 +128,10 @@ def _pair_in_line(line: str) -> str | None:
     for segment in reversed(segments):
         segment = re.sub(r"^\s*(?:\d{1,2}:\d{1,2}\s*)+", "", segment.strip())
         segment = re.split(
-            r"(?i)(?:\s+[.;]\s+|\s+(?=(?:итб|итм|тб|тм|фора|оз|кф|"
-            r"коэфф(?:ициент)?|коэффициент|ставка|сумма|\d{1,3}(?:[.,]\d{1,3})\s*$)))",
+            r"(?i)(?:[.;]\s+(?=(?:итб|итм|тб|тм|фора|оз|кф|"
+            r"коэфф(?:ициент)?|коэффициент|ставка|сумма)\b)|"
+            r"\s+(?=(?:итб|итм|тб|тм|фора|оз|кф|коэфф(?:ициент)?|"
+            r"коэффициент|ставка|сумма)\b))",
             segment,
             maxsplit=1,
         )[0]
@@ -208,16 +210,14 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
         odds, odds_index, odds_raw = _odds_for_line(lines, line_index, market_line)
         status = parse_outcome_line(market_line)
         status_index = line_index
-        if status["reported_status"] is None:
-            for candidate_index in range(line_index - 1, max(-1, line_index - 4), -1):
-                candidate_line = lines[candidate_index]
-                if _MARKET.search(candidate_line):
-                    break
-                candidate_status = parse_outcome_line(candidate_line)
-                if candidate_status["reported_status"] is not None:
-                    status = candidate_status
-                    status_index = candidate_index
-                    break
+        if status["reported_status"] is None and line_index > 0:
+            # OCR may move a marker onto its own immediately preceding line.
+            # A wider look-back can accidentally attach an outcome from a prior pick.
+            candidate_index = line_index - 1
+            candidate_status = parse_outcome_line(lines[candidate_index])
+            if candidate_status["reported_status"] is not None:
+                status = candidate_status
+                status_index = candidate_index
         market_evidence = {
             "source": source["source"],
             "media_sha": source.get("media_sha"),
