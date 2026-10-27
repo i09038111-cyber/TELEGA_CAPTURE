@@ -169,9 +169,22 @@ telega-capture parse-archive --data-dir data --chat-id=-1001326889073 --output p
 
 Команда читает базу и исходные JSON в режиме только чтения, проверяет SHA-256,
 сохраняет разные содержательные редакции отдельно и не перезаписывает существующий
-файл результата. Выходной JSONL должен находиться вне `data_dir`. Для OCR передайте
-sidecar через `--ocr-json`: JSON-массив блоков вида
-`{"media_sha":"<sha256>","text":"...","engine":"...","version":"...","confidence":0.9}`.
+файл результата. Выходной JSONL должен находиться вне `data_dir`. Для подготовки
+OCR список сохранённых файлов можно получить так:
+
+```bash
+telega-capture media-manifest --data-dir data --chat-id=-1001326889073 --output media.jsonl
+```
+
+Внешний OCR обрабатывает файл по `data/media_path` и формирует sidecar — JSON-массив
+блоков `{"media_sha":"<sha256>","text":"...","engine":"...","version":"...","confidence":0.9}`.
+Затем передайте его в пакетный разбор:
+
+```bash
+telega-capture parse-archive --data-dir data --chat-id=-1001326889073 \
+  --ocr-json ocr.json --output parsed-with-ocr.jsonl
+```
+
 Блоки связываются с редакциями по SHA-256 сохранённого медиа.
 
 ## Тесты
