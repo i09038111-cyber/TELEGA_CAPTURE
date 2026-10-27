@@ -34,7 +34,14 @@ def parse_outcome_line(line: str) -> dict[str, Any]:
     hits: list[tuple[str, str]] = []
     for status, patterns in _RULES:
         for pattern in patterns:
-            hits.extend((status, match.group(0)) for match in pattern.finditer(line))
+            for match in pattern.finditer(line):
+                if status == "WIN" and re.search(
+                    r"(?i)\b(?:возможный|потенциальный)\s*$",
+                    line[:match.start()],
+                ):
+                    # “Возможный выигрыш” describes a payout, not a settled result.
+                    continue
+                hits.append((status, match.group(0)))
 
     statuses = {status for status, _ in hits}
     evidence = [marker for _, marker in hits]
