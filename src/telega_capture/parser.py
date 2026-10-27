@@ -1,0 +1,356 @@
+"""Read-only extraction of bet candidates from Telegram text and OCR blocks."""
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from .outcomes import parse_outcome_line, parse_outcome_lines
+
+
+_NUMBER = r"(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:[.,]\d{1,2})?"
+_ODDS = r"\d{1,3}(?:[.,]\d{1,3})"
+_MARKET = re.compile(
+    r"(?:тотал|\bитб\s*\d?|\bитм\s*\d?|\bфора\s*\d?|\bф\s*\d|"
+    r"\bп[12]\b|\b1х\b|\bх2\b|\b12\b|\bоз\b|обе\s+забьют|"
+    r"не\s+проиграет|побед(?:а|ит)|\bтб\b|\bтм\b|"
+    r"\b(?:больше|меньше)\s*\(|>\s*\d)",
+    re.IGNORECASE,
+)
+_PAIR = re.compile(
+    r"(?P<left>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() ]{2,}?)\s*[-–—]\s*"
+    r"(?P<right>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() ]{2,})"
+)
+_COMPETITION = re.compile(
+    r"\b(?:лига|серия|чемпионат|кубок|league|cup|serie)\b",
+    re.IGNORECASE,
+)
+_STAKE_LABEL = re.compile(
+    rf"(?:сумма(?:\s+прогноза)?|ставка)\s*[:：-]?\s*({_NUMBER})",
+    re.IGNORECASE,
+)
+_PAYOUT_LABEL = re.compile(
+    rf"(?:возможный\s+выигрыш|выплат[аы]?|payout)\s*[:：-]?\s*({_NUMBER})",
+    re.IGNORECASE,
+)
+_CURRENCY_AMOUNT = re.compile(
+    rf"({_NUMBER})\s*(?:rub\b|руб(?:лей|ля|ль)?\b|р\.?\b)",
+    re.IGNORECASE,
+)
+_TOTAL_ODDS = re.compile(
+    rf"(?:общий\s+коэфф(?:ициент)?|экспресс\s+кф|кф|коэфф(?:ициент)?|odds)"
+    rf"\s*[:：-]?\s*({_ODDS})",
+    re.IGNORECASE,
+)
+_EVENT_DATE = re.compile(
+    r"\b\d{1,2}\.\d{1,2}\.\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?\b"
+)
+_DECIMAL_ONLY = re.compile(rf"^\s*({_ODDS})\s*$")
+_SCORE = re.compile(r"\b(\d{1,2}:\d{1,2})\b")
+_CASHOUT_CONFIRMED = re.compile(
+    r"(?:выкуплен[аоы]?|ставка\s+выкуплена|cash\s*out\s+(?:completed|accepted))",
+    re.IGNORECASE,
+)
+_CASHOUT_OFFER = re.compile(r"(?:выкупить\s+за|cash\s*out\s+for)", re.IGNORECASE)
+_REMOVAL_EVENT = re.compile(
+    r"(?:ставка\s+удалена|удаление\s+ставки|отмена\s+ставки)",
+    re.IGNORECASE,
+)
+_SLIP_HEADER = re.compile(r"\b(?:одинар|экспресс)\b", re.IGNORECASE)
+_EXPLICIT_KF = re.compile(rf"(?:кф|коэфф(?:ициент)?|odds)\s*[:：-]?\s*({_ODDS})", re.IGNORECASE)
+
+
+def _text(value: Any) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _decimal(value: str) -> str | None:
+    """Normalize a displayed numeric value without rounding it."""
+    value = re.sub(r"[ \u00a0]", "", value)
+    if not value:
+        return None
+    if "," in value and "." in value:
+        decimal_mark = "," if value.rfind(",") > value.rfind(".") else "."
+        thousands_mark = "." if decimal_mark == "," else ","
+        value = value.replace(thousands_mark, "").replace(decimal_mark, ".")
+    elif "," in value:
+        value = value.replace(",", ".")
+    try:
+        from decimal import Decimal, InvalidOperation
+
+        number = Decimal(value)
+    except (InvalidOperation, ValueError):
+        return None
+    if not number.is_finite():
+        return None
+    return format(number, "f")
+
+
+def _values(pattern: re.Pattern[str], text: str, source: Mapping[str, Any], field: str) -> list[dict[str, Any]]:
+    found = []
+    for match in pattern.finditer(text):
+        raw = match.group(1)
+        found.append({
+            "value": _decimal(raw),
+            "raw": raw,
+            "source": source["source"],
+            "media_sha": source.get("media_sha"),
+            "line": text.splitlines()[0] if text.splitlines() else "",
+            "field": field,
+        })
+    return [item for item in found if item["value"] is not None]
+
+
+def _select_field(candidates: list[dict[str, Any]], field: str, warnings: list[str]) -> dict[str, Any] | None:
+    if not candidates:
+        return None
+    values = {item["value"] for item in candidates}
+    if len(values) > 1:
+        warnings.append(f"ambiguous {field}: conflicting values found")
+        return None
+    return candidates[0]
+
+
+def _pair_in_line(line: str) -> str | None:
+    # Bookmaker slips may put score/time before the event, separated by a pipe.
+    segments = re.split(r"[|｜]", line)
+    for segment in reversed(segments):
+        match = _PAIR.search(segment)
+        if match:
+            left = match.group("left").strip(" •|")
+            right = match.group("right").strip(" •|")
+            if left and right:
+                return f"{left} - {right}"
+    match = _PAIR.search(line)
+    if match:
+        return f"{match.group('left').strip()} - {match.group('right').strip()}"
+    return None
+
+
+def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
+    return [(index, line.strip()) for index, line in enumerate(lines) if _MARKET.search(line)]
+
+
+def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None]:
+    for candidate_index in range(index, max(-1, index - 4), -1):
+        event = _pair_in_line(lines[candidate_index])
+        if event:
+            return event, candidate_index
+    return None, None
+
+
+def _nearest_competition(lines: list[str], index: int) -> str | None:
+    for candidate_index in range(index, max(-1, index - 5), -1):
+        line = lines[candidate_index].strip()
+        if _COMPETITION.search(line) and not _MARKET.search(line):
+            return line
+    return None
+
+
+def _odds_for_line(lines: list[str], index: int, line: str) -> tuple[str | None, int | None, str | None]:
+    explicit = _EXPLICIT_KF.search(line)
+    if explicit:
+        return _decimal(explicit.group(1)), index, explicit.group(0)
+    # In bookmaker cards the price is usually the final decimal on the market line.
+    trailing = re.search(rf"({_ODDS})\s*$", line)
+    if trailing:
+        raw = trailing.group(1)
+        # Avoid mistaking a market threshold such as Over (3.5) for the odds.
+        prefix = line[:trailing.start()].rstrip()
+        if not re.search(r"(?:больше|меньше|over|under|ит[бм])\s*\($", prefix, re.IGNORECASE):
+            return _decimal(raw), index, raw
+    for candidate_index in range(index + 1, min(len(lines), index + 3)):
+        match = _DECIMAL_ONLY.fullmatch(lines[candidate_index])
+        if match:
+            return _decimal(match.group(1)), candidate_index, match.group(1)
+    return None, None, None
+
+
+def _event_parts(event_line: str, market_line: str) -> tuple[str | None, str | None]:
+    event = _pair_in_line(event_line) if event_line else None
+    if event:
+        return event, None
+    # Player props may name a participant without a team pair.
+    prefix = re.split(r"(?i)(?:тотал|\bитб|\bитм|\bтб|\bтм|\bфора|\bп[12]\b|\bоз\b|>)", market_line, maxsplit=1)
+    participant = prefix[0].strip(" ✅🟩♻️🚫❌❎:.-") if len(prefix) > 1 else ""
+    return None, participant or None
+
+
+def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
+    lines = source["text"].splitlines()
+    markets = _market_lines(lines)
+    legs: list[dict[str, Any]] = []
+    for line_index, market_line in markets:
+        event, event_index = _nearest_event(lines, line_index)
+        event_line = lines[event_index] if event_index is not None else ""
+        event, participant = _event_parts(event_line, market_line)
+        odds, odds_index, odds_raw = _odds_for_line(lines, line_index, market_line)
+        status = parse_outcome_line(market_line)
+        market_evidence = {
+            "source": source["source"],
+            "media_sha": source.get("media_sha"),
+            "line_index": line_index + 1,
+            "text": market_line,
+        }
+        leg: dict[str, Any] = {
+            "event": event,
+            "participant": participant,
+            "competition": _nearest_competition(lines, line_index),
+            "market": market_line,
+            "selection": market_line,
+            "odds": odds,
+            "live": bool(re.search(r"\blive\b|\blive\s*[:：]", market_line, re.IGNORECASE)),
+            "event_time_raw": None,
+            "score_raw": None,
+            "reported_status": status["reported_status"],
+            "evidence": {"market": market_evidence},
+        }
+        if event_index is not None:
+            leg["evidence"]["event"] = {
+                "source": source["source"],
+                "media_sha": source.get("media_sha"),
+                "line_index": event_index + 1,
+                "text": lines[event_index],
+            }
+        if odds is not None and odds_index is not None:
+            leg["evidence"]["odds"] = {
+                "source": source["source"],
+                "media_sha": source.get("media_sha"),
+                "line_index": odds_index + 1,
+                "text": lines[odds_index],
+                "raw": odds_raw,
+            }
+        if status["warning"]:
+            leg["warnings"] = [status["warning"]]
+        else:
+            leg["warnings"] = []
+        for context_line in lines[max(0, line_index - 2):min(len(lines), line_index + 3)]:
+            if leg["event_time_raw"] is None:
+                date = _EVENT_DATE.search(context_line)
+                if date:
+                    leg["event_time_raw"] = date.group(0)
+            if leg["live"] and leg["score_raw"] is None:
+                score = _SCORE.search(context_line)
+                if score:
+                    leg["score_raw"] = score.group(1)
+        legs.append(leg)
+    return legs
+
+
+def _source_texts(message: Mapping[str, Any], ocr_blocks: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    sources = []
+    body = _text(message.get("message")) or _text(message.get("text"))
+    if body.strip():
+        sources.append({"source": "telegram_text", "text": body})
+    for block in ocr_blocks:
+        ocr_text = _text(block.get("text"))
+        if ocr_text.strip():
+            sources.append({
+                "source": "ocr",
+                "text": ocr_text,
+                "media_sha": block.get("media_sha"),
+                "ocr_engine": block.get("engine"),
+                "ocr_version": block.get("version"),
+                "confidence": block.get("confidence"),
+            })
+    return sources
+
+
+def _classify(all_text: str, legs: list[dict[str, Any]]) -> str:
+    if _REMOVAL_EVENT.search(all_text) or _CASHOUT_CONFIRMED.search(all_text):
+        return "cashout_or_removal"
+    if _SLIP_HEADER.search(all_text) or re.search(r"\d\s*→\s*\d", all_text):
+        return "bookmaker_slip"
+    if any(leg["reported_status"] in ("WIN", "REFUND", "LOSS") for leg in legs):
+        return "recap"
+    if len(legs) > 1:
+        return "text_list"
+    if legs:
+        return "tip_card"
+    if all_text.strip():
+        return "commentary"
+    return "unknown"
+
+
+def _outcome_lines(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    outcomes = []
+    for source in sources:
+        for item in parse_outcome_lines(source["text"]):
+            outcomes.append({
+                **item,
+                "source": source["source"],
+                "media_sha": source.get("media_sha"),
+            })
+    return outcomes
+
+
+def parse_message(
+    message: Mapping[str, Any],
+    *,
+    source_chat_id: int | str | None = None,
+    source_revision_id: int | str | None = None,
+    ocr_blocks: Sequence[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+    """Extract conservative bet candidates without mutating the source message.
+
+    Each OCR block should provide text and may include media_sha, engine, version,
+    and confidence. The caller supplies archive identifiers that are not part of
+    Telethon's serialized Message object.
+    """
+    sources = _source_texts(message, ocr_blocks)
+    all_text = "\n".join(source["text"] for source in sources)
+    legs = [leg for source in sources for leg in _extract_legs(source)]
+    warnings: list[str] = []
+
+    fields: dict[str, Any] = {}
+    for field, pattern in (
+        ("stake", _STAKE_LABEL),
+        ("possible_payout", _PAYOUT_LABEL),
+        ("total_odds", _TOTAL_ODDS),
+    ):
+        candidates = [item for source in sources for item in _values(pattern, source["text"], source, field)]
+        selected = _select_field(candidates, field, warnings)
+        fields[field] = selected["value"] if selected else None
+        if selected:
+            fields.setdefault("evidence", {})[field] = selected
+
+    # Receipt screenshots often show stake -> potential return without labels.
+    if fields["stake"] is None or fields["possible_payout"] is None:
+        arrow = re.search(rf"({_NUMBER})\s*→\s*({_NUMBER})", all_text)
+        if arrow:
+            if fields["stake"] is None:
+                fields["stake"] = _decimal(arrow.group(1))
+            if fields["possible_payout"] is None:
+                fields["possible_payout"] = _decimal(arrow.group(2))
+            fields.setdefault("evidence", {})["stake_payout_arrow"] = arrow.group(0)
+
+    # Text-list entries commonly end in an amount with a currency suffix.
+    if fields["stake"] is None:
+        currency_candidates = [
+            item for source in sources for item in _values(_CURRENCY_AMOUNT, source["text"], source, "stake")
+        ]
+        selected = _select_field(currency_candidates, "stake", warnings)
+        if selected:
+            fields["stake"] = selected["value"]
+            fields.setdefault("evidence", {})["stake"] = selected
+
+    record_type = _classify(all_text, legs)
+    ocr_metadata = [
+        {key: source.get(key) for key in ("media_sha", "ocr_engine", "ocr_version", "confidence")}
+        for source in sources if source["source"] == "ocr"
+    ]
+    reported_outcomes = _outcome_lines(sources)
+    return {
+        "source_chat_id": source_chat_id,
+        "source_message_id": message.get("id"),
+        "source_revision_id": source_revision_id,
+        "record_type": record_type,
+        "legs": legs,
+        "stake": fields.get("stake"),
+        "possible_payout": fields.get("possible_payout"),
+        "total_odds": fields.get("total_odds"),
+        "reported_status": reported_outcomes,
+        "evidence": fields.get("evidence", {}),
+        "ocr": ocr_metadata,
+        "warnings": warnings,
+    }
