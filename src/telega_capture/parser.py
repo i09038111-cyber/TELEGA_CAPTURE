@@ -404,11 +404,12 @@ def parse_message(
         for source in sources if source["source"] == "ocr"
     ]
     reported_outcomes = _outcome_lines(sources)
-    outcome_statuses = {
-        item["reported_status"] for item in reported_outcomes
-        if item["reported_status"] in ("WIN", "REFUND", "LOSS")
-    }
-    message_status = outcome_statuses.pop() if len(outcome_statuses) == 1 else "unknown"
+    outcome_statuses = {item["reported_status"] for item in reported_outcomes}
+    message_status = (
+        outcome_statuses.pop()
+        if len(outcome_statuses) == 1 and "unknown" not in outcome_statuses
+        else "unknown"
+    )
     return {
         "source_chat_id": source_chat_id,
         "source_message_id": message.get("id"),
