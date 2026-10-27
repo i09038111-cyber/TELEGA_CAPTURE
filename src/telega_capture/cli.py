@@ -148,7 +148,6 @@ def parse_archive(args):
                 shutil.copyfileobj(source, destination)
                 destination.flush()
                 os.fsync(destination.fileno())
-            published = True
         except BaseException:
             output.unlink(missing_ok=True)
             raise
