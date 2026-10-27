@@ -153,7 +153,7 @@ def main(argv=None):
     parse_json.add_argument("--ocr-json", type=Path, help="Optional OCR JSON list or object with a blocks list")
     parse_json.add_argument("--source-chat-id")
     parse_json.add_argument("--source-revision-id")
-    parse_archive_args = sub.add_parser("parse-archive", help="Parse current messages from a capture database into JSONL")
+    parse_archive_args = sub.add_parser("parse-archive", help="Parse distinct content revisions from a capture database into JSONL")
     parse_archive_args.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
     parse_archive_args.add_argument("--chat-id", type=int, required=True, help="Numeric Telegram chat ID")
     parse_archive_args.add_argument("--output", type=Path, required=True, help="New JSONL output path outside data-dir")
