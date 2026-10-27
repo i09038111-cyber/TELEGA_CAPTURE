@@ -77,6 +77,14 @@ def _load_ocr_index(path):
     return index
 
 
+def _file_sha256(path):
+    digest = sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def export_media_manifest(args):
     root = args.data_dir.expanduser().resolve()
     output = args.output.expanduser().resolve()
@@ -104,7 +112,8 @@ def export_media_manifest(args):
             for digest, rel_path in rows:
                 expected = f"blobs/{digest[:2]}/{digest}" if isinstance(digest, str) else ""
                 if (
-                    len(digest) != 64
+                    not isinstance(digest, str)
+                    or len(digest) != 64
                     or any(char not in "0123456789abcdef" for char in digest)
                     or rel_path != expected
                 ):
@@ -112,7 +121,7 @@ def export_media_manifest(args):
                 media_path = root / expected
                 if any(part.is_symlink() for part in (root / "blobs", root / "blobs" / digest[:2], media_path)):
                     raise ValueError("Unsafe archived media symlink")
-                if sha256(media_path.read_bytes()).hexdigest() != digest:
+                if _file_sha256(media_path) != digest:
                     raise ValueError(f"Archived media hash mismatch: {digest}")
                 stream.write(json.dumps({"media_sha": digest, "media_path": rel_path}, separators=(",", ":")) + "\n")
                 count += 1
