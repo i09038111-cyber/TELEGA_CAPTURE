@@ -57,6 +57,9 @@ _REMOVAL_EVENT = re.compile(
     re.IGNORECASE,
 )
 _SLIP_HEADER = re.compile(r"\b(?:одинар|экспресс)\b", re.IGNORECASE)
+_TELEGRAM_POST_LINK = re.compile(
+    r"(?i)(?:https?://)?(?:www\.)?t\.me/(?P<channel>[A-Za-z0-9_]+)/(?P<message_id>\d+)"
+)
 _EXPLICIT_KF = re.compile(rf"(?:кф|коэфф(?:ициент)?|odds)\s*[:：-]?\s*({_ODDS})", re.IGNORECASE)
 
 _BOOKMAKER = re.compile(
@@ -337,6 +340,18 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
     return legs
 
 
+def _telegram_post_references(text: str) -> list[dict[str, Any]]:
+    references = []
+    seen = set()
+    for match in _TELEGRAM_POST_LINK.finditer(text):
+        key = (match.group("channel").casefold(), int(match.group("message_id")))
+        if key in seen:
+            continue
+        seen.add(key)
+        references.append({"channel": key[0], "message_id": key[1], "url": match.group(0)})
+    return references
+
+
 def _source_texts(message: Mapping[str, Any], ocr_blocks: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     sources = []
     body = _text(message.get("message")) or _text(message.get("text"))
@@ -402,6 +417,9 @@ def parse_message(
     and confidence. The caller supplies archive identifiers that are not part of
     Telethon's serialized Message object.
     """
+    body = _text(message.get("message")) or _text(message.get("text"))
+    telegram_references = _telegram_post_references(body)
+    body_outcomes = parse_outcome_lines(body)
     sources = _source_texts(message, ocr_blocks)
     all_text = "\n".join(source["text"] for source in sources)
     legs = [leg for source in sources for leg in _extract_legs(source)]
@@ -440,6 +458,8 @@ def parse_message(
             fields.setdefault("evidence", {})["stake"] = selected
 
     record_type = _classify(all_text, legs)
+    if telegram_references and body_outcomes and not _market_lines(body.splitlines()):
+        record_type = "outcome_recap"
     ocr_metadata = [
         {key: source.get(key) for key in ("media_sha", "ocr_engine", "ocr_version", "confidence")}
         for source in sources if source["source"] == "ocr"
@@ -467,6 +487,7 @@ def parse_message(
         "reported_status": message_status,
         "reported_status_marker": {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌"}.get(message_status),
         "reported_outcomes": reported_outcomes,
+        "telegram_references": telegram_references,
         "evidence": fields.get("evidence", {}),
         "ocr": ocr_metadata,
         "warnings": warnings,
