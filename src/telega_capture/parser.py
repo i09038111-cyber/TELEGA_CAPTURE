@@ -203,7 +203,9 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
     lines = source["text"].splitlines()
     markets = _market_lines(lines)
     legs: list[dict[str, Any]] = []
-    for line_index, market_line in markets:
+    is_bookmaker_slip = bool(_SLIP_HEADER.search(source["text"]) or re.search(r"\d\s*→\s*\d", source["text"]))
+    for market_position, (line_index, market_line) in enumerate(markets):
+        next_market_index = markets[market_position + 1][0] if market_position + 1 < len(markets) else None
         event, event_index = _nearest_event(lines, line_index)
         event_line = lines[event_index] if event_index is not None else ""
         event, participant = _event_parts(event_line, market_line)
@@ -240,6 +242,7 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             "evidence": {"market": market_evidence},
             "warnings": [],
         }
+        label_end = next_market_index if next_market_index is not None else min(len(lines), line_index + 9)
         line_stake = _CURRENCY_AMOUNT.search(market_line)
         if line_stake:
             leg["stake"] = _decimal(line_stake.group(1))
@@ -250,6 +253,19 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
                 "text": market_line,
                 "raw": line_stake.group(1),
             }
+        elif not is_bookmaker_slip:
+            for candidate_index in range(line_index + 1, label_end):
+                candidate = _STAKE_LABEL.search(lines[candidate_index])
+                if candidate:
+                    leg["stake"] = _decimal(candidate.group(1))
+                    leg["evidence"]["stake"] = {
+                        "source": source["source"],
+                        "media_sha": source.get("media_sha"),
+                        "line_index": candidate_index + 1,
+                        "text": lines[candidate_index],
+                        "raw": candidate.group(1),
+                    }
+                    break
         line_payout = _PAYOUT_LABEL.search(market_line)
         if line_payout:
             leg["possible_payout"] = _decimal(line_payout.group(1))
@@ -260,6 +276,19 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
                 "text": market_line,
                 "raw": line_payout.group(1),
             }
+        elif not is_bookmaker_slip:
+            for candidate_index in range(line_index + 1, label_end):
+                candidate = _PAYOUT_LABEL.search(lines[candidate_index])
+                if candidate:
+                    leg["possible_payout"] = _decimal(candidate.group(1))
+                    leg["evidence"]["possible_payout"] = {
+                        "source": source["source"],
+                        "media_sha": source.get("media_sha"),
+                        "line_index": candidate_index + 1,
+                        "text": lines[candidate_index],
+                        "raw": candidate.group(1),
+                    }
+                    break
         if event_index is not None:
             leg["evidence"]["event"] = {
                 "source": source["source"],
