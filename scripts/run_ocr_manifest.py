@@ -23,11 +23,11 @@ def is_supported_image(path: Path) -> bool:
     with path.open("rb") as stream:
         head = stream.read(16)
     return (
-        head.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
-        or head.startswith(b"\\xff\\xd8\\xff")
+        head.startswith(b"\x89PNG\r\n\x1a\n")
+        or head.startswith(b"\xff\xd8\xff")
         or head.startswith((b"GIF87a", b"GIF89a"))
         or head.startswith(b"BM")
-        or head.startswith((b"II*\\x00", b"MM\\x00*"))
+        or head.startswith((b"II*\x00", b"MM\x00*"))
         or (head.startswith(b"RIFF") and head[8:12] == b"WEBP")
         or head[:2] in (b"P1", b"P2", b"P3", b"P4", b"P5", b"P6")
     )
@@ -131,7 +131,7 @@ def main(argv=None) -> int:
                     "engine": "tesseract",
                     "version": version,
                 }
-                stream.write(json.dumps(block, ensure_ascii=False, separators=(",", ":")) + "\\n")
+                stream.write(json.dumps(block, ensure_ascii=False, separators=(",", ":")) + "\n")
             if processed == 0:
                 raise ValueError("No supported image files found in the manifest")
             stream.flush()
