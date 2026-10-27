@@ -10,6 +10,7 @@ _RULES: tuple[tuple[str, tuple[re.Pattern[str], ...]], ...] = (
         re.compile(r"✅"),
         re.compile(r"🟩"),
         re.compile(r"\b(?:выигрыш|выйгрыш)\b", re.IGNORECASE),
+        re.compile(r"\bпроход\b", re.IGNORECASE),
     )),
     ("REFUND", (
         re.compile(r"♻\ufe0f?"),
