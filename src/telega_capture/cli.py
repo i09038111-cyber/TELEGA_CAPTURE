@@ -58,7 +58,14 @@ async def online(args, config, store):
 def _load_ocr_index(path):
     if path is None:
         return {}
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    raw = path.read_text(encoding="utf-8")
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError:
+        try:
+            payload = [json.loads(line) for line in raw.splitlines() if line.strip()]
+        except json.JSONDecodeError as exc:
+            raise ValueError("OCR input must be a JSON list/object or JSONL blocks") from exc
     if isinstance(payload, dict):
         payload = payload.get("blocks")
     if not isinstance(payload, list) or any(not isinstance(block, dict) for block in payload):
