@@ -97,3 +97,10 @@ referenced bet record by message ID. The recap's embedded preview is excluded
 from bet output to prevent duplication. Linked status evidence stays separate
 from each market leg's direct status evidence. “Проход!” with a same-channel
 link is WIN (✅); no result is calculated from scores.
+
+
+## Bet source reference
+
+Each exported bet record includes the channel label, original Telegram message
+date, and a direct message URL so the receiving workflow can verify the source.
+Linked outcome evidence includes the recap post URL as well.
