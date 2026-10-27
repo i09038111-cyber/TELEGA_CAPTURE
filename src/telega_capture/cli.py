@@ -174,6 +174,7 @@ def parse_archive(args):
         raise ValueError("Run the normal status or sync command first to migrate this archive to schema 2")
     temp_path = None
     count = 0
+    bet_count = 0
     used_ocr_media = set()
     try:
         rows = connection.execute(
@@ -217,8 +218,11 @@ def parse_archive(args):
                     source_revision_id=row["id"],
                     ocr_blocks=blocks,
                 )
-                stream.write(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n")
                 count += 1
+                if not result["legs"]:
+                    continue
+                stream.write(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n")
+                bet_count += 1
             if count == 0:
                 raise ValueError(f"No content revisions found for chat {args.chat_id}")
             stream.flush()
@@ -240,6 +244,8 @@ def parse_archive(args):
         emit({
             "chat_id": args.chat_id,
             "parsed_revisions": count,
+            "bet_records": bet_count,
+            "non_bet_revisions_skipped": count - bet_count,
             "ocr_blocks_used": sum(len(ocr_index[media_sha]) for media_sha in used_ocr_media),
             "unmatched_ocr_media": len(set(ocr_index) - used_ocr_media),
             "output": str(output),
