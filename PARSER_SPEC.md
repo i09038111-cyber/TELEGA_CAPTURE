@@ -17,12 +17,15 @@
 
 UI Telegram — реакции, просмотры, комментарии, счётчик сообщений, имя канала и навигационные элементы — не являются ставочными полями.
 
+
+`outcome_recap` — пост с явным результатом и одной ссылкой на сообщение этого канала. Он связывается с указанной ставкой по ID сообщения и не попадает в список новых ставок.
+
 ## Формат результата
 
 Парсер выдаёт запись-кандидат с полями:
 
 - `source_chat_id`, `source_message_id`, `source_revision_id`;
-- `record_type`: `tip_card`, `bookmaker_slip`, `text_list`, `recap`, `cashout_or_removal`, `commentary` или `unknown`;
+- `record_type`: `tip_card`, `bookmaker_slip`, `text_list`, `recap`, `outcome_recap`, `cashout_or_removal`, `commentary` или `unknown`;
 - `legs[]`: событие/участник, соревнование, рынок, выбор, коэффициент, индивидуальные сумма и выплата, prematch/live, дата события, счёт и игровое время, если они распознаны; сумма и выплата связываются с ногой только в локальном блоке карточки;
 - `stake`, `possible_payout`, `total_odds`, `bookmaker`, `cashout_offer`, если распознаны;
 - `reported_status`: единый явно указанный исход сообщения; при отсутствии или конфликте — `unknown`;
