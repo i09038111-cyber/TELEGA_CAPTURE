@@ -93,6 +93,7 @@ def parse_archive(args):
         raise ValueError("Run the normal status or sync command first to migrate this archive to schema 2")
     temp_path = None
     count = 0
+    used_ocr_media = set()
     try:
         rows = connection.execute(
             "SELECT r.chat_id,r.message_id,r.id,r.raw_sha,r.raw_path,r.media_sha "
@@ -126,11 +127,14 @@ def parse_archive(args):
                 message = json.loads(payload)
                 if not isinstance(message, dict) or message.get("id") != row["message_id"]:
                     raise ValueError(f"Invalid archived JSON identity for message {row['message_id']}")
+                blocks = ocr_index.get(row["media_sha"], ())
+                if blocks:
+                    used_ocr_media.add(row["media_sha"])
                 result = parse_message(
                     message,
                     source_chat_id=row["chat_id"],
                     source_revision_id=row["id"],
-                    ocr_blocks=ocr_index.get(row["media_sha"], ()),
+                    ocr_blocks=blocks,
                 )
                 stream.write(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n")
                 count += 1
@@ -153,7 +157,13 @@ def parse_archive(args):
             os.fsync(dir_fd)
         finally:
             os.close(dir_fd)
-        emit({"chat_id": args.chat_id, "parsed_revisions": count, "output": str(output)})
+        emit({
+            "chat_id": args.chat_id,
+            "parsed_revisions": count,
+            "ocr_blocks_used": sum(len(ocr_index[media_sha]) for media_sha in used_ocr_media),
+            "unmatched_ocr_media": len(set(ocr_index) - used_ocr_media),
+            "output": str(output),
+        })
         return 0
     finally:
         connection.close()
