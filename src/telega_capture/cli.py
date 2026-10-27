@@ -225,6 +225,9 @@ def parse_archive(args):
                 source_revision_id=row["id"],
                 ocr_blocks=blocks,
             )
+            result["source_label"] = source_row["label"]
+            result["source_message_date"] = row["message_date"]
+            result["source_message_url"] = f"https://t.me/{source_label}/{row['message_id']}"
             count += 1
             if result.get("record_type") == "outcome_recap":
                 outcome_recaps.append(result)
@@ -261,6 +264,7 @@ def parse_archive(args):
                 "reported_status": status,
                 "reported_status_marker": marker_for[status],
                 "source_message_id": recap.get("source_message_id"),
+                "source_message_url": f"https://t.me/{source_label}/{recap.get('source_message_id')}",
                 "reference": references[0],
                 "evidence": outcomes,
             })
