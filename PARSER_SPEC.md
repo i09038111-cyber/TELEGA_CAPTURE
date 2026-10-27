@@ -75,3 +75,12 @@ telega-capture parse-archive --data-dir data --chat-id=-1001326889073 --output p
 `parse-archive` читает схему 2 в режиме SQLite read-only, проверяет SHA-256 исходных JSON и записывает по одной строке JSONL на каждую содержательную редакцию сообщения. Метаданные, не меняющие `content_sha`, не дублируются. Файл результата создаётся только после успешного разбора всех выбранных редакций, должен находиться вне `data_dir` и не может перезаписать существующий файл. По умолчанию разбирается нативный текст. Команда `media-manifest` перечисляет уникальные сохранённые медиа и их относительные пути для внешнего OCR; `--ocr-json` принимает его результат в виде массива блоков `{media_sha, text, engine, version, confidence}`. Блоки связываются с содержимым редакции по SHA-256 медиа. Для Termux добавлен `scripts/run_ocr_manifest.py`: запускает локальный Tesseract с `rus+eng`, проверяет SHA-256, пропускает неподдерживаемые медиа и создаёт sidecar без перезаписи.
 
 Извлечение намеренно консервативно: неразобранные поля остаются пустыми; сумма и выплата связываются с ногой только в локальном блоке карточки, а сводные суммы купона остаются на уровне сообщения; неоднозначные значения получают warning.
+
+
+## Bet-only archive output
+
+The archive parser writes only revisions with one or more recognized bet legs.
+Revisions without extracted legs are counted in the summary and omitted from the
+JSONL output. The parser reports explicit status evidence only; it does not
+calculate outcomes from scores or other context. A resolved WIN, REFUND, or LOSS
+also carries a display marker in `reported_status_marker` (✅, ♻️, or ❌).
