@@ -191,6 +191,7 @@ telega-capture parse-archive --data-dir data --chat-id=-1001326889073 \
 модель, затем запустите готовый скрипт:
 
 ```bash
+set -e
 pkg install tesseract curl
 mkdir -p "$PREFIX/share/tessdata"
 curl -fL https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/rus.traineddata \
