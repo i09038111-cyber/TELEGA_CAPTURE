@@ -382,6 +382,11 @@ def parse_message(
         for source in sources if source["source"] == "ocr"
     ]
     reported_outcomes = _outcome_lines(sources)
+    outcome_statuses = {
+        item["reported_status"] for item in reported_outcomes
+        if item["reported_status"] in ("WIN", "REFUND", "LOSS")
+    }
+    message_status = outcome_statuses.pop() if len(outcome_statuses) == 1 else "unknown"
     return {
         "source_chat_id": source_chat_id,
         "source_message_id": message.get("id"),
@@ -393,7 +398,8 @@ def parse_message(
         "total_odds": fields.get("total_odds"),
         "bookmaker": _bookmaker(all_text),
         "cashout_offer": bool(_CASHOUT_OFFER.search(all_text)),
-        "reported_status": reported_outcomes,
+        "reported_status": message_status,
+        "reported_outcomes": reported_outcomes,
         "evidence": fields.get("evidence", {}),
         "ocr": ocr_metadata,
         "warnings": warnings,
