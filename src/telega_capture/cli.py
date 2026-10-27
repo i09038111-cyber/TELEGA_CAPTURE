@@ -65,14 +65,19 @@ def parse_archive(args):
         raise ValueError("Capture database is missing or unsafe")
     connection = sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
+    if connection.execute("PRAGMA user_version").fetchone()[0] < 2:
+        connection.close()
+        raise ValueError("Run the normal status or sync command first to migrate this archive to schema 2")
     temp_path = None
-    published = False
     count = 0
     try:
         rows = connection.execute(
-            "SELECT m.chat_id,m.message_id,r.id,r.raw_sha,r.raw_path "
-            "FROM messages m JOIN revisions r ON r.id=m.revision_id "
-            "WHERE m.chat_id=? ORDER BY m.message_id",
+            "SELECT r.chat_id,r.message_id,r.id,r.raw_sha,r.raw_path "
+            "FROM revisions r WHERE r.chat_id=? AND r.content_sha IS NOT NULL "
+            "AND r.id=(SELECT MAX(r2.id) FROM revisions r2 "
+            "WHERE r2.chat_id=r.chat_id AND r2.message_id=r.message_id "
+            "AND r2.content_sha=r.content_sha) "
+            "ORDER BY r.message_id,r.id",
             (args.chat_id,),
         )
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -96,8 +101,8 @@ def parse_archive(args):
                 if sha256(payload).hexdigest() != digest:
                     raise ValueError(f"Archived JSON hash mismatch for message {row['message_id']}")
                 message = json.loads(payload)
-                if not isinstance(message, dict):
-                    raise ValueError(f"Invalid archived JSON for message {row['message_id']}")
+                if not isinstance(message, dict) or message.get("id") != row["message_id"]:
+                    raise ValueError(f"Invalid archived JSON identity for message {row['message_id']}")
                 result = parse_message(
                     message,
                     source_chat_id=row["chat_id"],
@@ -105,6 +110,8 @@ def parse_archive(args):
                 )
                 stream.write(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n")
                 count += 1
+            if count == 0:
+                raise ValueError(f"No content revisions found for chat {args.chat_id}")
             stream.flush()
             os.fsync(stream.fileno())
         fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -122,15 +129,12 @@ def parse_archive(args):
             os.fsync(dir_fd)
         finally:
             os.close(dir_fd)
-        emit({"chat_id": args.chat_id, "parsed_messages": count, "output": str(output)})
+        emit({"chat_id": args.chat_id, "parsed_revisions": count, "output": str(output)})
         return 0
     finally:
         connection.close()
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
-        if not published:
-            # The destination is created only after every archived message parsed.
-            pass
 
 
 def main(argv=None):
