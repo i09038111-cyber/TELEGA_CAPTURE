@@ -187,6 +187,23 @@ telega-capture parse-archive --data-dir data --chat-id=-1001326889073 \
 
 Блоки связываются с редакциями по SHA-256 сохранённого медиа.
 
+Чтобы автоматически создать такой sidecar в Termux, установите Tesseract и русскую
+модель, затем запустите готовый скрипт:
+
+```bash
+pkg install tesseract curl
+mkdir -p "$PREFIX/share/tessdata"
+curl -fL https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/rus.traineddata \
+  -o "$PREFIX/share/tessdata/rus.traineddata"
+tesseract --list-langs
+python scripts/run_ocr_manifest.py --data-dir data \
+  --manifest media.jsonl --output ocr.json
+```
+
+Скрипт пропускает не-изображения, проверяет SHA-256, показывает ход обработки и
+не перезаписывает существующий sidecar. Tesseract использует локальную модель
+`rus+eng`; результаты сложных bookmaker-карточек требуют визуальной проверки.
+
 ## Тесты
 
 Основные тесты не требуют Telethon, сети, аккаунта или секретов:
