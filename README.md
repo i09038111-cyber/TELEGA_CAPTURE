@@ -176,7 +176,7 @@ OCR список сохранённых файлов можно получить
 telega-capture media-manifest --data-dir data --chat-id=-1001326889073 --output media.jsonl
 ```
 
-Внешний OCR обрабатывает файл по `data/media_path` и формирует sidecar — JSON-массив
+Внешний OCR обрабатывает файл по пути `data/<media_path>` и формирует sidecar — JSON-массив
 блоков `{"media_sha":"<sha256>","text":"...","engine":"...","version":"...","confidence":0.9}`.
 Затем передайте его в пакетный разбор:
 
