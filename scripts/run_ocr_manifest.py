@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 from hashlib import sha256
 
@@ -92,8 +93,6 @@ def main(argv=None) -> int:
     version = version_result.stdout.splitlines()[0] if version_result.stdout else "unknown"
 
     manifest = load_manifest(args.manifest.expanduser())
-    if args.limit is not None:
-        manifest = manifest[:args.limit]
     if not manifest:
         raise ValueError("Media manifest is empty")
 
@@ -103,7 +102,9 @@ def main(argv=None) -> int:
     processed = skipped = empty = 0
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            for item in manifest:
+            for index, item in enumerate(manifest, start=1):
+                if index == 1 or index % 10 == 0 or index == len(manifest):
+                    print(f"OCR progress: {index}/{len(manifest)} media files", file=sys.stderr, flush=True)
                 digest = item["media_sha"]
                 path = root / item["media_path"]
                 if any(part.is_symlink() for part in (root / "blobs", root / "blobs" / digest[:2], path)):
@@ -124,6 +125,8 @@ def main(argv=None) -> int:
                 processed += 1
                 if not text:
                     empty += 1
+                    if args.limit is not None and processed >= args.limit:
+                        break
                     continue
                 block = {
                     "media_sha": digest,
@@ -132,6 +135,8 @@ def main(argv=None) -> int:
                     "version": version,
                 }
                 stream.write(json.dumps(block, ensure_ascii=False, separators=(",", ":")) + "\n")
+                if args.limit is not None and processed >= args.limit:
+                    break
             if processed == 0:
                 raise ValueError("No supported image files found in the manifest")
             stream.flush()
