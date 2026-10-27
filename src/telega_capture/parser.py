@@ -122,18 +122,29 @@ def _select_field(candidates: list[dict[str, Any]], field: str, warnings: list[s
 
 def _pair_in_line(line: str) -> str | None:
     # Bookmaker slips may put score/time before the event, separated by a pipe.
+    # A text-list pick may continue after the teams, so remove a recognizable
+    # market/price suffix before matching instead of absorbing it into team 2.
     segments = re.split(r"[|｜]", line)
     for segment in reversed(segments):
         segment = re.sub(r"^\s*(?:\d{1,2}:\d{1,2}\s*)+", "", segment.strip())
+        segment = re.split(
+            r"(?i)(?:\s+[.;]\s+|\s+(?=(?:итб|итм|тб|тм|фора|оз|кф|"
+            r"коэфф(?:ициент)?|коэффициент|ставка|сумма|\d{1,3}(?:[.,]\d{1,3})\s*$)))",
+            segment,
+            maxsplit=1,
+        )[0]
         match = _PAIR.search(segment)
         if match:
-            left = match.group("left").strip(" •|")
-            right = match.group("right").strip(" •|")
+            left = match.group("left").strip(" •|.")
+            right = match.group("right").strip(" •|.")
             if left and right:
                 return f"{left} - {right}"
     match = _PAIR.search(line)
     if match:
-        return f"{match.group('left').strip()} - {match.group('right').strip()}"
+        left = match.group("left").strip(" •|.")
+        right = re.split(r"(?i)\s+[.;]\s+", match.group("right"), maxsplit=1)[0].strip(" •|.")
+        if left and right:
+            return f"{left} - {right}"
     return None
 
 
