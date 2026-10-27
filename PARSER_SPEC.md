@@ -87,3 +87,13 @@ carries a display marker in `reported_status_marker` (✅, ♻️, or ❌). The
 record-level status is set only when every extracted leg has the same explicit
 status; otherwise it remains `unknown`. Unattached outcome text remains in
 `reported_outcomes` as evidence and never labels a bet leg.
+
+
+## Linked outcome recap posts
+
+A message with an explicit outcome and a single same-channel Telegram post link
+is treated as an outcome recap, not a new bet. The parser links its status to the
+referenced bet record by message ID. The recap's embedded preview is excluded
+from bet output to prevent duplication. Linked status evidence stays separate
+from each market leg's direct status evidence. “Проход!” with a same-channel
+link is WIN (✅); no result is calculated from scores.
