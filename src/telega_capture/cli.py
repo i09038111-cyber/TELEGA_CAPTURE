@@ -9,6 +9,7 @@ import sys
 from .collector import Collector
 from .config import Config
 from .store import Store
+from .parser import parse_message
 
 
 def emit(value):
@@ -61,9 +62,33 @@ def main(argv=None):
     audit.add_argument("--source", required=True, help="Exact source value from config")
     audit.add_argument("--start", type=int, required=True)
     audit.add_argument("--end", type=int, required=True)
+    parse_json = sub.add_parser("parse-json", help="Parse one archived Telegram JSON snapshot without changing it")
+    parse_json.add_argument("--input", type=Path, required=True, help="Path to one raw Telegram JSON snapshot")
+    parse_json.add_argument("--ocr-json", type=Path, help="Optional OCR JSON list or object with a blocks list")
+    parse_json.add_argument("--source-chat-id")
+    parse_json.add_argument("--source-revision-id")
     args = parser.parse_args(argv)
     store = None
     try:
+        if args.command == "parse-json":
+            message = json.loads(args.input.read_text(encoding="utf-8"))
+            if not isinstance(message, dict):
+                raise ValueError("Input JSON must be one Telegram message object")
+            ocr_blocks = []
+            if args.ocr_json:
+                ocr_payload = json.loads(args.ocr_json.read_text(encoding="utf-8"))
+                if isinstance(ocr_payload, dict):
+                    ocr_payload = ocr_payload.get("blocks")
+                if not isinstance(ocr_payload, list) or any(not isinstance(block, dict) for block in ocr_payload):
+                    raise ValueError("OCR JSON must be a list of objects or an object containing a blocks list")
+                ocr_blocks = ocr_payload
+            emit(parse_message(
+                message,
+                source_chat_id=args.source_chat_id,
+                source_revision_id=args.source_revision_id,
+                ocr_blocks=ocr_blocks,
+            ))
+            return 0
         config = Config.read(args.config)
         if args.command == "audit":
             if args.source not in {str(x) for x in config.sources}:
