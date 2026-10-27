@@ -77,6 +77,71 @@ def _load_ocr_index(path):
     return index
 
 
+def export_media_manifest(args):
+    root = args.data_dir.expanduser().resolve()
+    output = args.output.expanduser().resolve()
+    if output == root or root in output.parents:
+        raise ValueError("Manifest output must be outside the capture data directory")
+    database = root / "capture.sqlite3"
+    if database.is_symlink() or not database.is_file():
+        raise ValueError("Capture database is missing or unsafe")
+    connection = sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)
+    temp_path = None
+    try:
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 2:
+            raise ValueError("Run the normal status or sync command first to migrate this archive to schema 2")
+        rows = connection.execute(
+            "SELECT media_sha,MIN(media_path) FROM revisions "
+            "WHERE chat_id=? AND media_sha IS NOT NULL AND media_path IS NOT NULL "
+            "GROUP BY media_sha ORDER BY media_sha",
+            (args.chat_id,),
+        )
+        output.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp_name = tempfile.mkstemp(prefix=".telega-media-", dir=output.parent)
+        temp_path = Path(temp_name)
+        count = 0
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            for digest, rel_path in rows:
+                expected = f"blobs/{digest[:2]}/{digest}" if isinstance(digest, str) else ""
+                if (
+                    len(digest) != 64
+                    or any(char not in "0123456789abcdef" for char in digest)
+                    or rel_path != expected
+                ):
+                    raise ValueError("Unsafe archived media path")
+                media_path = root / expected
+                if any(part.is_symlink() for part in (root / "blobs", root / "blobs" / digest[:2], media_path)):
+                    raise ValueError("Unsafe archived media symlink")
+                if sha256(media_path.read_bytes()).hexdigest() != digest:
+                    raise ValueError(f"Archived media hash mismatch: {digest}")
+                stream.write(json.dumps({"media_sha": digest, "media_path": rel_path}, separators=(",", ":")) + "\n")
+                count += 1
+            if count == 0:
+                raise ValueError(f"No archived media found for chat {args.chat_id}")
+            stream.flush()
+            os.fsync(stream.fileno())
+        fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as destination, temp_path.open("rb") as source:
+                shutil.copyfileobj(source, destination)
+                destination.flush()
+                os.fsync(destination.fileno())
+        except BaseException:
+            output.unlink(missing_ok=True)
+            raise
+        dir_fd = os.open(output.parent, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+        emit({"chat_id": args.chat_id, "media_files": count, "output": str(output)})
+        return 0
+    finally:
+        connection.close()
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+
 def parse_archive(args):
     root = args.data_dir.expanduser().resolve()
     output = args.output.expanduser().resolve()
@@ -191,11 +256,17 @@ def main(argv=None):
     parse_archive_args.add_argument("--chat-id", type=int, required=True, help="Numeric Telegram chat ID")
     parse_archive_args.add_argument("--output", type=Path, required=True, help="New JSONL output path outside data-dir")
     parse_archive_args.add_argument("--ocr-json", type=Path, help="OCR block list keyed by media_sha")
+    media_args = sub.add_parser("media-manifest", help="List verified archived media for external OCR")
+    media_args.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
+    media_args.add_argument("--chat-id", type=int, required=True, help="Numeric Telegram chat ID")
+    media_args.add_argument("--output", type=Path, required=True, help="New JSONL manifest outside data-dir")
     args = parser.parse_args(argv)
     store = None
     try:
         if args.command == "parse-archive":
             return parse_archive(args)
+        if args.command == "media-manifest":
+            return export_media_manifest(args)
         if args.command == "parse-json":
             message = json.loads(args.input.read_text(encoding="utf-8"))
             if not isinstance(message, dict):
