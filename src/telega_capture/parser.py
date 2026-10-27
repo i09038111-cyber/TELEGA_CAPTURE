@@ -224,9 +224,31 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             "event_time_raw": None,
             "score_raw": None,
             "reported_status": status["reported_status"],
+            "stake": None,
+            "possible_payout": None,
             "evidence": {"market": market_evidence},
             "warnings": [],
         }
+        line_stake = _CURRENCY_AMOUNT.search(market_line)
+        if line_stake:
+            leg["stake"] = _decimal(line_stake.group(1))
+            leg["evidence"]["stake"] = {
+                "source": source["source"],
+                "media_sha": source.get("media_sha"),
+                "line_index": line_index + 1,
+                "text": market_line,
+                "raw": line_stake.group(1),
+            }
+        line_payout = _PAYOUT_LABEL.search(market_line)
+        if line_payout:
+            leg["possible_payout"] = _decimal(line_payout.group(1))
+            leg["evidence"]["possible_payout"] = {
+                "source": source["source"],
+                "media_sha": source.get("media_sha"),
+                "line_index": line_index + 1,
+                "text": market_line,
+                "raw": line_payout.group(1),
+            }
         if event_index is not None:
             leg["evidence"]["event"] = {
                 "source": source["source"],
