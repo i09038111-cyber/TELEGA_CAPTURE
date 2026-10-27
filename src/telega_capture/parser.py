@@ -38,8 +38,8 @@ _CURRENCY_AMOUNT = re.compile(
     re.IGNORECASE,
 )
 _TOTAL_ODDS = re.compile(
-    rf"(?:общий\\s+коэфф(?:ициент)?|экспресс\\s+кф|коэфф(?:ициент)?\\s+экспресса|total\\s+odds)"
-    rf"\\s*[:：-]?\\s*({_ODDS})",
+    rf"(?:общий\s+коэфф(?:ициент)?|экспресс\s+кф|коэфф(?:ициент)?\s+экспресса|total\s+odds)"
+    rf"\s*[:：-]?\s*({_ODDS})",
     re.IGNORECASE,
 )
 _EVENT_DATE = re.compile(
@@ -60,7 +60,7 @@ _SLIP_HEADER = re.compile(r"\b(?:одинар|экспресс)\b", re.IGNORECAS
 _EXPLICIT_KF = re.compile(rf"(?:кф|коэфф(?:ициент)?|odds)\s*[:：-]?\s*({_ODDS})", re.IGNORECASE)
 
 _BOOKMAKER = re.compile(
-    r"\\b(?:мелбет|лига\\s+ставок|фонбет|winline|bet365|parimatch)\\b",
+    r"\b(?:мелбет|лига\s+ставок|фонбет|winline|bet365|parimatch)\b",
     re.IGNORECASE,
 )
 
@@ -97,7 +97,7 @@ def _values(pattern: re.Pattern[str], text: str, source: Mapping[str, Any], fiel
     lines = text.splitlines()
     for match in pattern.finditer(text):
         raw = match.group(1)
-        line_index = text[:match.start()].count("\\n")
+        line_index = text[:match.start()].count("\n")
         found.append({
             "value": _decimal(raw),
             "raw": raw,
@@ -124,7 +124,7 @@ def _pair_in_line(line: str) -> str | None:
     # Bookmaker slips may put score/time before the event, separated by a pipe.
     segments = re.split(r"[|｜]", line)
     for segment in reversed(segments):
-        segment = re.sub(r"^\\s*(?:\\d{1,2}:\\d{1,2}\\s*)+", "", segment.strip())
+        segment = re.sub(r"^\s*(?:\d{1,2}:\d{1,2}\s*)+", "", segment.strip())
         match = _PAIR.search(segment)
         if match:
             left = match.group("left").strip(" •|")
@@ -235,10 +235,10 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
         else:
             leg["warnings"] = []
         context = lines[max(0, line_index - 2):min(len(lines), line_index + 4)]
-        leg["live"] = any(re.search(r"\\blive\\b", item, re.IGNORECASE) for item in context)
+        leg["live"] = any(re.search(r"\blive\b", item, re.IGNORECASE) for item in context)
         date_line = next((
             item for item in context
-            if _EVENT_DATE.search(item) and re.search(r"не\\s+рассчитан|unsettled", item, re.IGNORECASE)
+            if _EVENT_DATE.search(item) and re.search(r"не\s+рассчитан|unsettled", item, re.IGNORECASE)
         ), None)
         if date_line:
             date = _EVENT_DATE.search(date_line)
@@ -248,7 +248,7 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             leg["event_time_raw"] = date.group(0) if date else None
         if leg["live"]:
             for context_line in context:
-                score = re.search(r"\\|\\s*(\\d{1,2}:\\d{1,2})\\b|\\b(\\d{1,2}:\\d{1,2})\\s*\\(", context_line)
+                score = re.search(r"\|\s*(\d{1,2}:\d{1,2})\b|\b(\d{1,2}:\d{1,2})\s*\(", context_line)
                 if score:
                     leg["score_raw"] = score.group(1) or score.group(2)
                     break
