@@ -445,10 +445,12 @@ def parse_message(
         for source in sources if source["source"] == "ocr"
     ]
     reported_outcomes = _outcome_lines(sources)
-    outcome_statuses = {item["reported_status"] for item in reported_outcomes}
+    leg_statuses = [leg["reported_status"] for leg in legs]
     message_status = (
-        outcome_statuses.pop()
-        if len(outcome_statuses) == 1 and "unknown" not in outcome_statuses
+        leg_statuses[0]
+        if leg_statuses
+        and leg_statuses[0] in ("WIN", "REFUND", "LOSS")
+        and all(status == leg_statuses[0] for status in leg_statuses)
         else "unknown"
     )
     return {
