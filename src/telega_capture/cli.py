@@ -55,6 +55,28 @@ async def online(args, config, store):
         await client.disconnect()
 
 
+def _load_ocr_index(path):
+    if path is None:
+        return {}
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(payload, dict):
+        payload = payload.get("blocks")
+    if not isinstance(payload, list) or any(not isinstance(block, dict) for block in payload):
+        raise ValueError("OCR JSON must be a list of blocks or an object containing a blocks list")
+    index = {}
+    for block in payload:
+        media_sha = block.get("media_sha")
+        if (
+            not isinstance(media_sha, str)
+            or len(media_sha) != 64
+            or any(char not in "0123456789abcdef" for char in media_sha)
+            or not isinstance(block.get("text"), str)
+        ):
+            raise ValueError("Every OCR block requires a 64-character media_sha and text")
+        index.setdefault(media_sha, []).append(block)
+    return index
+
+
 def parse_archive(args):
     root = args.data_dir.expanduser().resolve()
     output = args.output.expanduser().resolve()
@@ -63,6 +85,7 @@ def parse_archive(args):
     database = root / "capture.sqlite3"
     if database.is_symlink() or not database.is_file():
         raise ValueError("Capture database is missing or unsafe")
+    ocr_index = _load_ocr_index(args.ocr_json)
     connection = sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
     if connection.execute("PRAGMA user_version").fetchone()[0] < 2:
@@ -72,7 +95,7 @@ def parse_archive(args):
     count = 0
     try:
         rows = connection.execute(
-            "SELECT r.chat_id,r.message_id,r.id,r.raw_sha,r.raw_path "
+            "SELECT r.chat_id,r.message_id,r.id,r.raw_sha,r.raw_path,r.media_sha "
             "FROM revisions r WHERE r.chat_id=? AND r.content_sha IS NOT NULL "
             "AND r.id=(SELECT MAX(r2.id) FROM revisions r2 "
             "WHERE r2.chat_id=r.chat_id AND r2.message_id=r.message_id "
@@ -107,6 +130,7 @@ def parse_archive(args):
                     message,
                     source_chat_id=row["chat_id"],
                     source_revision_id=row["id"],
+                    ocr_blocks=ocr_index.get(row["media_sha"], ()),
                 )
                 stream.write(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n")
                 count += 1
@@ -157,6 +181,7 @@ def main(argv=None):
     parse_archive_args.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
     parse_archive_args.add_argument("--chat-id", type=int, required=True, help="Numeric Telegram chat ID")
     parse_archive_args.add_argument("--output", type=Path, required=True, help="New JSONL output path outside data-dir")
+    parse_archive_args.add_argument("--ocr-json", type=Path, help="OCR block list keyed by media_sha")
     args = parser.parse_args(argv)
     store = None
     try:
