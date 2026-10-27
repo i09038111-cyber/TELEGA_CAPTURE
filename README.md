@@ -141,6 +141,26 @@ telega-capture --config config.json verify
 JSON для изменений только метрик намеренно не сохраняются; полные оригиналы
 содержательных версий остаются неизменными. Подробные правила — в ARCHITECTURE.md.
 
+## Локальный разбор архивной записи
+
+Парсер прогнозов работает отдельно от сбора. Чтобы получить JSON-кандидат из одного
+сохранённого исходника, укажите его путь:
+
+```bash
+telega-capture parse-json --input data/raw/ab/<sha256>
+```
+
+Для OCR-текста передайте JSON с массивом блоков (или объектом `{"blocks": [...]}`):
+
+```bash
+telega-capture parse-json --input data/raw/ab/<sha256> \
+  --ocr-json ocr.json --source-chat-id=-1001326889073 --source-revision-id=123
+```
+
+Команда печатает поля и фрагменты-основания в stdout; она не меняет архив, SQLite
+или checkpoint и не подключается к Telegram. Формат и границы парсера описаны в
+[PARSER_SPEC.md](PARSER_SPEC.md).
+
 ## Тесты
 
 Основные тесты не требуют Telethon, сети, аккаунта или секретов:
