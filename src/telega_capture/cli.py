@@ -189,42 +189,98 @@ def parse_archive(args):
         output.parent.mkdir(parents=True, exist_ok=True)
         fd, temp_name = tempfile.mkstemp(prefix=".telega-parse-", dir=output.parent)
         temp_path = Path(temp_name)
+        source_row = connection.execute(
+            "SELECT label FROM sources WHERE chat_id=?", (args.chat_id,)
+        ).fetchone()
+        if source_row is None:
+            raise ValueError(f"Unknown chat ID {args.chat_id}")
+        source_label = source_row["label"].lstrip("@").casefold()
+        parsed_bets = []
+        outcome_recaps = []
+        for row in rows:
+            digest = row["raw_sha"]
+            expected = f"raw/{digest[:2]}/{digest}"
+            if (
+                not isinstance(digest, str)
+                or len(digest) != 64
+                or any(char not in "0123456789abcdef" for char in digest)
+                or row["raw_path"] != expected
+            ):
+                raise ValueError(f"Unsafe archived object for message {row['message_id']}")
+            raw_path = root / expected
+            if any(part.is_symlink() for part in (root / "raw", root / "raw" / digest[:2], raw_path)):
+                raise ValueError(f"Unsafe archived object for message {row['message_id']}")
+            payload = raw_path.read_bytes()
+            if sha256(payload).hexdigest() != digest:
+                raise ValueError(f"Archived JSON hash mismatch for message {row['message_id']}")
+            message = json.loads(payload)
+            if not isinstance(message, dict) or message.get("id") != row["message_id"]:
+                raise ValueError(f"Invalid archived JSON identity for message {row['message_id']}")
+            blocks = ocr_index.get(row["media_sha"], ())
+            if blocks:
+                used_ocr_media.add(row["media_sha"])
+            result = parse_message(
+                message,
+                source_chat_id=row["chat_id"],
+                source_revision_id=row["id"],
+                ocr_blocks=blocks,
+            )
+            count += 1
+            if result.get("record_type") == "outcome_recap":
+                outcome_recaps.append(result)
+            elif result["legs"]:
+                parsed_bets.append(result)
+
+        if count == 0:
+            raise ValueError(f"No content revisions found for chat {args.chat_id}")
+
+        # Resolve only explicit same-channel post links with one unambiguous outcome.
+        by_message_id = {}
+        for bet in parsed_bets:
+            by_message_id[bet["source_message_id"]] = bet
+        linked_updates = unmatched_updates = 0
+        marker_for = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌"}
+        for recap in outcome_recaps:
+            references = recap.get("telegram_references", [])
+            outcomes = recap.get("reported_outcomes", [])
+            statuses = {item.get("reported_status") for item in outcomes}
+            if (
+                len(references) != 1
+                or references[0].get("channel") != source_label
+                or len(statuses) != 1
+                or next(iter(statuses)) not in marker_for
+            ):
+                unmatched_updates += 1
+                continue
+            target = by_message_id.get(references[0]["message_id"])
+            if target is None:
+                unmatched_updates += 1
+                continue
+            status = next(iter(statuses))
+            target.setdefault("linked_outcomes", []).append({
+                "reported_status": status,
+                "reported_status_marker": marker_for[status],
+                "source_message_id": recap.get("source_message_id"),
+                "reference": references[0],
+                "evidence": outcomes,
+            })
+            direct_statuses = {
+                leg.get("reported_status") for leg in target.get("legs", [])
+                if leg.get("reported_status") in marker_for
+            }
+            if any(existing != status for existing in direct_statuses):
+                target["reported_status"] = "unknown"
+                target["reported_status_marker"] = None
+                target.setdefault("warnings", []).append("conflicting linked and leg outcome evidence")
+            else:
+                target["reported_status"] = status
+                target["reported_status_marker"] = marker_for[status]
+            linked_updates += 1
+
+        bet_count = len(parsed_bets)
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            for row in rows:
-                digest = row["raw_sha"]
-                expected = f"raw/{digest[:2]}/{digest}"
-                if (
-                    not isinstance(digest, str)
-                    or len(digest) != 64
-                    or any(char not in "0123456789abcdef" for char in digest)
-                    or row["raw_path"] != expected
-                ):
-                    raise ValueError(f"Unsafe archived object for message {row['message_id']}")
-                raw_path = root / expected
-                if any(part.is_symlink() for part in (root / "raw", root / "raw" / digest[:2], raw_path)):
-                    raise ValueError(f"Unsafe archived object for message {row['message_id']}")
-                payload = raw_path.read_bytes()
-                if sha256(payload).hexdigest() != digest:
-                    raise ValueError(f"Archived JSON hash mismatch for message {row['message_id']}")
-                message = json.loads(payload)
-                if not isinstance(message, dict) or message.get("id") != row["message_id"]:
-                    raise ValueError(f"Invalid archived JSON identity for message {row['message_id']}")
-                blocks = ocr_index.get(row["media_sha"], ())
-                if blocks:
-                    used_ocr_media.add(row["media_sha"])
-                result = parse_message(
-                    message,
-                    source_chat_id=row["chat_id"],
-                    source_revision_id=row["id"],
-                    ocr_blocks=blocks,
-                )
-                count += 1
-                if not result["legs"]:
-                    continue
+            for result in parsed_bets:
                 stream.write(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n")
-                bet_count += 1
-            if count == 0:
-                raise ValueError(f"No content revisions found for chat {args.chat_id}")
             stream.flush()
             os.fsync(stream.fileno())
         fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -248,6 +304,9 @@ def parse_archive(args):
             "non_bet_revisions_skipped": count - bet_count,
             "ocr_blocks_used": sum(len(ocr_index[media_sha]) for media_sha in used_ocr_media),
             "unmatched_ocr_media": len(set(ocr_index) - used_ocr_media),
+            "outcome_recap_posts": len(outcome_recaps),
+            "linked_outcome_updates": linked_updates,
+            "unmatched_outcome_updates": unmatched_updates,
             "output": str(output),
         })
         return 0
