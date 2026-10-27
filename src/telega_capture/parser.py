@@ -38,7 +38,7 @@ _CURRENCY_AMOUNT = re.compile(
     re.IGNORECASE,
 )
 _TOTAL_ODDS = re.compile(
-    rf"(?:общий\s+коэфф(?:ициент)?|экспресс\s+кф|коэфф(?:ициент)?\s+экспресса|total\s+odds)"
+    rf"(?:общий\s+коэфф(?:ициент)?\.?|экспресс\s+кф|коэфф(?:ициент)?\s+экспресса|total\s+odds)"
     rf"\s*[:：-]?\s*({_ODDS})",
     re.IGNORECASE,
 )
@@ -196,6 +196,17 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
         event, participant = _event_parts(event_line, market_line)
         odds, odds_index, odds_raw = _odds_for_line(lines, line_index, market_line)
         status = parse_outcome_line(market_line)
+        status_index = line_index
+        if status["reported_status"] is None:
+            for candidate_index in range(line_index - 1, max(-1, line_index - 4), -1):
+                candidate_line = lines[candidate_index]
+                if _MARKET.search(candidate_line):
+                    break
+                candidate_status = parse_outcome_line(candidate_line)
+                if candidate_status["reported_status"] is not None:
+                    status = candidate_status
+                    status_index = candidate_index
+                    break
         market_evidence = {
             "source": source["source"],
             "media_sha": source.get("media_sha"),
@@ -209,11 +220,12 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             "market": market_line,
             "selection": market_line,
             "odds": odds,
-            "live": bool(re.search(r"\blive\b|\blive\s*[:：]", market_line, re.IGNORECASE)),
+            "live": False,
             "event_time_raw": None,
             "score_raw": None,
             "reported_status": status["reported_status"],
             "evidence": {"market": market_evidence},
+            "warnings": [],
         }
         if event_index is not None:
             leg["evidence"]["event"] = {
@@ -230,10 +242,16 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
                 "text": lines[odds_index],
                 "raw": odds_raw,
             }
+        if status["reported_status"] is not None:
+            leg["evidence"]["status"] = {
+                "source": source["source"],
+                "media_sha": source.get("media_sha"),
+                "line_index": status_index + 1,
+                "text": lines[status_index],
+                "markers": status["evidence"],
+            }
         if status["warning"]:
-            leg["warnings"] = [status["warning"]]
-        else:
-            leg["warnings"] = []
+            leg["warnings"].append(status["warning"])
         context = lines[max(0, line_index - 2):min(len(lines), line_index + 4)]
         leg["live"] = any(re.search(r"\blive\b", item, re.IGNORECASE) for item in context)
         date_line = next((
@@ -252,7 +270,7 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
                 if score:
                     leg["score_raw"] = score.group(1) or score.group(2)
                     break
-        legs.append(leg)        legs.append(leg)
+        legs.append(leg)
     return legs
 
 
