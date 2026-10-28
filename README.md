@@ -214,13 +214,14 @@ python scripts/review_media.py --data-dir data \
   --manifest media.jsonl --ocr-json ocr.json --parsed parsed.jsonl --open
 ```
 
-Оставьте команду работающей в Termux; остановка — Ctrl+C. Кнопка «Не распознавать OCR» сохраняет SHA-256 скриншота в файл `~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-excluded.json`. «Вернуть в OCR» снимает отметку. Галерея не меняет архив, базу, checkpoint или OCR sidecar.
+Оставьте команду работающей в Termux; остановка — Ctrl+C. В поле OCR можно поправить текст и сохранить исправление. Правки сохраняются отдельно в `~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-corrections.json`; они подменяют OCR-текст этого скриншота при следующем разборе. Кнопка «Не распознавать OCR» сохраняет SHA-256 скриншота в `ocr-excluded.json`; «Вернуть в OCR» снимает отметку. Галерея не меняет архив, базу, checkpoint или исходный OCR sidecar.
 
 Чтобы исключённые изображения не попадали в следующий OCR sidecar:
 
 ```bash
 python scripts/run_ocr_manifest.py --data-dir data \
   --manifest media.jsonl --exclude-json ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-excluded.json \
+  --corrections-json ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-corrections.json \
   --output ocr-filtered.json
 ```
 
@@ -229,6 +230,7 @@ python scripts/run_ocr_manifest.py --data-dir data \
 ```bash
 telega-capture parse-archive --data-dir data --chat-id=-1001326889073 \
   --ocr-json ocr.json --exclude-json ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-excluded.json \
+  --corrections-json ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-corrections.json \
   --output parsed-filtered.jsonl
 ```
 
