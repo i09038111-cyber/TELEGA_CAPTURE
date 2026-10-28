@@ -205,16 +205,32 @@ python scripts/run_ocr_manifest.py --data-dir data \
 не перезаписывает существующий sidecar. Tesseract использует локальную модель
 `rus+eng`; результаты сложных bookmaker-карточек требуют визуальной проверки.
 
-## Просмотр исходных скриншотов
+## Просмотр скриншотов и исключение из OCR
 
-Чтобы открыть сохранённые изображения рядом с OCR-текстом, извлечёнными ставками и ссылками на исходные посты Telegram:
+Откройте сохранённые изображения рядом с OCR-текстом, ставочными полями и ссылками на исходные посты:
 
 ```bash
 python scripts/review_media.py --data-dir data \
   --manifest media.jsonl --ocr-json ocr.json --parsed parsed.jsonl --open
 ```
 
-Оставьте команду работающей в Termux: локальная галерея доступна в браузере телефона; остановить её можно через Ctrl+C. Нажатие на изображение открывает оригинал, ссылка открывает пост в Telegram. Галерея только читает архив и не меняет базу или checkpoint. Она упрощает визуальную проверку OCR, но не запускает повторное распознавание.
+Оставьте команду работающей в Termux; остановка — Ctrl+C. Кнопка «Не распознавать OCR» сохраняет SHA-256 скриншота в файл `~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-excluded.json`. «Вернуть в OCR» снимает отметку. Галерея не меняет архив, базу, checkpoint или OCR sidecar.
+
+Чтобы исключённые изображения не попадали в следующий OCR sidecar:
+
+```bash
+python scripts/run_ocr_manifest.py --data-dir data \
+  --manifest media.jsonl --exclude-json ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-excluded.json \
+  --output ocr-filtered.json
+```
+
+Отметки также исключают уже сохранённые OCR-блоки при пакетном разборе:
+
+```bash
+telega-capture parse-archive --data-dir data --chat-id=-1001326889073 \
+  --ocr-json ocr.json --exclude-json ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-excluded.json \
+  --output parsed-filtered.jsonl
+```
 
 ## Тесты
 
