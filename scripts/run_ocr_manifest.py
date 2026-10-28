@@ -69,6 +69,22 @@ def load_exclusions(path: Path | None) -> set[str]:
         raise ValueError("Exclusion JSON must contain an excluded_media_sha list of SHA-256 values")
     return set(values)
 
+
+def load_corrections(path: Path | None) -> dict[str, str]:
+    if path is None:
+        return {}
+    payload = json.loads(path.expanduser().read_text(encoding="utf-8"))
+    values = payload.get("corrections") if isinstance(payload, dict) else None
+    if not isinstance(values, dict) or any(
+        not isinstance(digest, str)
+        or len(digest) != 64
+        or any(char not in "0123456789abcdef" for char in digest)
+        or not isinstance(text, str)
+        for digest, text in values.items()
+    ):
+        raise ValueError("Correction JSON must contain a corrections object keyed by media SHA-256")
+    return values
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Create OCR sidecar JSON for TELEGA_CAPTURE")
     parser.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
@@ -77,6 +93,7 @@ def main(argv=None) -> int:
     parser.add_argument("--language", default="rus+eng", help="Installed Tesseract languages (default: rus+eng)")
     parser.add_argument("--limit", type=int, help="Process only the first N manifest entries")
     parser.add_argument("--exclude-json", type=Path, help="Skip media hashes in the gallery exclusion file")
+    parser.add_argument("--corrections-json", type=Path, help="Use manual OCR text saved from the gallery")
     args = parser.parse_args(argv)
 
     root = args.data_dir.expanduser().resolve()
@@ -112,11 +129,12 @@ def main(argv=None) -> int:
     if not manifest:
         raise ValueError("Media manifest is empty")
     excluded = load_exclusions(args.exclude_json)
+    corrections = load_corrections(args.corrections_json)
 
     output.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(prefix=".telega-ocr-", dir=output.parent)
     temp_path = Path(temp_name)
-    processed = skipped = empty = excluded_count = 0
+    processed = skipped = empty = excluded_count = manual_count = 0
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             for index, item in enumerate(manifest, start=1):
@@ -134,6 +152,18 @@ def main(argv=None) -> int:
                 if not is_supported_image(path):
                     skipped += 1
                     continue
+                if digest in corrections:
+                    block = {
+                        "media_sha": digest,
+                        "text": corrections[digest],
+                        "engine": "manual",
+                        "version": "gallery",
+                    }
+                    stream.write(json.dumps(block, ensure_ascii=False, separators=(",", ":")) + "\n")
+                    manual_count += 1
+                    if args.limit is not None and processed + manual_count >= args.limit:
+                        break
+                    continue
                 result = subprocess.run(
                     [executable, str(path), "stdout", "-l", args.language],
                     capture_output=True,
@@ -145,7 +175,7 @@ def main(argv=None) -> int:
                 processed += 1
                 if not text:
                     empty += 1
-                    if args.limit is not None and processed >= args.limit:
+                    if args.limit is not None and processed + manual_count >= args.limit:
                         break
                     continue
                 block = {
@@ -157,7 +187,7 @@ def main(argv=None) -> int:
                 stream.write(json.dumps(block, ensure_ascii=False, separators=(",", ":")) + "\n")
                 if args.limit is not None and processed >= args.limit:
                     break
-            if processed == 0 and excluded_count == 0:
+            if processed == 0 and manual_count == 0 and excluded_count == 0:
                 raise ValueError("No supported image files found in the manifest")
             stream.flush()
             os.fsync(stream.fileno())
@@ -181,7 +211,8 @@ def main(argv=None) -> int:
             "non_images_skipped": skipped,
             "empty_ocr": empty,
             "excluded_images": excluded_count,
-            "ocr_blocks": processed - empty,
+            "manual_corrections": manual_count,
+            "ocr_blocks": processed - empty + manual_count,
             "output": str(output),
         }, ensure_ascii=False, indent=2))
         return 0
