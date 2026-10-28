@@ -2,14 +2,18 @@
 from __future__ import annotations
 
 import argparse
+import hmac
 from collections import defaultdict
 from html import escape
 import json
 import mimetypes
+import os
 from pathlib import Path
+import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
@@ -39,6 +43,35 @@ def safe_media_path(digest: str, value) -> bool:
     return value == f"blobs/{digest[:2]}/{digest}"
 
 
+
+def load_exclusions(path: Path, known_sha: set[str]) -> set[str]:
+    if path.is_symlink():
+        raise ValueError(f"Exclusion file must not be a symlink: {path}")
+    if not path.exists():
+        return set()
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    values = payload.get("excluded_media_sha") if isinstance(payload, dict) else None
+    if not isinstance(values, list) or any(not valid_sha(value) for value in values):
+        raise ValueError("Exclusion file must contain an excluded_media_sha list of SHA-256 values")
+    return set(values) & known_sha
+
+
+def save_exclusions(path: Path, excluded: set[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise ValueError(f"Exclusion file must not be a symlink: {path}")
+    fd, temp_name = tempfile.mkstemp(prefix=".telega-excluded-", dir=path.parent)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump({"excluded_media_sha": sorted(excluded)}, stream, ensure_ascii=False, indent=2)
+            stream.write("\\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp_name, path)
+    finally:
+        Path(temp_name).unlink(missing_ok=True)
+
 def evidence_shas(record: dict) -> set[str]:
     found = set()
     for item in record.get("ocr", []):
@@ -56,7 +89,7 @@ def evidence_shas(record: dict) -> set[str]:
     return found
 
 
-def make_page(items: list[dict], ocr_by_sha: dict, records_by_sha: dict) -> bytes:
+def make_page(items: list[dict], ocr_by_sha: dict, records_by_sha: dict, excluded: set[str], token: str) -> bytes:
     cards = []
     for item in items:
         digest = item["media_sha"]
@@ -109,9 +142,13 @@ def make_page(items: list[dict], ocr_by_sha: dict, records_by_sha: dict) -> byte
         )
         ocr_html = escape(ocr_text) if ocr_text else "Для этого изображения OCR-текст не найден."
         records_html = "<ul>" + "".join(record_parts) + "</ul>" if record_parts else ""
+        button_label = "Вернуть в OCR" if digest in excluded else "Не распознавать OCR"
+        excluded_attr = "true" if digest in excluded else "false"
         cards.append(
             f'<article class="card" data-search="{escape((ocr_text + " " + str(item)).casefold(), quote=True)}">'
             f'<header><code>{digest[:12]}</code>{link_html}</header>'
+            f'<button class="exclude" data-sha="{digest}" data-excluded="{excluded_attr}" '
+            f'onclick="setExcluded(this)">{button_label}</button>'
             f'<a class="image-link" href="/media/{digest}" target="_blank" rel="noopener">'
             f'<img loading="lazy" src="/media/{digest}" alt="Скриншот {digest[:12]}"></a>'
             f'<details><summary>Распознанный текст</summary><pre>{ocr_html}</pre></details>'
@@ -141,8 +178,20 @@ a{color:#1673d1}summary{cursor:pointer;margin-top:8px}
 const input=document.querySelector('#filter'),cards=[...document.querySelectorAll('.card')],count=document.querySelector('#count');
 function update(){const q=input.value.trim().toLocaleLowerCase();let n=0;for(const c of cards){const show=!q||c.dataset.search.includes(q);c.hidden=!show;if(show)n++}count.textContent=n+' из '+cards.length+' изображений'}
 input.addEventListener('input',update);update();
+async function setExcluded(button){
+ const excluded=button.dataset.excluded!=='true';
+ try{
+  const response=await fetch('/exclude/'+button.dataset.sha,{method:'POST',
+   headers:{'Content-Type':'application/json','X-Gallery-Token':'__TOKEN__'},
+   body:JSON.stringify({excluded})});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  button.dataset.excluded=String(excluded);
+  button.textContent=excluded?'Вернуть в OCR':'Не распознавать OCR';
+ }catch(error){alert('Не удалось сохранить отметку: '+error.message)}
+}
 </script></html>"""
-    return document.replace("__CARDS__", "".join(cards)).encode("utf-8")
+    document=document.replace("__CARDS__", "".join(cards)).replace("__TOKEN__", token)
+    return document.encode("utf-8")
 
 
 def main(argv=None) -> int:
@@ -155,6 +204,12 @@ def main(argv=None) -> int:
     parser.add_argument("--parsed", type=Path, help="JSONL from parse-archive")
     parser.add_argument("--port", type=int, default=8765, help="Local browser port (default: 8765)")
     parser.add_argument("--open", action="store_true", help="Open the gallery using termux-open-url")
+    parser.add_argument(
+        "--exclude-file",
+        type=Path,
+        default=Path.home() / "storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-excluded.json",
+        help="Persistent OCR exclusion list (default: phone Downloads)",
+    )
     args = parser.parse_args(argv)
 
     if not 1 <= args.port <= 65535:
@@ -207,13 +262,21 @@ def main(argv=None) -> int:
                 if digest in manifest_by_sha:
                     records_by_sha[digest].append(record)
 
-    page = make_page(list(manifest_by_sha.values()), ocr_by_sha, records_by_sha)
+    exclude_path_arg = args.exclude_file.expanduser()
+    if exclude_path_arg.is_symlink():
+        raise ValueError("Exclusion file must not be a symlink")
+    exclude_path = exclude_path_arg.resolve()
+    if exclude_path == root or root in exclude_path.parents:
+        raise ValueError("Exclusion file must be outside the capture archive")
+    excluded = load_exclusions(exclude_path, set(manifest_by_sha))
+    token = secrets.token_urlsafe(24)
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             path = unquote(urlsplit(self.path).path)
             if path == "/":
-                payload, content_type = page, "text/html; charset=utf-8"
+                payload = make_page(list(manifest_by_sha.values()), ocr_by_sha, records_by_sha, excluded, token)
+                content_type = "text/html; charset=utf-8"
             elif path.startswith("/media/"):
                 digest = path.removeprefix("/media/")
                 item = manifest_by_sha.get(digest)
@@ -252,6 +315,41 @@ def main(argv=None) -> int:
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(payload)
+
+        def do_POST(self):
+            path = unquote(urlsplit(self.path).path)
+            if not path.startswith("/exclude/"):
+                self.send_error(404)
+                return
+            if not hmac.compare_digest(self.headers.get("X-Gallery-Token", ""), token):
+                self.send_error(403)
+                return
+            digest = path.removeprefix("/exclude/")
+            if digest not in manifest_by_sha:
+                self.send_error(404)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 1 or length > 4096:
+                    raise ValueError("invalid request size")
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict) or type(payload.get("excluded")) is not bool:
+                    raise ValueError("excluded must be a boolean")
+                if payload["excluded"]:
+                    excluded.add(digest)
+                else:
+                    excluded.discard(digest)
+                save_exclusions(exclude_path, excluded)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                self.send_error(400, str(exc))
+                return
+            response = json.dumps({"excluded_media_sha": sorted(excluded)}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(response)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(response)
 
         def log_message(self, fmt, *values):
             return
