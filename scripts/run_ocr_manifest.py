@@ -54,6 +54,21 @@ def load_manifest(path: Path) -> list[dict]:
     return items
 
 
+
+def load_exclusions(path: Path | None) -> set[str]:
+    if path is None:
+        return set()
+    payload = json.loads(path.expanduser().read_text(encoding="utf-8"))
+    values = payload.get("excluded_media_sha") if isinstance(payload, dict) else None
+    if not isinstance(values, list) or any(
+        not isinstance(value, str)
+        or len(value) != 64
+        or any(char not in "0123456789abcdef" for char in value)
+        for value in values
+    ):
+        raise ValueError("Exclusion JSON must contain an excluded_media_sha list of SHA-256 values")
+    return set(values)
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Create OCR sidecar JSON for TELEGA_CAPTURE")
     parser.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
@@ -61,6 +76,7 @@ def main(argv=None) -> int:
     parser.add_argument("--output", type=Path, required=True, help="New OCR JSON path outside data-dir")
     parser.add_argument("--language", default="rus+eng", help="Installed Tesseract languages (default: rus+eng)")
     parser.add_argument("--limit", type=int, help="Process only the first N manifest entries")
+    parser.add_argument("--exclude-json", type=Path, help="Skip media hashes in the gallery exclusion file")
     args = parser.parse_args(argv)
 
     root = args.data_dir.expanduser().resolve()
@@ -95,17 +111,21 @@ def main(argv=None) -> int:
     manifest = load_manifest(args.manifest.expanduser())
     if not manifest:
         raise ValueError("Media manifest is empty")
+    excluded = load_exclusions(args.exclude_json)
 
     output.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(prefix=".telega-ocr-", dir=output.parent)
     temp_path = Path(temp_name)
-    processed = skipped = empty = 0
+    processed = skipped = empty = excluded_count = 0
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             for index, item in enumerate(manifest, start=1):
                 if index == 1 or index % 10 == 0 or index == len(manifest):
                     print(f"OCR progress: {index}/{len(manifest)} media files", file=sys.stderr, flush=True)
                 digest = item["media_sha"]
+                if digest in excluded:
+                    excluded_count += 1
+                    continue
                 path = root / item["media_path"]
                 if any(part.is_symlink() for part in (root / "blobs", root / "blobs" / digest[:2], path)):
                     raise ValueError(f"Unsafe archived media path: {digest}")
@@ -137,7 +157,7 @@ def main(argv=None) -> int:
                 stream.write(json.dumps(block, ensure_ascii=False, separators=(",", ":")) + "\n")
                 if args.limit is not None and processed >= args.limit:
                     break
-            if processed == 0:
+            if processed == 0 and excluded_count == 0:
                 raise ValueError("No supported image files found in the manifest")
             stream.flush()
             os.fsync(stream.fileno())
@@ -160,6 +180,7 @@ def main(argv=None) -> int:
             "images_processed": processed,
             "non_images_skipped": skipped,
             "empty_ocr": empty,
+            "excluded_images": excluded_count,
             "ocr_blocks": processed - empty,
             "output": str(output),
         }, ensure_ascii=False, indent=2))
