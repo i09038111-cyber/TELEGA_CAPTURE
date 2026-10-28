@@ -178,7 +178,7 @@ def parse_archive(args):
     used_ocr_media = set()
     try:
         rows = connection.execute(
-            "SELECT r.chat_id,r.message_id,r.id,r.raw_sha,r.raw_path,r.media_sha "
+            "SELECT r.chat_id,r.message_id,r.id,r.raw_sha,r.raw_path,r.media_sha,r.message_date "
             "FROM revisions r WHERE r.chat_id=? AND r.content_sha IS NOT NULL "
             "AND r.id=(SELECT MAX(r2.id) FROM revisions r2 "
             "WHERE r2.chat_id=r.chat_id AND r2.message_id=r.message_id "
