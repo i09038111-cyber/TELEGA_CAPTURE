@@ -103,6 +103,33 @@ def _load_media_exclusions(path):
         raise ValueError("Exclusion JSON must contain an excluded_media_sha list of SHA-256 values")
     return set(values)
 
+
+def _load_ocr_corrections(path):
+    if path is None:
+        return {}
+    try:
+        payload = json.loads(path.expanduser().read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError("Correction input must be a JSON object") from exc
+    values = payload.get("corrections") if isinstance(payload, dict) else None
+    if not isinstance(values, dict) or any(
+        not isinstance(media_sha, str)
+        or len(media_sha) != 64
+        or any(char not in "0123456789abcdef" for char in media_sha)
+        or not isinstance(text, str)
+        for media_sha, text in values.items()
+    ):
+        raise ValueError("Correction JSON must contain a corrections object keyed by media SHA-256")
+    return {
+        media_sha: [{
+            "media_sha": media_sha,
+            "text": text,
+            "engine": "manual",
+            "version": "gallery",
+        }]
+        for media_sha, text in values.items()
+    }
+
 def _file_sha256(path):
     digest = sha256()
     with path.open("rb") as stream:
@@ -187,6 +214,7 @@ def parse_archive(args):
         raise ValueError("Capture database is missing or unsafe")
     ocr_index = _load_ocr_index(args.ocr_json)
     excluded_media = _load_media_exclusions(args.exclude_json)
+    ocr_index.update(_load_ocr_corrections(args.corrections_json))
     connection = sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
     if connection.execute("PRAGMA user_version").fetchone()[0] < 2:
@@ -364,6 +392,7 @@ def main(argv=None):
     parse_archive_args.add_argument("--output", type=Path, required=True, help="New JSONL output path outside data-dir")
     parse_archive_args.add_argument("--ocr-json", type=Path, help="OCR block list keyed by media_sha")
     parse_archive_args.add_argument("--exclude-json", type=Path, help="Skip OCR blocks listed by the screenshot gallery")
+    parse_archive_args.add_argument("--corrections-json", type=Path, help="Override OCR text using gallery corrections")
     media_args = sub.add_parser("media-manifest", help="List verified archived media for external OCR")
     media_args.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
     media_args.add_argument("--chat-id", type=int, required=True, help="Numeric Telegram chat ID")
