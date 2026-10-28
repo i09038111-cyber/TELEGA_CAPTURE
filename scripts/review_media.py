@@ -175,6 +175,18 @@ def main(argv=None) -> int:
             raise ValueError(f"Unsafe media symlink: {digest}")
         if not path.is_file():
             raise ValueError(f"Media file is missing: {digest}")
+        with path.open("rb") as stream:
+            signature = stream.read(16)
+        is_image = (
+            signature.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+            or signature.startswith(b"\\xff\\xd8\\xff")
+            or signature.startswith((b"GIF87a", b"GIF89a"))
+            or signature.startswith(b"BM")
+            or signature.startswith((b"II*\\x00", b"MM\\x00*"))
+            or (signature.startswith(b"RIFF") and signature[8:12] == b"WEBP")
+        )
+        if not is_image:
+            continue
         manifest_by_sha[digest] = {"media_sha": digest, "media_path": rel_path}
 
     ocr_by_sha = defaultdict(list)
