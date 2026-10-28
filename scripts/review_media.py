@@ -65,7 +65,7 @@ def save_exclusions(path: Path, excluded: set[str]) -> None:
         os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump({"excluded_media_sha": sorted(excluded)}, stream, ensure_ascii=False, indent=2)
-            stream.write("\\n")
+            stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temp_name, path)
