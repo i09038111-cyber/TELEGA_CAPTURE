@@ -84,6 +84,25 @@ def _load_ocr_index(path):
     return index
 
 
+
+def _load_media_exclusions(path):
+    if path is None:
+        return set()
+    raw = path.expanduser().read_text(encoding="utf-8")
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("Exclusion input must be a JSON object or JSON list") from exc
+    values = payload.get("excluded_media_sha") if isinstance(payload, dict) else None
+    if not isinstance(values, list) or any(
+        not isinstance(value, str)
+        or len(value) != 64
+        or any(char not in "0123456789abcdef" for char in value)
+        for value in values
+    ):
+        raise ValueError("Exclusion JSON must contain an excluded_media_sha list of SHA-256 values")
+    return set(values)
+
 def _file_sha256(path):
     digest = sha256()
     with path.open("rb") as stream:
@@ -167,6 +186,7 @@ def parse_archive(args):
     if database.is_symlink() or not database.is_file():
         raise ValueError("Capture database is missing or unsafe")
     ocr_index = _load_ocr_index(args.ocr_json)
+    excluded_media = _load_media_exclusions(args.exclude_json)
     connection = sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
     if connection.execute("PRAGMA user_version").fetchone()[0] < 2:
@@ -216,9 +236,10 @@ def parse_archive(args):
             message = json.loads(payload)
             if not isinstance(message, dict) or message.get("id") != row["message_id"]:
                 raise ValueError(f"Invalid archived JSON identity for message {row['message_id']}")
-            blocks = ocr_index.get(row["media_sha"], ())
+            media_sha = row["media_sha"]
+            blocks = () if media_sha in excluded_media else ocr_index.get(media_sha, ())
             if blocks:
-                used_ocr_media.add(row["media_sha"])
+                used_ocr_media.add(media_sha)
             result = parse_message(
                 message,
                 source_chat_id=row["chat_id"],
@@ -307,7 +328,8 @@ def parse_archive(args):
             "bet_records": bet_count,
             "non_bet_revisions_skipped": count - bet_count,
             "ocr_blocks_used": sum(len(ocr_index[media_sha]) for media_sha in used_ocr_media),
-            "unmatched_ocr_media": len(set(ocr_index) - used_ocr_media),
+            "excluded_ocr_media": len(set(ocr_index) & excluded_media),
+            "unmatched_ocr_media": len(set(ocr_index) - used_ocr_media - excluded_media),
             "outcome_recap_posts": len(outcome_recaps),
             "linked_outcome_updates": linked_updates,
             "unmatched_outcome_updates": unmatched_updates,
@@ -341,6 +363,7 @@ def main(argv=None):
     parse_archive_args.add_argument("--chat-id", type=int, required=True, help="Numeric Telegram chat ID")
     parse_archive_args.add_argument("--output", type=Path, required=True, help="New JSONL output path outside data-dir")
     parse_archive_args.add_argument("--ocr-json", type=Path, help="OCR block list keyed by media_sha")
+    parse_archive_args.add_argument("--exclude-json", type=Path, help="Skip OCR blocks listed by the screenshot gallery")
     media_args = sub.add_parser("media-manifest", help="List verified archived media for external OCR")
     media_args.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
     media_args.add_argument("--chat-id", type=int, required=True, help="Numeric Telegram chat ID")
