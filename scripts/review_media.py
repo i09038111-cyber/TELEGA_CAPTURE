@@ -6,7 +6,7 @@ from collections import defaultdict
 from html import escape
 import json
 import mimetypes
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -178,12 +178,13 @@ def main(argv=None) -> int:
         with path.open("rb") as stream:
             signature = stream.read(16)
         is_image = (
-            signature.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
-            or signature.startswith(b"\\xff\\xd8\\xff")
+            signature.startswith(b"\x89PNG\r\n\x1a\n")
+            or signature.startswith(b"\xff\xd8\xff")
             or signature.startswith((b"GIF87a", b"GIF89a"))
             or signature.startswith(b"BM")
-            or signature.startswith((b"II*\\x00", b"MM\\x00*"))
+            or signature.startswith((b"II*\x00", b"MM\x00*"))
             or (signature.startswith(b"RIFF") and signature[8:12] == b"WEBP")
+            or signature[:2] in (b"P1", b"P2", b"P3", b"P4", b"P5", b"P6")
         )
         if not is_image:
             continue
@@ -234,6 +235,12 @@ def main(argv=None) -> int:
                     content_type = "image/webp"
                 elif signature.startswith((b"GIF87a", b"GIF89a")):
                     content_type = "image/gif"
+                elif signature.startswith(b"BM"):
+                    content_type = "image/bmp"
+                elif signature.startswith((b"II*\x00", b"MM\x00*")):
+                    content_type = "image/tiff"
+                elif signature[:2] in (b"P1", b"P2", b"P3", b"P4", b"P5", b"P6"):
+                    content_type = "image/x-portable-pixmap"
                 else:
                     content_type = mimetypes.guess_type(item["media_path"])[0] or "application/octet-stream"
             else:
