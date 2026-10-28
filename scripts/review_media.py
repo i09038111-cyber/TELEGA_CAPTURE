@@ -189,6 +189,9 @@ def main(argv=None) -> int:
             continue
         manifest_by_sha[digest] = {"media_sha": digest, "media_path": rel_path}
 
+    if not manifest_by_sha:
+        raise ValueError("No supported images found in the media manifest")
+
     ocr_by_sha = defaultdict(list)
     if args.ocr_json:
         for block in read_jsonl(args.ocr_json.expanduser()):
