@@ -10,7 +10,7 @@ from .outcomes import parse_outcome_line, parse_outcome_lines
 
 _NUMBER = r"(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:[.,]\d{1,2})?"
 _ODDS = r"\d{1,3}(?:[.,]\d{1,3})"
-_REMOVAL_MARKET = re.compile(r"(?:удал\\s+буд(?:ет)?\\b|удаление\\s+(?:игрока\\s+с\\s+поля|(?:\\(\\s*)?осн\\.?\\s*время))", re.IGNORECASE)
+_REMOVAL_MARKET = re.compile(r"(?:удал\s+буд(?:ет)?\b|удаление\s+(?:игрока\s+с\s+поля|(?:\(\s*)?осн\.?\s*время))", re.IGNORECASE)
 _MARKET = re.compile(
     r"(?:тотал|\bитб\s*\d?|\bитм\s*\d?|\bфора\s*\d?|\bф\s*\d|"
     r"\bп[12]\b|\b1х\b|\bх2\b|\b12\b|\bоз\b|обе\s+забьют|"
@@ -130,7 +130,7 @@ def _pair_in_line(line: str) -> str | None:
     # market/price suffix before matching instead of absorbing it into team 2.
     segments = re.split(r"[|｜]", line)
     for segment in reversed(segments):
-        segment = re.sub(r"^\s*(?:\d{1,2}:\d{1,2}\s*)+", "", segment.strip())
+        segment = re.sub(r"^\s*(?:[@®©]\s*)?(?:\(\s*\d{1,2}\s*\)\s*|\d{1,2}:\d{1,2}\s*)+", "", segment.strip())
         segment = re.split(
             r"(?i)(?:[.;]\s+(?=(?:итб|итм|тб|тм|фора|оз|кф|"
             r"коэфф(?:ициент)?|коэффициент|ставка|сумма)\b)|"
