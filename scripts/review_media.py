@@ -121,7 +121,7 @@ def evidence_shas(record: dict) -> set[str]:
     return found
 
 
-def make_page(items: list[dict], ocr_by_sha: dict, records_by_sha: dict, excluded: set[str], corrections: dict[str, str], token: str) -> bytes:
+def make_page(items: list[dict], ocr_by_sha: dict, records_by_sha: dict, excluded: set[str], corrections: dict[str, str], token: str, source_name: str) -> bytes:
     cards = []
     for item in items:
         digest = item["media_sha"]
@@ -131,36 +131,42 @@ def make_page(items: list[dict], ocr_by_sha: dict, records_by_sha: dict, exclude
                 block["text"] for block in ocr_by_sha.get(digest, [])
                 if isinstance(block.get("text"), str)
             )
-        record_parts = []
+        chat_lines = []
         seen = set()
         for record in records_by_sha.get(digest, []):
-            for leg in record.get("legs", []):
-                if not isinstance(leg, dict):
-                    continue
-                values = (
-                    leg.get("event"),
-                    leg.get("selection") or leg.get("market"),
-                    leg.get("odds"),
-                    leg.get("stake"),
-                    leg.get("reported_status_marker"),
-                )
-                key = tuple(str(value or "") for value in values)
-                if key in seen or not any(key):
-                    continue
-                seen.add(key)
-                title, selection, odds, stake, status = key
-                details = " • ".join(
-                    part for part in (
-                        selection,
-                        f"кэф {odds}" if odds else "",
-                        f"ставка {stake} ₽" if stake else "",
-                        status,
-                    ) if part
-                )
-                record_parts.append(
-                    f"<li><strong>{escape(title or 'Событие не распознано')}</strong>"
-                    f"<br>{escape(details)}</li>"
-                )
+            legs = [leg for leg in record.get("legs", []) if isinstance(leg, dict)]
+            for leg in legs:
+                title = str(leg.get("event") or "").strip()
+                selection = str(leg.get("selection") or leg.get("market") or "").strip()
+                odds = str(leg.get("odds") or "").strip()
+                status = str(leg.get("reported_status_marker") or record.get("reported_status_marker") or "").strip()
+                if status not in {"✅", "🟩", "♻️", "🚫", "❌", "❎"}:
+                    status = ""
+                stake = leg.get("stake")
+                if stake is None and len(legs) == 1:
+                    stake = record.get("stake")
+                stake_text = str(stake or "").strip()
+                if stake_text:
+                    try:
+                        amount = float(stake_text.replace(" ", "").replace(",", "."))
+                        if amount.is_integer():
+                            stake_text = f"{int(amount):,}".replace(",", " ")
+                    except ValueError:
+                        pass
+                event_time = str(leg.get("event_time_raw") or "")
+                date_match = re.search(r"(?<!\\d)(\\d{2}\\.\\d{2}\\.\\d{4})", event_time)
+                date_text = date_match.group(1) if date_match else ""
+                parts = [part for part in (source_name, title, selection, status) if part]
+                if odds:
+                    parts.append(f"[{odds}]")
+                if stake_text:
+                    parts.append(f"ставка {stake_text} ₽")
+                if date_text:
+                    parts.append(f"дата матча {date_text}")
+                line = " • ".join(parts)
+                if line and line not in seen:
+                    seen.add(line)
+                    chat_lines.append(line)
         links = []
         for record in records_by_sha.get(digest, []):
             url = record.get("source_message_url")
@@ -175,7 +181,12 @@ def make_page(items: list[dict], ocr_by_sha: dict, records_by_sha: dict, exclude
             for url, label in links
         )
         ocr_html = escape(ocr_text) if ocr_text else "Для этого изображения OCR-текст не найден."
-        records_html = "<ul>" + "".join(record_parts) + "</ul>" if record_parts else ""
+        output_text = "\n\n".join(chat_lines)
+        records_html = (
+            '<details class="chat-output" open><summary>Формат для чата</summary>'
+            f'<pre class="bet-output">{escape(output_text)}</pre></details>'
+            if output_text else ""
+        )
         button_label = "Вернуть в OCR" if digest in excluded else "Не распознавать OCR"
         excluded_attr = "true" if digest in excluded else "false"
         cards.append(
@@ -207,6 +218,7 @@ h1{font-size:1.35rem}#filter{width:100%;box-sizing:border-box;padding:12px;font-
 .ocr-edit{display:block;width:100%;box-sizing:border-box;min-height:8em;margin:8px 0;padding:8px;font: .88rem ui-monospace,monospace}
 .save-state{display:inline-block;margin-left:8px;font-size:.85rem;opacity:.75}
 .card ul{padding-left:20px;font-size:.9rem}.card li{margin:.5em 0}
+.bet-output{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;border:1px solid #8885;border-radius:8px;user-select:text}
 a{color:#1673d1}summary{cursor:pointer;margin-top:8px}
 </style>
 <h1>Проверка скриншотов TELEGA_CAPTURE</h1>
@@ -252,6 +264,7 @@ def main(argv=None) -> int:
     parser.add_argument("--ocr-json", type=Path, help="OCR JSONL from run_ocr_manifest.py")
     parser.add_argument("--parsed", type=Path, help="JSONL from parse-archive")
     parser.add_argument("--port", type=int, default=8765, help="Local browser port (default: 8765)")
+    parser.add_argument("--source-name", default="Олег Соловьев", help="Channel/source label used in chat-ready bet lines")
     parser.add_argument("--open", action="store_true", help="Open the gallery using termux-open-url")
     parser.add_argument(
         "--exclude-file",
@@ -337,7 +350,7 @@ def main(argv=None) -> int:
         def do_GET(self):
             path = unquote(urlsplit(self.path).path)
             if path == "/":
-                payload = make_page(list(manifest_by_sha.values()), ocr_by_sha, records_by_sha, excluded, corrections, token)
+                payload = make_page(list(manifest_by_sha.values()), ocr_by_sha, records_by_sha, excluded, corrections, token, args.source_name)
                 content_type = "text/html; charset=utf-8"
             elif path.startswith("/media/"):
                 digest = path.removeprefix("/media/")
