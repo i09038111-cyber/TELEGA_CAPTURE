@@ -8,6 +8,7 @@ from html import escape
 import json
 import mimetypes
 import os
+import re
 from pathlib import Path
 import secrets
 import shutil
