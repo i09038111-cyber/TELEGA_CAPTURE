@@ -10,6 +10,7 @@ from .outcomes import parse_outcome_line, parse_outcome_lines
 
 _NUMBER = r"(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:[.,]\d{1,2})?"
 _ODDS = r"\d{1,3}(?:[.,]\d{1,3})"
+_REMOVAL_MARKET = re.compile(r"удал(?:ение|\.?|\s+буд(?:ет)?|\s+игрока\s+с\s+поля)", re.IGNORECASE)
 _MARKET = re.compile(
     r"(?:тотал|\bитб\s*\d?|\bитм\s*\d?|\bфора\s*\d?|\bф\s*\d|"
     r"\bп[12]\b|\b1х\b|\bх2\b|\b12\b|\bоз\b|обе\s+забьют|"
@@ -144,7 +145,8 @@ def _pair_in_line(line: str) -> str | None:
             right = match.group("right").strip(" •|.")
             if left and right:
                 return f"{left} - {right}"
-    match = _PAIR.search(line)
+    stripped = re.sub(r"^\s*(?:[@®©]\s*)?(?:\(\s*\d{1,2}\s*\)\s*|\d{1,2}:\d{1,2}\s*)+", "", line.strip())
+    match = _PAIR.search(stripped)
     if match:
         left = match.group("left").strip(" •|.")
         right = re.split(r"(?i)\s+[.;]\s+", match.group("right"), maxsplit=1)[0].strip(" •|.")
@@ -154,11 +156,15 @@ def _pair_in_line(line: str) -> str | None:
 
 
 def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
-    return [(index, line.strip()) for index, line in enumerate(lines) if _MARKET.search(line)]
+    return [(index, line.strip()) for index, line in enumerate(lines) if _MARKET.search(line) or _REMOVAL_MARKET.search(line)]
 
 
 def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None]:
     for candidate_index in range(index, max(-1, index - 4), -1):
+        event = _pair_in_line(lines[candidate_index])
+        if event:
+            return event, candidate_index
+    for candidate_index in range(index + 1, min(len(lines), index + 5)):
         event = _pair_in_line(lines[candidate_index])
         if event:
             return event, candidate_index
@@ -185,6 +191,10 @@ def _odds_for_line(lines: list[str], index: int, line: str) -> tuple[str | None,
         prefix = line[:trailing.start()].rstrip()
         if not re.search(r"(?:больше|меньше|over|under|ит[бм])\s*\($", prefix, re.IGNORECASE):
             return _decimal(raw), index, raw
+    for candidate_index in range(max(0, index - 2), index):
+        match = re.fullmatch(rf"\s*(?:да|yes)\s+({_ODDS})\s*", lines[candidate_index], re.IGNORECASE)
+        if match:
+            return _decimal(match.group(1)), candidate_index, match.group(1)
     for candidate_index in range(index + 1, min(len(lines), index + 3)):
         match = _DECIMAL_ONLY.fullmatch(lines[candidate_index])
         if match:
@@ -202,6 +212,20 @@ def _event_parts(event_line: str, market_line: str) -> tuple[str | None, str | N
     return None, participant or None
 
 
+def _removal_fields(line: str, lines: list[str], index: int) -> tuple[str | None, str | None]:
+    if not _REMOVAL_MARKET.search(line):
+        return None, None
+    if re.search(r"осн(?:овное)?\s*\.?\s*время", line, re.IGNORECASE):
+        market = "Удаление (осн. время)"
+    elif re.search(r"игрока\s+с\s+поля", line, re.IGNORECASE):
+        market = "Удаление игрока с поля"
+    else:
+        market = "Удаление будет"
+    context = lines[max(0, index - 2):min(len(lines), index + 3)]
+    affirmative = market == "Удаление будет" or any(re.search(r"^\s*да\s*$", item, re.IGNORECASE) for item in context)
+    return market, "Да" if affirmative else None
+
+
 def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
     lines = source["text"].splitlines()
     markets = _market_lines(lines)
@@ -213,6 +237,7 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
         event_line = lines[event_index] if event_index is not None else ""
         event, participant = _event_parts(event_line, market_line)
         odds, odds_index, odds_raw = _odds_for_line(lines, line_index, market_line)
+        removal_market, removal_selection = _removal_fields(market_line, lines, line_index)
         status = parse_outcome_line(market_line)
         status_index = line_index
         if status["reported_status"] is None and line_index > 0:
@@ -233,8 +258,8 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             "event": event,
             "participant": participant,
             "competition": _nearest_competition(lines, line_index),
-            "market": market_line,
-            "selection": market_line,
+            "market": removal_market or market_line,
+            "selection": (f"{removal_market}: {removal_selection}" if removal_market and removal_selection else removal_market or market_line),
             "odds": odds,
             "live": False,
             "event_time_raw": None,
