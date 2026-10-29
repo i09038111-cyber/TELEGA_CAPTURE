@@ -154,7 +154,7 @@ def make_page(items: list[dict], ocr_by_sha: dict, records_by_sha: dict, exclude
                     except ValueError:
                         pass
                 event_time = str(leg.get("event_time_raw") or "")
-                date_match = re.search(r"(?<!\\d)(\\d{2}\\.\\d{2}\\.\\d{4})", event_time)
+                date_match = re.search(r"(?<!\d)(\d{2}\.\d{2}\.\d{4})", event_time)
                 date_text = date_match.group(1) if date_match else ""
                 parts = [part for part in (source_name, title, selection, status) if part]
                 if odds:
