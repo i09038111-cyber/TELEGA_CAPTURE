@@ -533,18 +533,18 @@ def _clean_selection_line(value: str, event: str | None = None) -> str:
     Raw evidence remains unchanged in evidence.market.text.
     """
     selection = value.strip()
-    selection = re.sub(r"^[✅🟩♻️🚫❌❎☑️✔️\\s]+", "", selection)
+    selection = re.sub(r"^[✅🟩♻️🚫❌❎☑️✔️\s]+", "", selection)
     if event:
         prefix = event.strip()
         if selection[:len(prefix)].casefold() == prefix.casefold():
             boundary = len(selection) == len(prefix) or selection[len(prefix)] in " .-–—:;,"
             if boundary:
                 selection = selection[len(prefix):]
-    selection = selection.lstrip(" \\t:;,.—–-")
+    selection = selection.lstrip(" \t:;,.—–-")
 
     individual_cards = re.search(
-        r"желтые\\s+карточки\\s*[:—-]?\\s*индивидуальный\\s+тотал\\s*([12])-го"
-        r"\\s*:?\\s*(?:больше|>)\\s*\\(?\\s*(\\d+(?:[.,]\\d+)?)\\s*\\)?",
+        r"желтые\s+карточки\s*[:—-]?\s*индивидуальный\s+тотал\s*([12])-го"
+        r"\s*:?\s*(?:больше|>)\s*\(?\s*(\d+(?:[.,]\d+)?)\s*\)?",
         selection,
         re.IGNORECASE,
     )
@@ -553,8 +553,8 @@ def _clean_selection_line(value: str, event: str | None = None) -> str:
         return f"ЖК ИТБ{individual_cards.group(1)} ({line})"
 
     total_cards = re.search(
-        r"желтые\\s+карточки\\s*[:—-]?\\s*тотал\\s*:?\\s*(?:больше|>)"
-        r"\\s*\\(?\\s*(\\d+(?:[.,]\\d+)?)\\s*\\)?",
+        r"желтые\s+карточки\s*[:—-]?\s*тотал\s*:?\s*(?:больше|>)"
+        r"\s*\(?\s*(\d+(?:[.,]\d+)?)\s*\)?",
         selection,
         re.IGNORECASE,
     )
@@ -567,7 +567,7 @@ def _clean_selection_line(value: str, event: str | None = None) -> str:
     if currency_amount and not selection[currency_amount.end():].strip(" .;,"):
         selection = selection[:currency_amount.start()]
     selection = _EVENT_DATE.sub("", selection)
-    selection = re.sub(r"[ \\t]+", " ", selection).strip(" \\t·•|:;,.—–-")
+    selection = re.sub(r"[ \t]+", " ", selection).strip(" \t·•|:;,.—–-")
     return selection
 
 
