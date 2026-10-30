@@ -338,6 +338,20 @@ def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None
             break
         event = _pair_in_line(candidate_line)
         if event and _plausible_event_pair(event):
+            continuation_index = candidate_index + 1
+            if continuation_index + 1 < index and not lines[continuation_index + 1].strip():
+                continuation = lines[continuation_index].strip()
+                if (
+                    re.fullmatch(r"[A-Za-zА-Яа-яЁёÀ-ž]+", continuation)
+                    and not _has_market(continuation)
+                    and not _NON_TEAM_TEXT.search(continuation)
+                    and not _COMPETITION.search(continuation)
+                    and not _EVENT_DATE.search(continuation)
+                    and not _SCORE.search(continuation)
+                ):
+                    teams = re.split(r"\\s+-\\s+", event, maxsplit=1)
+                    if len(teams) == 2:
+                        event = f"{teams[0]} - {teams[1]} {continuation}"
             return event, candidate_index
 
     # OCR can split a team pair across adjacent lines at the separator.
