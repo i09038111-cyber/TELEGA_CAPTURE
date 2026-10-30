@@ -336,7 +336,9 @@ def parse_archive(args):
             count += 1
             if result.get("record_type") == "outcome_recap":
                 outcome_recaps.append(result)
-            elif result["legs"]:
+            elif result["legs"] and result.get("record_type") != "recap":
+                # Plain text recap posts are reports, not new bets. Keep
+                # bookmaker slips with visible status as bet records.
                 parsed_bets.append(result)
 
         if count == 0:
