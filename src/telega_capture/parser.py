@@ -176,7 +176,8 @@ def _select_field(candidates: list[dict[str, Any]], field: str, warnings: list[s
 
 _NON_TEAM_TEXT = re.compile(
     r"(?i)\b(?:сегодня|вчера|почему|важно|день|матч(?:ей|а|ах)?|подряд|"
-    r"показывает|победить|забрать|фрибет\w*|марафона|тотал|больше|меньше|гол(?:ы|ов))\b"
+    r"показывает|победить|забрать|фрибет\w*|марафона|тотал|больше|меньше|гол(?:ы|ов)|"
+    r"типичн\w*|продажн\w*|специальн\w*|единственн\w*|рубилово|фолов\w*)\b"
 )
 
 
@@ -189,7 +190,7 @@ _COMMENTARY_LINE = re.compile(
 
 def _plausible_event_pair(event: str) -> bool:
     """Reject narrative phrases that OCR heuristics can mistake for a match."""
-    if not event or _NON_TEAM_TEXT.search(event):
+    if not event or _NON_TEAM_TEXT.search(event) or _MARKET.search(event):
         return False
     parts = re.split(r"\s+-\s+", event, maxsplit=1)
     return len(parts) == 2 and all(re.search(r"[A-Za-zА-Яа-яЁё]", part) for part in parts)
