@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""Collect forwarded channel posts from Telegram Saved Messages and review them locally."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+from collections import defaultdict
+from hashlib import sha256
+from html import escape
+import json
+import mimetypes
+import os
+from pathlib import Path
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from telega_capture.config import Config
+from telethon import TelegramClient, utils
+
+
+def atomic_json(path: Path, value) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=".saved-review-", dir=path.parent)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(value, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(name, path)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def peer_id(value) -> int | None:
+    try:
+        return utils.get_peer_id(value) if value else None
+    except (TypeError, ValueError):
+        return None
+
+
+def is_target_message(message, target_id: int) -> bool:
+    fwd = getattr(message, "fwd_from", None)
+    origin_id = peer_id(getattr(fwd, "from_id", None)) if fwd else None
+    saved_id = peer_id(getattr(message, "saved_peer_id", None))
+    saved_id = saved_id if saved_id is not None else peer_id(getattr(message, "saved_from_peer", None))
+    author = " ".join(str(x or "") for x in (
+        getattr(fwd, "from_name", None) if fwd else None,
+        getattr(message, "post_author", None),
+    )).casefold()
+    return target_id in (origin_id, saved_id) or "олег соловьев" in author or "solovyev" in author
+
+
+def media_suffix(path: Path) -> str:
+    mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    suffix = path.suffix.lower()
+    return suffix if suffix and len(suffix) <= 10 else (mimetypes.guess_extension(mime) or ".bin")
+
+
+def media_type(message, path: Path) -> str:
+    if getattr(message, "photo", None):
+        return "image/jpeg"
+    document = getattr(message, "document", None)
+    declared = getattr(document, "mime_type", None) if document else None
+    if declared:
+        return declared
+    with path.open("rb") as stream:
+        head = stream.read(16)
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if head.startswith(b"RIFF") and head[8:12] == b"WEBP":
+        return "image/webp"
+    return mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+
+
+def suffix_for_mime(mime: str, path: Path) -> str:
+    suffix = mimetypes.guess_extension(mime) if mime else None
+    return suffix or media_suffix(path)
+
+
+async def collect(config_path: Path, output: Path, source: str) -> tuple[list[dict], Path]:
+    if not os.environ.get("TELEGRAM_API_ID") or not os.environ.get("TELEGRAM_API_HASH"):
+        raise RuntimeError("TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы в этом окне Termux")
+    config = Config.read(config_path.expanduser())
+    output = output.expanduser().resolve()
+    media_dir = output / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    client = TelegramClient(
+        str(config.session), int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"]
+    )
+    records: list[dict] = []
+    try:
+        await client.connect()
+        if not await client.is_user_authorized():
+            raise RuntimeError("Telegram-сессия не авторизована")
+        target = await client.get_entity(source)
+        target_id = utils.get_peer_id(target)
+        groups: list[list] = []
+        by_album: dict[tuple, list] = {}
+        async for message in client.iter_messages("me", reverse=True):
+            if not is_target_message(message, target_id):
+                continue
+            grouped_id = getattr(message, "grouped_id", None)
+            key = (grouped_id, target_id) if grouped_id else None
+            if key and key in by_album:
+                by_album[key].append(message)
+            else:
+                group = [message]
+                groups.append(group)
+                if key:
+                    by_album[key] = group
+
+        total = len(groups)
+        print(f"Постов найдено в Избранном: {total}", flush=True)
+        for index, group in enumerate(groups, 1):
+            first = group[0]
+            fwd = getattr(first, "fwd_from", None)
+            original_id = getattr(fwd, "channel_post", None) if fwd else None
+            key_seed = f"{source}:{original_id or ''}:" + ",".join(str(m.id) for m in group)
+            post_key = sha256(key_seed.encode()).hexdigest()[:20]
+            attachments = []
+            for message in group:
+                if not message.media:
+                    continue
+                temp = await client.download_media(message, file=str(media_dir / f"tmp-{message.id}"))
+                if not temp:
+                    continue
+                temp_path = Path(temp)
+                if not temp_path.is_file():
+                    continue
+                digest = sha256(temp_path.read_bytes()).hexdigest()
+                mime = media_type(message, temp_path)
+                final = media_dir / f"{digest}{suffix_for_mime(mime, temp_path)}"
+                if final.exists():
+                    temp_path.unlink(missing_ok=True)
+                else:
+                    temp_path.replace(final)
+                attachment = {"sha256": digest, "filename": final.name, "mime": mime}
+                if mime.startswith("image/"):
+                    attachment.update(run_ocr(final))
+                attachments.append(attachment)
+            records.append({
+                "key": post_key,
+                "saved_message_ids": [m.id for m in group],
+                "source_message_id": original_id,
+                "source_date": fwd.date.isoformat() if fwd and getattr(fwd, "date", None) else None,
+                "date": first.date.isoformat() if first.date else None,
+                "text": "\n\n".join((m.message or "").strip() for m in group if (m.message or "").strip()),
+                "attachments": attachments,
+            })
+            if index == 1 or index % 10 == 0 or index == total:
+                print(f"Посты обработаны: {index}/{total}", flush=True)
+    finally:
+        await client.disconnect()
+
+    if not records:
+        raise RuntimeError(f"В Избранном не найдены посты, пересланные из {source}")
+    posts_path = output / "saved_posts.json"
+    atomic_json(posts_path, records)
+    state_path = output / "review_state.json"
+    if not state_path.exists():
+        atomic_json(state_path, {"reviews": {}})
+    return records, output
+
+
+def run_ocr(path: Path) -> dict:
+    executable = shutil.which("tesseract")
+    if not executable:
+        return {"ocr_text": "", "ocr_confidence": None, "ocr_note": "Tesseract в Termux не найден"}
+    try:
+        langs = subprocess.run([executable, "--list-langs"], capture_output=True, text=True, check=True).stdout.splitlines()[1:]
+        language = "rus+eng" if "rus" in langs and "eng" in langs else ("rus" if "rus" in langs else "eng" if "eng" in langs else None)
+        if not language:
+            return {"ocr_text": "", "ocr_confidence": None, "ocr_note": "Не установлены языки rus/eng для Tesseract"}
+        result = subprocess.run([executable, str(path), "stdout", "-l", language], capture_output=True, text=True)
+        if result.returncode:
+            return {"ocr_text": "", "ocr_confidence": None, "ocr_note": "Ошибка OCR; изображение оставлено для ручной проверки"}
+        tsv = subprocess.run([executable, str(path), "stdout", "-l", language, "tsv"], capture_output=True, text=True)
+        confidence = []
+        if tsv.returncode == 0:
+            for line in tsv.stdout.splitlines()[1:]:
+                cols = line.split("\t")
+                if len(cols) >= 11 and cols[10].strip():
+                    try:
+                        score = float(cols[10])
+                        if score >= 0:
+                            confidence.append(score)
+                    except ValueError:
+                        pass
+        return {
+            "ocr_text": result.stdout.strip(),
+            "ocr_confidence": round(sum(confidence) / len(confidence)) if confidence else None,
+            "ocr_note": "",
+        }
+    except (OSError, subprocess.SubprocessError):
+        return {"ocr_text": "", "ocr_confidence": None, "ocr_note": "Ошибка OCR; изображение оставлено для ручной проверки"}
+
+
+def make_page(posts: list[dict], state: dict, token: str) -> bytes:
+    review_map = state.get("reviews", {})
+    page = """<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TELEGA_CAPTURE — проверка постов</title><style>
+body{max-width:900px;margin:auto;padding:14px;font:16px system-ui;background:#111;color:#eee}.post{border:1px solid #666;border-radius:12px;padding:14px;margin:18px 0}
+header{display:flex;justify-content:space-between}.status{color:#ffcc66}.meta{opacity:.7;font-size:.9em}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+figure{margin:12px 0}img,video{max-width:100%;max-height:75vh;display:block;margin:8px auto}textarea{display:block;width:100%;min-height:8em;box-sizing:border-box;margin:6px 0;padding:10px;font:15px monospace}
+button{padding:10px 14px;margin:8px 8px 0 0}a{color:#82b7ff}.actions{margin-top:8px}
+</style><h1>Проверка сохранённых постов</h1><p>Каждый пост отмечай отдельно. Исправленный OCR-текст и статус сохраняются на телефоне.</p>__CARDS__
+<script>async function saveReview(button,status){const post=button.closest('.post'),ocr={};post.querySelectorAll('textarea.ocr').forEach(x=>ocr[x.dataset.sha]=x.value);try{let r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Gallery-Token':'__TOKEN__'},body:JSON.stringify({key:post.dataset.key,status,ocr_corrections:ocr})});if(!r.ok)throw Error(r.status);post.dataset.status=status;post.querySelector('.status').textContent=status==='correct'?'Верно':'Нужны изменения';}catch(e){alert('Не удалось сохранить проверку: '+e.message)}}</script></html>"""
+    cards = [make_post_card(post, review_map.get(post["key"], {})) for post in posts]
+    return page.replace("__CARDS__", "".join(cards)).replace("__TOKEN__", token).encode("utf-8")
+
+
+def make_post_card(post: dict, review: dict) -> str:
+    status = review.get("status", "pending")
+    label = {"pending": "Не проверено", "correct": "Верно", "changes": "Нужны изменения"}.get(status, "Не проверено")
+    source_id = post.get("source_message_id")
+    media = []
+    for attachment in post.get("attachments", []):
+        digest, mime = attachment["sha256"], attachment.get("mime", "")
+        if mime.startswith("image/"):
+            conf = attachment.get("ocr_confidence")
+            conf_text = f"Средняя уверенность OCR: {conf}%" if conf is not None else "Уверенность OCR недоступна"
+            text = review.get("ocr_corrections", {}).get(digest, attachment.get("ocr_text", ""))
+            media.append(f'<figure><img loading="lazy" src="/media/{digest}" alt="Вложение {digest[:12]}"><figcaption>{escape(conf_text)} {escape(attachment.get("ocr_note", ""))}</figcaption><label>OCR — проверь и исправь:<textarea data-sha="{digest}" class="ocr">{escape(text)}</textarea></label></figure>')
+        elif mime.startswith("video/"):
+            media.append(f'<video controls src="/media/{digest}"></video>')
+        else:
+            media.append(f'<p>Вложение: {escape(attachment.get("filename", "файл"))}</p>')
+    link = f'<a target="_blank" rel="noopener" href="https://t.me/solovyev_project/{int(source_id)}">Открыть исходный пост</a>' if source_id else "Источник поста не определён"
+    ids = ", ".join(map(str, post.get("saved_message_ids", [])))
+    return (f'<article class="post" data-key="{escape(post["key"], quote=True)}" data-status="{escape(str(status), quote=True)}"><header><strong>Пост {escape(str(source_id or post["key"]))}</strong><span class="status">{label}</span></header>'
+            f'<p class="meta">Дата оригинала: {escape(str(post.get("source_date") or "неизвестна"))} · Дата сохранения: {escape(str(post.get("date") or "неизвестна"))} · ID в Избранном: {escape(ids)}</p>{link}'
+            f'<pre class="post-text">{escape(post.get("text") or "[текст поста отсутствует]")}</pre>{"".join(media)}'
+            f'<div class="actions"><button onclick="saveReview(this,\'correct\')">Верно</button><button onclick="saveReview(this,\'changes\')">Нужны изменения</button></div></article>')
+
+
+def serve(output: Path, host: str, port: int) -> None:
+    output = output.expanduser().resolve(strict=True)
+    posts = json.loads((output / "saved_posts.json").read_text(encoding="utf-8"))
+    state_path = output / "review_state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    files = {a["sha256"]: output / "media" / a["filename"] for p in posts for a in p.get("attachments", [])}
+    if any(not p.is_file() or p.resolve().parent != (output / "media").resolve() for p in files.values()):
+        raise ValueError("Вложение отсутствует или находится вне папки проекта")
+    token = secrets.token_urlsafe(24)
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_GET(self):
+            path = unquote(urlsplit(self.path).path)
+            if path == "/":
+                payload, content_type = make_page(posts, state, token), "text/html; charset=utf-8"
+            elif path.startswith("/media/"):
+                digest = path.removeprefix("/media/")
+                media_path = files.get(digest)
+                if not media_path:
+                    self.send_error(404); return
+                payload = media_path.read_bytes()
+                if sha256(payload).hexdigest() != digest:
+                    self.send_error(409, "SHA-256 mismatch"); return
+                content_type = mimetypes.guess_type(media_path.name)[0] or "application/octet-stream"
+            else:
+                self.send_error(404); return
+            self.send_response(200); self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(payload))); self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers(); self.wfile.write(payload)
+
+        def do_POST(self):
+            if self.path != "/review" or not secrets.compare_digest(self.headers.get("X-Gallery-Token", ""), token):
+                self.send_error(403); return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length > 1_000_000:
+                    raise ValueError("Слишком большой запрос")
+                value = json.loads(self.rfile.read(length))
+                key, status = value.get("key"), value.get("status")
+                known = {p["key"] for p in posts}
+                if key not in known or status not in {"correct", "changes"}:
+                    raise ValueError("Неизвестный пост или статус")
+                corrections = value.get("ocr_corrections", {})
+                if not isinstance(corrections, dict) or any(k not in files or not isinstance(v, str) for k, v in corrections.items()):
+                    raise ValueError("Некорректные OCR-правки")
+                reviews = state.setdefault("reviews", {})
+                reviews[key] = {"status": status, "ocr_corrections": corrections}
+                atomic_json(state_path, state)
+                payload = b"OK"
+                self.send_response(200); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+            except Exception as exc:
+                payload = str(exc).encode("utf-8")
+                self.send_response(400); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+
+    server = ThreadingHTTPServer((host, port), Handler)
+    print(f"Посты: {len(posts)}; открыть в браузере: http://127.0.0.1:{port}/", flush=True)
+    print("Остановить сервер: Ctrl+C. Отметки и исправления сохраняются в review_state.json.", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+def main() -> int:
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description="Сбор и построчная ручная проверка постов из Telegram Избранного")
+    parser.add_argument("--config", type=Path, default=Path("../TELEGA_CAPTURE-telega-capture-initial-mtproto-module/config.json"))
+    parser.add_argument("--source", default="@solovyev_project")
+    parser.add_argument("--output", type=Path, default=Path.home() / "storage/shared/Download/TELEGA_CAPTURE_MTPROTO/saved-review")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8775)
+    parser.add_argument("--serve-only", action="store_true", help="Перезапустить просмотр сохранённого набора без подключения к Telegram")
+    args = parser.parse_args()
+    output = args.output.expanduser().resolve()
+    if not args.serve_only:
+        records, output = asyncio.run(collect(args.config, output, args.source))
+        print(f"Распознано изображений: {sum(1 for p in records for a in p['attachments'] if a.get('mime','').startswith('image/'))}", flush=True)
+    serve(output, args.host, args.port)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
