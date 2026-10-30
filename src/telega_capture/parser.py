@@ -349,7 +349,7 @@ def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None
                     and not _EVENT_DATE.search(continuation)
                     and not _SCORE.search(continuation)
                 ):
-                    teams = re.split(r"\\s+-\\s+", event, maxsplit=1)
+                    teams = re.split(r"\s+-\s+", event, maxsplit=1)
                     if len(teams) == 2:
                         event = f"{teams[0]} - {teams[1]} {continuation}"
             return event, candidate_index
