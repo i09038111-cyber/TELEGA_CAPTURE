@@ -14,14 +14,14 @@ _ODDS_VALUE = r"\d{1,3}(?:[.,]\d{1,3})?"
 _REMOVAL_MARKET = re.compile(r"(?:удал\s+буд(?:ет)?\b|удаление\s+(?:игрока\s+с\s+поля|(?:\(\s*)?осн\.?\s*время))", re.IGNORECASE)
 _MARKET = re.compile(
     r"(?:тотал|\bитб\s*\d?|\bитм\s*\d?|\bфора\s*\d?|\bф\s*\d|"
-    r"\bп[12]\b|\b1х\b|\b2х\b|\bх2\b|\b12\b|\bоз\b|обе\s+забьют|"
+    r"\bп[12]\b|\b1х\b|\b2х\b|\bх2\b|\b12\b(?![.,]\d)|\bоз\b|обе\s+забьют|"
     r"не\s+проиграет|\bпобед(?:а|ит)\b|\bтб\b|\bтм\b|"
     r"каждая\s+команда\s+забь[её]т|\b(?:больше|меньше)\s*\(|>\s*\d)",
     re.IGNORECASE,
 )
 _PAIR = re.compile(
-    r"(?P<left>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() ]{2,}?)\s*(?P<separator>[-–—]|\bvs\.?\b|\bпротив\b)\s*"
-    r"(?P<right>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() ]{2,})",
+    r"(?P<left>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() -]{2,}?)\s*(?P<separator>[-–—]|\bvs\.?\b|\bпротив\b)\s*"
+    r"(?P<right>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() -]{2,})",
     re.IGNORECASE,
 )
 def _normalize_market_text(value: str) -> str:
@@ -232,15 +232,16 @@ def _pair_in_line(line: str) -> str | None:
     # Bookmaker slips may put score/time before the event, separated by a pipe.
     # A text-list pick may continue after the teams, so remove a recognizable
     # market/price suffix before matching instead of absorbing it into team 2.
-    line = re.sub(r"[®©@]", " ", line)
+    line = re.sub(r"(?<!\w)@\s*[A-Za-z0-9_]+", " ", line)
+    line = re.sub(r"[®©]", " ", line)
     line = re.sub(r"(?i)(?<![A-Za-z])(?:w|é)(?=\s+[А-Яа-яЁё])", "", line)
     segments = re.split(r"[|｜]", line)
     for segment in reversed(segments):
         segment = re.sub(r"^\s*(?:[@®©]\s*)?(?:\(\s*\d{1,2}\s*\)\s*|\d{1,2}:\d{1,2}\s*)+", "", segment.strip())
         segment = re.split(
-            r"(?i)(?:[.;]\s+(?=(?:итб|итм|тб|тм|фора|ф\s*\d|1х|2х|х2|12|оз|кф|"
+            r"(?i)(?:[.;]\s+(?=(?:ит[бм]\s*\d?|тб|тм|фора|ф\s*\d|1х|2х|х2|12|оз|кф|"
             r"коэфф(?:ициент)?|коэффициент|ставка|сумма)\b)|"
-            r"\s+(?=(?:итб|итм|тб|тм|фора|ф\s*\d|1х|2х|х2|12|оз|кф|коэфф(?:ициент)?|"
+            r"\s+(?=(?:ит[бм]\s*\d?|тб|тм|фора|ф\s*\d|1х|2х|х2|12|оз|кф|коэфф(?:ициент)?|"
             r"коэффициент|ставка|сумма)\b))",
             segment,
             maxsplit=1,
@@ -353,6 +354,30 @@ def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None
         event = _pair_in_line(f"{left_line} {right_line}")
         if event and _plausible_event_pair(event):
             return event, left_index
+
+    # Some cards print the event immediately after a market label. Accept that
+    # order only before competition, price, score, status, or stake metadata.
+    for candidate_index in range(index + 1, min(len(lines), index + 6)):
+        candidate_line = lines[candidate_index].strip()
+        if not candidate_line:
+            continue
+        if (
+            _has_market(candidate_line)
+            or _REMOVAL_MARKET.search(candidate_line)
+            or _COMPETITION.search(candidate_line)
+            or _EVENT_DATE.search(candidate_line)
+            or _STAKE_LABEL.search(candidate_line)
+            or _PAYOUT_LABEL.search(candidate_line)
+            or _CURRENCY_AMOUNT.search(candidate_line)
+            or _EXPLICIT_KF.search(candidate_line)
+            or _DECIMAL_ONLY.fullmatch(candidate_line)
+            or _SCORE.search(candidate_line)
+            or re.search(r"(?i)не\s+рассчитан|unsettled|статус", candidate_line)
+        ):
+            break
+        event = _pair_in_line(candidate_line)
+        if event and _plausible_event_pair(event):
+            return event, candidate_index
     return None, None
 
 
