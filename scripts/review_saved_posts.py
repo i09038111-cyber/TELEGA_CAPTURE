@@ -100,6 +100,8 @@ async def collect(config_path: Path, output: Path, source: str) -> tuple[list[di
         str(config.session), int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"]
     )
     records: list[dict] = []
+    saved_message_count = 0
+    matched_message_count = 0
     try:
         await client.connect()
         if not await client.is_user_authorized():
@@ -109,8 +111,10 @@ async def collect(config_path: Path, output: Path, source: str) -> tuple[list[di
         groups: list[list] = []
         by_album: dict[tuple, list] = {}
         async for message in client.iter_messages("me", reverse=True):
+            saved_message_count += 1
             if not is_target_message(message, target_id):
                 continue
+            matched_message_count += 1
             grouped_id = getattr(message, "grouped_id", None)
             key = (grouped_id, target_id) if grouped_id else None
             if key and key in by_album:
@@ -122,7 +126,15 @@ async def collect(config_path: Path, output: Path, source: str) -> tuple[list[di
                     by_album[key] = group
 
         total = len(groups)
-        print(f"Постов найдено в Избранном: {total}", flush=True)
+        albums = sum(1 for group in groups if len(group) > 1)
+        merged_messages = matched_message_count - total
+        print(
+            f"Сообщений в Избранном: {saved_message_count}; "
+            f"совпало с каналом: {matched_message_count}; "
+            f"карточек постов: {total}; альбомов объединено: {albums}; "
+            f"дополнительных сообщений в альбомах: {merged_messages}",
+            flush=True,
+        )
         for index, group in enumerate(groups, 1):
             first = group[0]
             fwd = getattr(first, "fwd_from", None)
