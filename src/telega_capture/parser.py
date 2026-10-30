@@ -300,7 +300,7 @@ def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None
     forward = list(range(index + 1, min(len(lines), index + 5)))
     for candidate_index in backward + forward:
         event = _pair_in_line(lines[candidate_index])
-        if event:
+        if event and _plausible_event_pair(event):
             return event, candidate_index
 
     # OCR can split a team pair across adjacent lines at the separator.
@@ -316,7 +316,7 @@ def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None
         ):
             continue
         event = _pair_in_line(f"{left_line} {right_line}")
-        if event:
+        if event and _plausible_event_pair(event):
             return event, left_index
     return None, None
 
