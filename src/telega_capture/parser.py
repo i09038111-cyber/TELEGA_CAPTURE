@@ -527,6 +527,50 @@ def _removal_fields(line: str, lines: list[str], index: int) -> tuple[str | None
     return market, "Да" if affirmative else None
 
 
+def _clean_selection_line(value: str, event: str | None = None) -> str:
+    """Keep only the selection/market, excluding event, odds, stake and dates.
+
+    Raw evidence remains unchanged in evidence.market.text.
+    """
+    selection = value.strip()
+    selection = re.sub(r"^[✅🟩♻️🚫❌❎☑️✔️\\s]+", "", selection)
+    if event:
+        prefix = event.strip()
+        if selection[:len(prefix)].casefold() == prefix.casefold():
+            boundary = len(selection) == len(prefix) or selection[len(prefix)] in " .-–—:;,"
+            if boundary:
+                selection = selection[len(prefix):]
+    selection = selection.lstrip(" \\t:;,.—–-")
+
+    individual_cards = re.search(
+        r"желтые\\s+карточки\\s*[:—-]?\\s*индивидуальный\\s+тотал\\s*([12])-го"
+        r"\\s*:?\\s*(?:больше|>)\\s*\\(?\\s*(\\d+(?:[.,]\\d+)?)\\s*\\)?",
+        selection,
+        re.IGNORECASE,
+    )
+    if individual_cards:
+        line = individual_cards.group(2).replace(".", ",")
+        return f"ЖК ИТБ{individual_cards.group(1)} ({line})"
+
+    total_cards = re.search(
+        r"желтые\\s+карточки\\s*[:—-]?\\s*тотал\\s*:?\\s*(?:больше|>)"
+        r"\\s*\\(?\\s*(\\d+(?:[.,]\\d+)?)\\s*\\)?",
+        selection,
+        re.IGNORECASE,
+    )
+    if total_cards:
+        return f"Тотал ЖК >{total_cards.group(1).replace('.', ',')}"
+
+    selection = _EXPLICIT_KF.sub("", selection)
+    selection = _STAKE_LABEL.sub("", selection)
+    currency_amount = _CURRENCY_AMOUNT.search(selection)
+    if currency_amount and not selection[currency_amount.end():].strip(" .;,"):
+        selection = selection[:currency_amount.start()]
+    selection = _EVENT_DATE.sub("", selection)
+    selection = re.sub(r"[ \\t]+", " ", selection).strip(" \\t·•|:;,.—–-")
+    return selection
+
+
 def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
     lines = source["text"].splitlines()
     markets = _market_lines(lines)
@@ -597,6 +641,7 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             "line_index": line_index + 1,
             "text": market_line,
         }
+        selection_line = _clean_selection_line(selection_line, event)
         leg: dict[str, Any] = {
             "event": event,
             "participant": participant,
