@@ -16,7 +16,7 @@ _MARKET = re.compile(
     r"(?:тотал|\bитб\s*\d?|\bитм\s*\d?|\bфора\s*\d?|\bф\s*\d|"
     r"\bп[12]\b|\b1х\b|\bх2\b|\b12\b|\bоз\b|обе\s+забьют|"
     r"не\s+проиграет|\bпобед(?:а|ит)\b|\bтб\b|\bтм\b|"
-    r"\b(?:больше|меньше)\s*\(|>\s*\d)",
+    r"каждая\s+команда\s+забь[её]т|\b(?:больше|меньше)\s*\(|>\s*\d)",
     re.IGNORECASE,
 )
 _PAIR = re.compile(
@@ -24,6 +24,15 @@ _PAIR = re.compile(
     r"(?P<right>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() ]{2,})",
     re.IGNORECASE,
 )
+def _normalize_market_text(value: str) -> str:
+    """Normalize common Latin/Cyrillic OCR confusions in market abbreviations."""
+    return value.translate(str.maketrans({"T": "Т", "t": "т", "I": "И", "i": "и"}))
+
+
+def _has_market(value: str) -> bool:
+    return bool(_MARKET.search(_normalize_market_text(value)))
+
+
 _COMPETITION = re.compile(
     r"\b(?:лига|серия|чемпионат|кубок|league|cup|serie)\b",
     re.IGNORECASE,
@@ -190,7 +199,7 @@ _COMMENTARY_LINE = re.compile(
 
 def _plausible_event_pair(event: str) -> bool:
     """Reject narrative phrases that OCR heuristics can mistake for a match."""
-    if not event or _NON_TEAM_TEXT.search(event) or _MARKET.search(event):
+    if not event or _NON_TEAM_TEXT.search(event) or _has_market(event):
         return False
     parts = re.split(r"\s+-\s+", event, maxsplit=1)
     return len(parts) == 2 and all(re.search(r"[A-Za-zА-Яа-яЁё]", part) for part in parts)
@@ -266,7 +275,7 @@ def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
     found = []
     for index, raw_line in enumerate(lines):
         line = raw_line.strip()
-        if not (_MARKET.search(line) or _REMOVAL_MARKET.search(line)):
+        if not (_has_market(line) or _REMOVAL_MARKET.search(line)):
             continue
         # Join split compound markets such as "Both teams to score: Yes" +
         # the following "and total Over (2.5)" continuation.
@@ -295,7 +304,7 @@ def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
             ),
             None,
         )
-        if period_index is not None and _MARKET.search(line):
+        if period_index is not None and _has_market(line):
             line = f"{lines[period_index].strip()} {line}"
         # OCR often splits bookmaker labels across two lines. Keep the visible
         # market family with the selection, e.g. "Желтые карточки:
@@ -314,28 +323,32 @@ def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
 
 
 def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None]:
+    """Find an event at this market or immediately before it, without crossing legs."""
+    direct = _pair_in_line(lines[index])
+    if direct and _plausible_event_pair(direct):
+        return direct, index
+
+    # In slips and text lists, event rows precede their market. Stop at the
+    # preceding market so a later leg's event cannot be attached to this one.
     first = max(0, index - 8)
-    last = min(len(lines), index + 9)
-    candidates = sorted(
-        range(first, last),
-        key=lambda candidate: (abs(candidate - index), candidate > index),
-    )
-    for candidate_index in candidates:
-        event = _pair_in_line(lines[candidate_index])
+    for candidate_index in range(index - 1, first - 1, -1):
+        candidate_line = lines[candidate_index]
+        if _has_market(candidate_line) or _REMOVAL_MARKET.search(candidate_line):
+            break
+        event = _pair_in_line(candidate_line)
         if event and _plausible_event_pair(event):
             return event, candidate_index
 
     # OCR can split a team pair across adjacent lines at the separator.
-    # Join only lines with a dangling dash to avoid inventing cross-line pairs.
+    # Search only behind the market and within the same leg boundary.
     first = max(0, index - 3)
-    last = min(len(lines) - 1, index + 3)
-    for left_index in range(first, last):
+    for left_index in range(index - 1, first - 1, -1):
+        right_index = left_index + 1
+        if right_index >= index:
+            continue
         left_line = lines[left_index].rstrip()
-        right_line = lines[left_index + 1].lstrip()
-        if not (
-            re.search(r"[-–—]\s*$", left_line)
-            or re.match(r"^[-–—]", right_line)
-        ):
+        right_line = lines[right_index].lstrip()
+        if not (re.search(r"[-–—]\s*$", left_line) or re.match(r"^[-–—]", right_line)):
             continue
         event = _pair_in_line(f"{left_line} {right_line}")
         if event and _plausible_event_pair(event):
@@ -348,7 +361,7 @@ def _nearest_participant(lines: list[str], index: int) -> str | None:
     candidates += list(range(index + 1, min(len(lines), index + 3)))
     for candidate_index in candidates:
         value = re.sub(r"[®©@]", " ", lines[candidate_index]).strip(" •|.:")
-        if not value or _PAIR.search(value) or _MARKET.search(value) or _NON_TEAM_TEXT.search(value):
+        if not value or _PAIR.search(value) or _has_market(value) or _NON_TEAM_TEXT.search(value):
             continue
         if _COMPETITION.search(value) or _EVENT_DATE.search(value):
             continue
@@ -365,7 +378,7 @@ def _nearest_participant(lines: list[str], index: int) -> str | None:
 def _nearest_competition(lines: list[str], index: int) -> str | None:
     for candidate_index in range(index, max(-1, index - 5), -1):
         line = lines[candidate_index].strip()
-        if _COMPETITION.search(line) and not _MARKET.search(line):
+        if _COMPETITION.search(line) and not _has_market(line):
             return line
     return None
 
