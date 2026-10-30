@@ -245,7 +245,7 @@ def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None
         left_line = lines[left_index].rstrip()
         right_line = lines[left_index + 1].lstrip()
         if not (
-            re.search(r"[-–—]\\s*$", left_line)
+            re.search(r"[-–—]\s*$", left_line)
             or re.match(r"^[-–—]", right_line)
         ):
             continue
