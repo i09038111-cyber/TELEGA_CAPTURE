@@ -420,6 +420,22 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
     markets = _market_lines(lines)
     legs: list[dict[str, Any]] = []
     is_bookmaker_slip = bool(_SLIP_HEADER.search(source["text"]) or re.search(r"\d\s*→\s*\d", source["text"]))
+    ordered_slip_odds: list[tuple[int, str]] = []
+    if is_bookmaker_slip and re.search(r"(?i)экспресс\s+бонус", source["text"]):
+        last_market_index = max((position for position, _ in markets), default=-1)
+        for candidate_index in range(last_market_index + 1, len(lines)):
+            match = _DECIMAL_ONLY.fullmatch(lines[candidate_index])
+            if not match:
+                continue
+            previous = candidate_index - 1
+            while previous >= 0 and not lines[previous].strip():
+                previous -= 1
+            label = lines[previous].strip() if previous >= 0 else ""
+            if re.search(r"(?i)экспресс\s+бонус|общий\s+коэфф|сумма|выигрыш|к\s+зачислению", label):
+                continue
+            ordered_slip_odds.append((candidate_index, match.group(1)))
+        if len(ordered_slip_odds) != len(markets):
+            ordered_slip_odds = []
     for market_position, (line_index, market_line) in enumerate(markets):
         next_market_index = markets[market_position + 1][0] if market_position + 1 < len(markets) else None
         event, event_index = _nearest_event(lines, line_index)
@@ -430,6 +446,9 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
         if event and not _plausible_event_pair(event):
             event = None
         odds, odds_index, odds_raw = _odds_for_line(lines, line_index, market_line, event_index)
+        if ordered_slip_odds:
+            odds_index, odds_raw = ordered_slip_odds[market_position]
+            odds = _decimal(odds_raw)
         removal_market, removal_selection = _removal_fields(market_line, lines, line_index)
         selection_line = market_line
         if odds_raw and odds_index == line_index:
