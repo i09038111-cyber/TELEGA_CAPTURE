@@ -156,7 +156,25 @@ def _pair_in_line(line: str) -> str | None:
 
 
 def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
-    return [(index, line.strip()) for index, line in enumerate(lines) if _MARKET.search(line) or _REMOVAL_MARKET.search(line)]
+    found = []
+    for index, raw_line in enumerate(lines):
+        line = raw_line.strip()
+        if not (_MARKET.search(line) or _REMOVAL_MARKET.search(line)):
+            continue
+        # OCR often splits bookmaker labels across two lines. Keep the visible
+        # market family with the selection, e.g. "Желтые карточки:
+        # Индивидуальный" + "тотал 2-го: Больше (1)".
+        if re.match(r"(?i)^тотал\\s+\\d", line):
+            previous = index - 1
+            while previous >= 0 and not lines[previous].strip():
+                previous -= 1
+            if previous >= 0 and re.match(
+                r"(?i)^желтые\\s+карточки\\s*:\\s*индивидуальный(?:\\s+тотал)?$",
+                lines[previous].strip(),
+            ):
+                line = f"{lines[previous].strip()} {line}"
+        found.append((index, line))
+    return found
 
 
 def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None]:
@@ -238,6 +256,14 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
         event, participant = _event_parts(event_line, market_line)
         odds, odds_index, odds_raw = _odds_for_line(lines, line_index, market_line)
         removal_market, removal_selection = _removal_fields(market_line, lines, line_index)
+        selection_line = market_line
+        if odds_raw and odds_index == line_index:
+            selection_line = re.sub(
+                rf"\\s*(?:(?:кф|кэф|коэфф(?:ициент)?|odds)\\s*[:：-]?\\s*)?{re.escape(odds_raw)}\\s*$",
+                "",
+                selection_line,
+                flags=re.IGNORECASE,
+            ).rstrip()
         status = parse_outcome_line(market_line)
         status_index = line_index
         if status["reported_status"] is None and line_index > 0:
@@ -258,8 +284,8 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             "event": event,
             "participant": participant,
             "competition": _nearest_competition(lines, line_index),
-            "market": removal_market or market_line,
-            "selection": (f"{removal_market}: {removal_selection}" if removal_market and removal_selection else removal_market or market_line),
+            "market": removal_market or selection_line,
+            "selection": (f"{removal_market}: {removal_selection}" if removal_market and removal_selection else removal_market or selection_line),
             "odds": odds,
             "live": False,
             "event_time_raw": None,
