@@ -230,16 +230,29 @@ def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
 
 
 def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None]:
-    for candidate_index in range(index, max(-1, index - 4), -1):
+    backward = list(range(index, max(-1, index - 4), -1))
+    forward = list(range(index + 1, min(len(lines), index + 5)))
+    for candidate_index in backward + forward:
         event = _pair_in_line(lines[candidate_index])
         if event:
             return event, candidate_index
-    for candidate_index in range(index + 1, min(len(lines), index + 5)):
-        event = _pair_in_line(lines[candidate_index])
-        if event:
-            return event, candidate_index
-    return None, None
 
+    # OCR can split a team pair across adjacent lines at the separator.
+    # Join only lines with a dangling dash to avoid inventing cross-line pairs.
+    first = max(0, index - 3)
+    last = min(len(lines) - 1, index + 3)
+    for left_index in range(first, last):
+        left_line = lines[left_index].rstrip()
+        right_line = lines[left_index + 1].lstrip()
+        if not (
+            re.search(r"[-–—]\\s*$", left_line)
+            or re.match(r"^[-–—]", right_line)
+        ):
+            continue
+        event = _pair_in_line(f"{left_line} {right_line}")
+        if event:
+            return event, left_index
+    return None, None
 
 def _nearest_competition(lines: list[str], index: int) -> str | None:
     for candidate_index in range(index, max(-1, index - 5), -1):
