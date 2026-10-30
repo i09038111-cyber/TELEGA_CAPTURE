@@ -8,6 +8,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import time
 from hashlib import sha256
 
 from .collector import Collector
@@ -167,9 +168,20 @@ def _file_sha256(path):
     return digest.hexdigest()
 
 
+def _output_path(requested, prefix):
+    if requested is not None:
+        return requested.expanduser().resolve()
+    shared_downloads = Path.home() / "storage" / "shared" / "Download"
+    if not shared_downloads.is_dir():
+        raise ValueError("Android Download storage is unavailable; run termux-setup-storage or pass --output")
+    output_dir = shared_downloads / "TELEGA_CAPTURE_MTPROTO"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    return output_dir / f"{prefix}-{time.time_ns()}.jsonl"
+
+
 def export_media_manifest(args):
     root = args.data_dir.expanduser().resolve()
-    output = args.output.expanduser().resolve()
+    output = _output_path(args.output, "media-manifest")
     if output == root or root in output.parents:
         raise ValueError("Manifest output must be outside the capture data directory")
     database = root / "capture.sqlite3"
@@ -235,7 +247,7 @@ def export_media_manifest(args):
 
 def parse_archive(args):
     root = args.data_dir.expanduser().resolve()
-    output = args.output.expanduser().resolve()
+    output = _output_path(args.output, "parsed")
     if output == root or root in output.parents:
         raise ValueError("Parser output must be outside the capture data directory")
     database = root / "capture.sqlite3"
@@ -447,7 +459,7 @@ def main(argv=None):
     parse_archive_args = sub.add_parser("parse-archive", help="Parse distinct content revisions from a capture database into JSONL")
     parse_archive_args.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
     parse_archive_args.add_argument("--chat-id", type=int, required=True, help="Numeric Telegram chat ID")
-    parse_archive_args.add_argument("--output", type=Path, required=True, help="New JSONL output path outside data-dir")
+    parse_archive_args.add_argument("--output", type=Path, help="JSONL output path; defaults to Android Download/TELEGA_CAPTURE_MTPROTO")
     parse_archive_args.add_argument("--ocr-json", type=Path, help="OCR block list keyed by media_sha")
     parse_archive_args.add_argument("--exclude-json", type=Path, help="Skip OCR blocks listed by the screenshot gallery")
     parse_archive_args.add_argument("--corrections-json", type=Path, help="Override OCR text using gallery corrections")
@@ -456,7 +468,7 @@ def main(argv=None):
     media_args = sub.add_parser("media-manifest", help="List verified archived media for external OCR")
     media_args.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
     media_args.add_argument("--chat-id", type=int, required=True, help="Numeric Telegram chat ID")
-    media_args.add_argument("--output", type=Path, required=True, help="New JSONL manifest outside data-dir")
+    media_args.add_argument("--output", type=Path, help="JSONL manifest path; defaults to Android Download/TELEGA_CAPTURE_MTPROTO")
     args = parser.parse_args(argv)
     store = None
     try:
