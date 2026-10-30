@@ -164,12 +164,12 @@ def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
         # OCR often splits bookmaker labels across two lines. Keep the visible
         # market family with the selection, e.g. "Желтые карточки:
         # Индивидуальный" + "тотал 2-го: Больше (1)".
-        if re.match(r"(?i)^тотал\\s+\\d", line):
+        if re.match(r"(?i)^тотал\s+\d", line):
             previous = index - 1
             while previous >= 0 and not lines[previous].strip():
                 previous -= 1
             if previous >= 0 and re.match(
-                r"(?i)^желтые\\s+карточки\\s*:\\s*индивидуальный(?:\\s+тотал)?$",
+                r"(?i)^желтые\s+карточки\s*:\s*индивидуальный(?:\s+тотал)?$",
                 lines[previous].strip(),
             ):
                 line = f"{lines[previous].strip()} {line}"
@@ -259,7 +259,7 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
         selection_line = market_line
         if odds_raw and odds_index == line_index:
             selection_line = re.sub(
-                rf"\\s*(?:(?:кф|кэф|коэфф(?:ициент)?|odds)\\s*[:：-]?\\s*)?{re.escape(odds_raw)}\\s*$",
+                rf"\s*(?:(?:кф|кэф|коэфф(?:ициент)?|odds)\s*[:：-]?\s*)?{re.escape(odds_raw)}\s*$",
                 "",
                 selection_line,
                 flags=re.IGNORECASE,
