@@ -164,7 +164,7 @@ def _pair_in_line(line: str) -> str | None:
     if match:
         left = _clean_team_name(match.group("left"))
         right_raw = re.split(r"(?i)\s+[.;]\s+", match.group("right"), maxsplit=1)[0]
-undefinedright = _clean_team_name(right_raw)
+        right = _clean_team_name(right_raw)
         if left and right:
             return f"{left} - {right}"
     return None
