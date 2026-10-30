@@ -168,6 +168,8 @@ def _pair_in_line(line: str) -> str | None:
     # Bookmaker slips may put score/time before the event, separated by a pipe.
     # A text-list pick may continue after the teams, so remove a recognizable
     # market/price suffix before matching instead of absorbing it into team 2.
+    line = re.sub(r"[®©@]", " ", line)
+    line = re.sub(r"(?i)(?<![A-Za-z])(?:w|é)(?=\\s+[А-Яа-яЁё])", "", line)
     segments = re.split(r"[|｜]", line)
     for segment in reversed(segments):
         segment = re.sub(r"^\s*(?:[@®©]\s*)?(?:\(\s*\d{1,2}\s*\)\s*|\d{1,2}:\d{1,2}\s*)+", "", segment.strip())
