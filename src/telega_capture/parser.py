@@ -385,7 +385,7 @@ def _odds_for_line(lines: list[str], index: int, line: str, event_index: int | N
             if trailing_event_odds:
                 prefix = candidate[:trailing_event_odds.start()].rstrip()
                 threshold = re.search(r"(?:>|<|больше|меньше|over|under|ит[бм])\s*\(?$", prefix, re.IGNORECASE)
-                if _PAIR.search(prefix) and not threshold:
+                if re.search(r"[A-Za-zА-Яа-яЁё]", prefix) and not threshold:
                     raw = trailing_event_odds.group(1)
                     return _decimal(raw), candidate_index, raw
     return None, None, None
@@ -438,9 +438,12 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             ordered_slip_odds = []
     for market_position, (line_index, market_line) in enumerate(markets):
         next_market_index = markets[market_position + 1][0] if market_position + 1 < len(markets) else None
-        event, event_index = _nearest_event(lines, line_index)
+        detected_event, event_index = _nearest_event(lines, line_index)
         event_line = lines[event_index] if event_index is not None else ""
-        event, participant = _event_parts(event_line, market_line)
+        if detected_event:
+            event, participant = detected_event, None
+        else:
+            event, participant = _event_parts(event_line, market_line)
         if not event and not participant:
             participant = _nearest_participant(lines, line_index)
         if event and not _plausible_event_pair(event):
@@ -598,6 +601,33 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             # into bet records when no match, price, or stake is visible.
             continue
         legs.append(leg)
+
+    # Some bookmaker OCR places every leg price after the full selection list.
+    # Assign only when the standalone price count exactly matches all legs.
+    if is_bookmaker_slip and len(legs) > 1 and all(not leg.get("odds") for leg in legs):
+        last_market_index = max((position for position, _ in markets), default=-1)
+        sequence: list[tuple[int, str]] = []
+        for candidate_index in range(last_market_index + 1, len(lines)):
+            match = _DECIMAL_ONLY.fullmatch(lines[candidate_index])
+            if not match:
+                continue
+            previous = candidate_index - 1
+            while previous >= 0 and not lines[previous].strip():
+                previous -= 1
+            label = lines[previous].strip() if previous >= 0 else ""
+            if re.search(r"(?i)экспресс\s+бонус|общий\s+коэфф|сумма|выигрыш|к\s+зачислению", label):
+                continue
+            sequence.append((candidate_index, match.group(1)))
+        if len(sequence) == len(legs):
+            for leg, (odds_index, odds_raw) in zip(legs, sequence):
+                leg["odds"] = _decimal(odds_raw)
+                leg.setdefault("evidence", {})["odds"] = {
+                    "source": source["source"],
+                    "media_sha": source.get("media_sha"),
+                    "line_index": odds_index + 1,
+                    "text": lines[odds_index],
+                    "raw": odds_raw,
+                }
     return legs
 
 
