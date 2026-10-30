@@ -10,6 +10,7 @@ from .outcomes import parse_outcome_line, parse_outcome_lines
 
 _NUMBER = r"(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:[.,]\d{1,2})?"
 _ODDS = r"\d{1,3}(?:[.,]\d{1,3})"
+_ODDS_VALUE = r"\d{1,3}(?:[.,]\d{1,3})?"
 _REMOVAL_MARKET = re.compile(r"(?:удал\s+буд(?:ет)?\b|удаление\s+(?:игрока\s+с\s+поля|(?:\(\s*)?осн\.?\s*время))", re.IGNORECASE)
 _MARKET = re.compile(
     r"(?:тотал|\bитб\s*\d?|\bитм\s*\d?|\bфора\s*\d?|\bф\s*\d|"
@@ -64,7 +65,7 @@ _SLIP_HEADER = re.compile(r"\b(?:одинар|экспресс)\b", re.IGNORECAS
 _TELEGRAM_POST_LINK = re.compile(
     r"(?i)(?:https?://)?(?:www\.)?t\.me/(?P<channel>[A-Za-z0-9_]+)/(?P<message_id>\d+)"
 )
-_EXPLICIT_KF = re.compile(rf"(?:кф|кэф|коэфф(?:ициент)?|odds)\s*[:：-]?\s*({_ODDS})", re.IGNORECASE)
+_EXPLICIT_KF = re.compile(rf"(?:кф|кэф|коэфф(?:ициент)?|odds)\s*[:：-]?\s*({_ODDS_VALUE})", re.IGNORECASE)
 
 _BOOKMAKER = re.compile(
     r"\b(?:мелбет|лига\s+ставок|фонбет|winline|bet365|parimatch)\b",
@@ -368,15 +369,21 @@ def _odds_for_line(
         prefix = line[:trailing.start()].rstrip()
         if not re.search(r"(?:>|<|больше|меньше|over|under|ит[бм])\s*\(?$", prefix, re.IGNORECASE):
             return _decimal(raw), index, raw
-    # Prefer a coefficient explicitly attached to this market before looking
-    # around the event line. Otherwise the previous leg's price can be reused.
+    # Search the current market segment for its explicit coefficient label.
+    # OCR may place the price after date and stake lines; never cross into the
+    # next market or treat an express total as a leg price.
+    explicit_end = min(len(lines), index + 16)
+    if next_market_index is not None:
+        explicit_end = min(explicit_end, next_market_index)
+    for candidate_index in range(index + 1, explicit_end):
+        candidate_line = lines[candidate_index]
+        explicit = _EXPLICIT_KF.search(candidate_line)
+        if explicit and not _TOTAL_ODDS.search(candidate_line):
+            return _decimal(explicit.group(1)), candidate_index, explicit.group(0)
     forward_end = min(len(lines), index + 4)
     if next_market_index is not None:
         forward_end = min(forward_end, next_market_index)
     for candidate_index in range(index + 1, forward_end):
-        explicit = _EXPLICIT_KF.search(lines[candidate_index])
-        if explicit:
-            return _decimal(explicit.group(1)), candidate_index, explicit.group(0)
         standalone = _DECIMAL_ONLY.fullmatch(lines[candidate_index])
         if standalone:
             return _decimal(standalone.group(1)), candidate_index, standalone.group(1)
@@ -781,6 +788,45 @@ def parse_message(
         if selected:
             fields["stake"] = selected["value"]
             fields.setdefault("evidence", {})["stake"] = selected
+
+    # A single OCR ticket sometimes shows its stake as an unlabeled integer
+    # between the selection and an explicitly labeled coefficient. Accept it
+    # only when that layout yields exactly one plausible amount.
+    if fields["stake"] is None and len(legs) == 1:
+        for source in sources:
+            if source["source"] != "ocr":
+                continue
+            lines = source["text"].splitlines()
+            markets = _market_lines(lines)
+            if len(markets) != 1:
+                continue
+            market_index = markets[0][0]
+            odds_index = next(
+                (i for i in range(market_index + 1, len(lines))
+                 if _EXPLICIT_KF.search(lines[i]) and not _TOTAL_ODDS.search(lines[i])),
+                None,
+            )
+            if odds_index is None:
+                continue
+            amounts = []
+            for i in range(market_index + 1, odds_index):
+                raw = lines[i].strip()
+                if not re.fullmatch(r"(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d{3,6})", raw):
+                    continue
+                amount = _decimal(raw)
+                if amount is not None and 100 <= float(amount) <= 1000000:
+                    amounts.append((i, raw))
+            if len(amounts) == 1:
+                i, raw = amounts[0]
+                fields["stake"] = _decimal(raw)
+                fields.setdefault("evidence", {})["stake"] = {
+                    "source": source["source"],
+                    "media_sha": source.get("media_sha"),
+                    "line_index": i + 1,
+                    "text": lines[i],
+                    "raw": raw,
+                }
+                break
 
     record_type = _classify(all_text, legs)
     if len(legs) == 1:
