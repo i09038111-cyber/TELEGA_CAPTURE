@@ -14,12 +14,12 @@ _REMOVAL_MARKET = re.compile(r"(?:удал\s+буд(?:ет)?\b|удаление\
 _MARKET = re.compile(
     r"(?:тотал|\bитб\s*\d?|\bитм\s*\d?|\bфора\s*\d?|\bф\s*\d|"
     r"\bп[12]\b|\b1х\b|\bх2\b|\b12\b|\bоз\b|обе\s+забьют|"
-    r"не\s+проиграет|побед(?:а|ит)|\bтб\b|\bтм\b|"
+    r"не\s+проиграет|\bпобед(?:а|ит)\b|\bтб\b|\bтм\b|"
     r"\b(?:больше|меньше)\s*\(|>\s*\d)",
     re.IGNORECASE,
 )
 _PAIR = re.compile(
-    r"(?P<left>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() ]{2,}?)\s*[-–—]\s*"
+    r"(?P<left>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() ]{2,}?)\s*(?P<separator>[-–—]|\bvs\.?\b|\bпротив\b)\s*"
     r"(?P<right>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() ]{2,})"
 )
 _COMPETITION = re.compile(
@@ -180,15 +180,24 @@ def _pair_in_line(line: str) -> str | None:
         )[0]
         match = _PAIR.search(segment)
         if match:
-            left = _clean_team_name(match.group("left"))
-            right = _clean_team_name(match.group("right"))
+            left_raw = match.group("left")
+            right_raw = match.group("right")
+            if re.fullmatch(r"(?i)vs\.?", match.group("separator")):
+                left_raw = re.sub(r"\s+\d{1,2}$", "", left_raw)
+                right_raw = re.sub(r"(?i)^\s*w\s+", "", right_raw)
+            left = _clean_team_name(left_raw)
+            right = _clean_team_name(right_raw)
             if left and right:
                 return f"{left} - {right}"
     stripped = re.sub(r"^\s*(?:[@®©]\s*)?(?:\(\s*\d{1,2}\s*\)\s*|\d{1,2}:\d{1,2}\s*)+", "", line.strip())
     match = _PAIR.search(stripped)
     if match:
-        left = _clean_team_name(match.group("left"))
+        left_raw = match.group("left")
         right_raw = re.split(r"(?i)\s+[.;]\s+", match.group("right"), maxsplit=1)[0]
+        if re.fullmatch(r"(?i)vs\.?", match.group("separator")):
+            left_raw = re.sub(r"\s+\d{1,2}$", "", left_raw)
+            right_raw = re.sub(r"(?i)^\s*w\s+", "", right_raw)
+        left = _clean_team_name(left_raw)
         right = _clean_team_name(right_raw)
         if left and right:
             return f"{left} - {right}"
