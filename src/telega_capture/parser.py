@@ -444,6 +444,8 @@ def _event_parts(event_line: str, market_line: str) -> tuple[str | None, str | N
     # Player props may name a participant without a team pair.
     prefix = re.split(r"(?i)(?:тотал|\bитб|\bитм|\bтб|\bтм|\bфора|\bп[12]\b|\bоз\b|>)", market_line, maxsplit=1)
     participant = prefix[0].strip(" ✅🟩♻️🚫❌❎:.-") if len(prefix) > 1 else ""
+    if _NON_TEAM_TEXT.search(participant):
+        participant = ""
     return None, participant or None
 
 
