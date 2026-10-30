@@ -133,6 +133,13 @@ _NON_TEAM_TEXT = re.compile(
 )
 
 
+_COMMENTARY_LINE = re.compile(
+    r"(?i)(?:вы\s+спрашиваете|почему\s+оз\b|очень\s+странный\s+день|"
+    r"легк\w*\s+оз\s+не\s+проходят|в\s+каком-то\s+мусоре|"
+    r"легчайш\w*\s+оз\s+зашл[ао]|результат[ы]?\s+апл)"
+)
+
+
 def _plausible_event_pair(event: str) -> bool:
     """Reject narrative phrases that OCR heuristics can mistake for a match."""
     if not event or _NON_TEAM_TEXT.search(event):
@@ -213,6 +220,21 @@ def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
         line = raw_line.strip()
         if not (_MARKET.search(line) or _REMOVAL_MARKET.search(line)):
             continue
+        # Join split compound markets such as "Both teams to score: Yes" +
+        # the following "and total Over (2.5)" continuation.
+        if found:
+            previous_index, previous_line = found[-1]
+            split_both = (
+                re.match(r"(?i)^забьют\b", line)
+                and re.search(r"(?i)\bобе\s*$", previous_line)
+            )
+            split_total = (
+                re.match(r"(?i)^и\s+тотал\b", line)
+                and re.search(r"(?i)\bобе(?:\s+команды)?\s+забьют\b", previous_line)
+            )
+            if split_both or split_total:
+                found[-1] = (previous_index, f"{previous_line} {line}")
+                continue
         # OCR often splits bookmaker labels across two lines. Keep the visible
         # market family with the selection, e.g. "Желтые карточки:
         # Индивидуальный" + "тотал 2-го: Больше (1)".
@@ -479,6 +501,13 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             _STAKE_LABEL.search(item) or _PAYOUT_LABEL.search(item) or _CURRENCY_AMOUNT.search(item)
             for item in local_context
         )
+        if (
+            source["source"] == "telegram_text"
+            and _COMMENTARY_LINE.search(market_line)
+            and odds is None
+            and not has_local_bet_amount
+        ):
+            continue
         if not event and not participant and odds is None and not has_local_bet_amount:
             # Avoid turning narrative references to goals, cards, odds, or wins
             # into bet records when no match, price, or stake is visible.
