@@ -20,7 +20,8 @@ _MARKET = re.compile(
 )
 _PAIR = re.compile(
     r"(?P<left>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() ]{2,}?)\s*(?P<separator>[-–—]|\bvs\.?\b|\bпротив\b)\s*"
-    r"(?P<right>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() ]{2,})"
+    r"(?P<right>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() ]{2,})",
+    re.IGNORECASE,
 )
 _COMPETITION = re.compile(
     r"\b(?:лига|серия|чемпионат|кубок|league|cup|serie)\b",
