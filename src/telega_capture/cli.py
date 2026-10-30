@@ -362,7 +362,7 @@ def parse_archive(args):
             by_message_id[bet["source_message_id"]] = bet
         linked_updates = unmatched_updates = 0
         marker_for = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌"}
-        for recap in (outcome_recaps if not args.no_link_outcomes else ()):
+        for recap in (outcome_recaps if args.link_outcomes else ()):
             references = recap.get("telegram_references", [])
             outcomes = recap.get("reported_outcomes", [])
             statuses = {item.get("reported_status") for item in outcomes}
@@ -464,7 +464,7 @@ def main(argv=None):
     parse_archive_args.add_argument("--exclude-json", type=Path, help="Skip OCR blocks listed by the screenshot gallery")
     parse_archive_args.add_argument("--corrections-json", type=Path, help="Override OCR text using gallery corrections")
     parse_archive_args.add_argument("--reviewed-json", type=Path, help="Use previously reviewed event/odds/stake/date only when the fresh parse lacks that field")
-    parse_archive_args.add_argument("--no-link-outcomes", action="store_true", help="Use only status markers visible in the source bet/OCR, without applying recap outcomes")
+    parse_archive_args.add_argument("--link-outcomes", action="store_true", help="Apply explicit linked outcomes from recap posts; disabled by default")
     media_args = sub.add_parser("media-manifest", help="List verified archived media for external OCR")
     media_args.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
     media_args.add_argument("--chat-id", type=int, required=True, help="Numeric Telegram chat ID")
