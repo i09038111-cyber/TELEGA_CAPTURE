@@ -141,6 +141,99 @@ telega-capture --config config.json verify
 JSON для изменений только метрик намеренно не сохраняются; полные оригиналы
 содержательных версий остаются неизменными. Подробные правила — в ARCHITECTURE.md.
 
+## Локальный разбор архивной записи
+
+Парсер прогнозов работает отдельно от сбора. Чтобы получить JSON-кандидат из одного
+сохранённого исходника, укажите его путь:
+
+```bash
+telega-capture parse-json --input data/raw/ab/<sha256>
+```
+
+Для OCR-текста передайте JSON с массивом блоков (или объектом `{"blocks": [...]}`):
+
+```bash
+telega-capture parse-json --input data/raw/ab/<sha256> \
+  --ocr-json ocr.json --source-chat-id=-1001326889073 --source-revision-id=123
+```
+
+Команда печатает поля и фрагменты-основания в stdout; она не меняет архив, SQLite
+или checkpoint и не подключается к Telegram. Формат и границы парсера описаны в
+[PARSER_SPEC.md](PARSER_SPEC.md).
+
+Для пакетного разбора всех содержательных редакций одного канала используйте:
+
+```bash
+telega-capture parse-archive --data-dir data --chat-id=-1001326889073 --output parsed.jsonl
+```
+
+Команда читает базу и исходные JSON в режиме только чтения, проверяет SHA-256,
+сохраняет разные содержательные редакции отдельно и не перезаписывает существующий
+файл результата. Выходной JSONL должен находиться вне `data_dir`. Для подготовки
+OCR список сохранённых файлов можно получить так:
+
+```bash
+telega-capture media-manifest --data-dir data --chat-id=-1001326889073 --output media.jsonl
+```
+
+Внешний OCR обрабатывает файл по пути `data/<media_path>` и формирует sidecar JSONL: по одному
+JSON-объекту на строку, например `{"media_sha":"<sha256>","text":"...","engine":"...","version":"...","confidence":0.9}`. Также принимаются JSON-массив и объект с полем `blocks`.
+Затем передайте его в пакетный разбор:
+
+```bash
+telega-capture parse-archive --data-dir data --chat-id=-1001326889073 \
+  --ocr-json ocr.json --output parsed-with-ocr.jsonl
+```
+
+Блоки связываются с редакциями по SHA-256 сохранённого медиа.
+
+Чтобы автоматически создать такой sidecar в Termux, установите Tesseract и русскую
+модель, затем запустите готовый скрипт:
+
+```bash
+set -e
+pkg install tesseract curl
+mkdir -p "$PREFIX/share/tessdata"
+curl -fL https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/rus.traineddata \
+  -o "$PREFIX/share/tessdata/rus.traineddata"
+tesseract --list-langs
+python scripts/run_ocr_manifest.py --data-dir data \
+  --manifest media.jsonl --output ocr.json
+```
+
+Скрипт пропускает не-изображения, проверяет SHA-256, показывает ход обработки и
+не перезаписывает существующий sidecar. Tesseract использует локальную модель
+`rus+eng`; результаты сложных bookmaker-карточек требуют визуальной проверки.
+
+## Просмотр скриншотов и исключение из OCR
+
+Откройте сохранённые изображения рядом с OCR-текстом, ставочными полями и ссылками на исходные посты:
+
+```bash
+python scripts/review_media.py --data-dir data \
+  --manifest media.jsonl --ocr-json ocr.json --parsed parsed.jsonl --open
+```
+
+Оставьте команду работающей в Termux; остановка — Ctrl+C. В поле OCR можно поправить текст и сохранить исправление. Правки сохраняются отдельно в `~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-corrections.json`; они подменяют OCR-текст этого скриншота при следующем разборе. Кнопка «Не распознавать OCR» сохраняет SHA-256 скриншота в `ocr-excluded.json`; «Вернуть в OCR» снимает отметку. Галерея не меняет архив, базу, checkpoint или исходный OCR sidecar.
+
+Чтобы исключённые изображения не попадали в следующий OCR sidecar:
+
+```bash
+python scripts/run_ocr_manifest.py --data-dir data \
+  --manifest media.jsonl --exclude-json ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-excluded.json \
+  --corrections-json ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-corrections.json \
+  --output ocr-filtered.json
+```
+
+Отметки также исключают уже сохранённые OCR-блоки при пакетном разборе:
+
+```bash
+telega-capture parse-archive --data-dir data --chat-id=-1001326889073 \
+  --ocr-json ocr.json --exclude-json ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-excluded.json \
+  --corrections-json ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/ocr-corrections.json \
+  --output parsed-filtered.jsonl
+```
+
 ## Тесты
 
 Основные тесты не требуют Telethon, сети, аккаунта или секретов:
