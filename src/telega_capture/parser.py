@@ -124,6 +124,20 @@ def _select_field(candidates: list[dict[str, Any]], field: str, warnings: list[s
     return candidates[0]
 
 
+def _clean_team_name(value: str) -> str:
+    """Remove OCR market labels accidentally prefixed to team names.
+
+    Examples: "ЖК Лех - ЖК Сандерленд" and
+    "угловые Арсенал - Эвертон". Numeric suffixes such as "Байер 04" stay.
+    """
+    value = re.sub(
+        r"(?i)^(?:(?:жк|ж[её]лтые\s+карты|угловые|фолы)\s+)+",
+        "",
+        value.strip(" •|."),
+    )
+    return value.strip(" •|.")
+
+
 def _pair_in_line(line: str) -> str | None:
     # Bookmaker slips may put score/time before the event, separated by a pipe.
     # A text-list pick may continue after the teams, so remove a recognizable
@@ -141,15 +155,16 @@ def _pair_in_line(line: str) -> str | None:
         )[0]
         match = _PAIR.search(segment)
         if match:
-            left = match.group("left").strip(" •|.")
-            right = match.group("right").strip(" •|.")
+            left = _clean_team_name(match.group("left"))
+            right = _clean_team_name(match.group("right"))
             if left and right:
                 return f"{left} - {right}"
     stripped = re.sub(r"^\s*(?:[@®©]\s*)?(?:\(\s*\d{1,2}\s*\)\s*|\d{1,2}:\d{1,2}\s*)+", "", line.strip())
     match = _PAIR.search(stripped)
     if match:
-        left = match.group("left").strip(" •|.")
-        right = re.split(r"(?i)\s+[.;]\s+", match.group("right"), maxsplit=1)[0].strip(" •|.")
+        left = _clean_team_name(match.group("left"))
+        right_raw = re.split(r"(?i)\s+[.;]\s+", match.group("right"), maxsplit=1)[0]
+undefinedright = _clean_team_name(right_raw)
         if left and right:
             return f"{left} - {right}"
     return None
