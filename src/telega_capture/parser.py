@@ -245,7 +245,7 @@ def _odds_for_line(lines: list[str], index: int, line: str, event_index: int | N
         raw = trailing.group(1)
         # Avoid mistaking a market threshold such as Over (3.5) for the odds.
         prefix = line[:trailing.start()].rstrip()
-        if not re.search(r"(?:>|<|больше|меньше|over|under|ит[бм])\s*\\(?$", prefix, re.IGNORECASE):
+        if not re.search(r"(?:>|<|больше|меньше|over|under|ит[бм])\s*\(?$", prefix, re.IGNORECASE):
             return _decimal(raw), index, raw
     for candidate_index in range(max(0, index - 2), index):
         match = re.fullmatch(rf"\s*(?:да|yes)\s+({_ODDS})\s*", lines[candidate_index], re.IGNORECASE)
