@@ -348,7 +348,7 @@ def _nearest_participant(lines: list[str], index: int) -> str | None:
     candidates += list(range(index + 1, min(len(lines), index + 3)))
     for candidate_index in candidates:
         value = re.sub(r"[®©@]", " ", lines[candidate_index]).strip(" •|.:")
-        if not value or _PAIR.search(value) or _MARKET.search(value):
+        if not value or _PAIR.search(value) or _MARKET.search(value) or _NON_TEAM_TEXT.search(value):
             continue
         if _COMPETITION.search(value) or _EVENT_DATE.search(value):
             continue
