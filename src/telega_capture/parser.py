@@ -124,17 +124,40 @@ def _select_field(candidates: list[dict[str, Any]], field: str, warnings: list[s
     return candidates[0]
 
 
-def _clean_team_name(value: str) -> str:
-    """Remove OCR market labels accidentally prefixed to team names.
+_NON_TEAM_TEXT = re.compile(
+    r"(?i)\\b(?:сегодня|вчера|почему|важно|день|матч(?:ей|а|ах)?|подряд|"
+    r"показывает|победить|забрать|фрибет\\w*|марафона)\\b"
+)
 
-    Examples: "ЖК Лех - ЖК Сандерленд" and
-    "угловые Арсенал - Эвертон". Numeric suffixes such as "Байер 04" stay.
+
+def _plausible_event_pair(event: str) -> bool:
+    """Reject narrative phrases that OCR heuristics can mistake for a match."""
+    if not event or _NON_TEAM_TEXT.search(event):
+        return False
+    parts = re.split(r"\\s+-\\s+", event, maxsplit=1)
+    return len(parts) == 2 and all(re.search(r"[A-Za-zА-Яа-яЁё]", part) for part in parts)
+
+
+def _clean_team_name(value: str) -> str:
+    """Remove OCR market labels and adjacent date/odds noise from team names.
+
+    Numeric team suffixes such as "Байер 04" are retained.
     """
+    value = value.strip(" •|.")
     value = re.sub(
-        r"(?i)^(?:(?:жк|ж[её]лтые\s+карты|угловые|фолы)\s+)+",
+        r"(?i)^(?:(?:жк|ж[её]лтые\\s+карты|угловые|фолы)\\s+)+",
         "",
-        value.strip(" •|."),
+        value,
     )
+    value = re.sub(r"^\\d{1,2}\\s+(?=[A-Za-zА-Яа-яЁё])", "", value)
+    value = re.sub(
+        r"(?i)\\s+\\d{1,2}\\s+(?:янв(?:аря)?|фев(?:раля)?|мар(?:та)?|апр(?:еля)?|мая|июн(?:я)?|июл(?:я)?|авг(?:уста)?|сен(?:тября)?|окт(?:ября)?|ноя(?:бря)?|дек(?:абря)?).*$",
+        "",
+        value,
+    )
+    value = re.sub(r"\\s+\\d{1,2}[./]\\d{1,2}(?:[./]\\d{2,4})?(?:\\s+\\d{1,2}:\\d{2}(?::\\d{2})?)?$", "", value)
+    value = re.sub(r"\\s+\\d{1,2}:\\d{2}(?::\\d{2})?$", "", value)
+    value = re.sub(r"\\s+@?\\d{1,2}[.,]\\d{1,3}$", "", value)
     return value.strip(" •|.")
 
 
@@ -212,7 +235,7 @@ def _nearest_competition(lines: list[str], index: int) -> str | None:
     return None
 
 
-def _odds_for_line(lines: list[str], index: int, line: str) -> tuple[str | None, int | None, str | None]:
+def _odds_for_line(lines: list[str], index: int, line: str, event_index: int | None = None) -> tuple[str | None, int | None, str | None]:
     explicit = _EXPLICIT_KF.search(line)
     if explicit:
         return _decimal(explicit.group(1)), index, explicit.group(0)
@@ -222,7 +245,7 @@ def _odds_for_line(lines: list[str], index: int, line: str) -> tuple[str | None,
         raw = trailing.group(1)
         # Avoid mistaking a market threshold such as Over (3.5) for the odds.
         prefix = line[:trailing.start()].rstrip()
-        if not re.search(r"(?:больше|меньше|over|under|ит[бм])\s*\($", prefix, re.IGNORECASE):
+        if not re.search(r"(?:>|<|больше|меньше|over|under|ит[бм])\s*\\(?$", prefix, re.IGNORECASE):
             return _decimal(raw), index, raw
     for candidate_index in range(max(0, index - 2), index):
         match = re.fullmatch(rf"\s*(?:да|yes)\s+({_ODDS})\s*", lines[candidate_index], re.IGNORECASE)
@@ -232,6 +255,26 @@ def _odds_for_line(lines: list[str], index: int, line: str) -> tuple[str | None,
         match = _DECIMAL_ONLY.fullmatch(lines[candidate_index])
         if match:
             return _decimal(match.group(1)), candidate_index, match.group(1)
+    # A slip may print the coefficient beside the event, before the selection.
+    if event_index is not None:
+        candidate_indices = sorted(
+            {event_index, event_index - 1, event_index + 1, event_index - 2, event_index + 2},
+            key=lambda candidate: abs(candidate - event_index),
+        )
+        for candidate_index in candidate_indices:
+            if candidate_index < 0 or candidate_index >= len(lines) or candidate_index == index:
+                continue
+            candidate = lines[candidate_index]
+            decimal_only = _DECIMAL_ONLY.fullmatch(candidate)
+            if decimal_only:
+                return _decimal(decimal_only.group(1)), candidate_index, decimal_only.group(1)
+            trailing_event_odds = re.search(rf"({_ODDS})\\s*$", candidate)
+            if trailing_event_odds:
+                prefix = candidate[:trailing_event_odds.start()].rstrip()
+                threshold = re.search(r"(?:>|<|больше|меньше|over|under|ит[бм])\\s*\\(?$", prefix, re.IGNORECASE)
+                if _PAIR.search(prefix) and not threshold:
+                    raw = trailing_event_odds.group(1)
+                    return _decimal(raw), candidate_index, raw
     return None, None, None
 
 
@@ -269,7 +312,9 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
         event, event_index = _nearest_event(lines, line_index)
         event_line = lines[event_index] if event_index is not None else ""
         event, participant = _event_parts(event_line, market_line)
-        odds, odds_index, odds_raw = _odds_for_line(lines, line_index, market_line)
+        if event and not _plausible_event_pair(event):
+            event = None
+        odds, odds_index, odds_raw = _odds_for_line(lines, line_index, market_line, event_index)
         removal_market, removal_selection = _removal_fields(market_line, lines, line_index)
         selection_line = market_line
         if odds_raw and odds_index == line_index:
@@ -402,6 +447,15 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
                 if score:
                     leg["score_raw"] = score.group(1) or score.group(2)
                     break
+        local_context = lines[max(0, line_index - 3):min(len(lines), label_end)]
+        has_local_bet_amount = any(
+            _STAKE_LABEL.search(item) or _PAYOUT_LABEL.search(item) or _CURRENCY_AMOUNT.search(item)
+            for item in local_context
+        )
+        if not event and not participant and odds is None and not has_local_bet_amount:
+            # Avoid turning narrative references to goals, cards, odds, or wins
+            # into bet records when no match, price, or stake is visible.
+            continue
         legs.append(leg)
     return legs
 
