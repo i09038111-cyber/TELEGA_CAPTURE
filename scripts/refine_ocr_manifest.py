@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Refine channel OCR transcripts using saved human edits and reviewed bet fields.
+"""Apply human OCR edits and attach reviewed transcripts without losing source OCR.
 
-Exact saved user corrections are kept verbatim. For other OCR blocks with an
-unambiguous parsed bet, create a clean transcript from reviewed fields. Unmapped
-blocks are preserved untouched to avoid guessing.
+Saved user corrections become the active text and retain the previous OCR as
+original_text. Parser-generated transcripts are stored separately as
+reviewed_text; they never replace OCR input.
 """
 import argparse, json, re
 from collections import defaultdict
@@ -110,16 +110,19 @@ def main():
         sha=item.get('media_sha')
         text=item.get('text','')
         if sha in corrections:
-            item['text']=corrections[sha]
+            correction=corrections[sha]
+            if text and text != correction:
+                item.setdefault('original_text', text)
+            item['text']=correction
             item['engine']='human_correction'
             item['version']='saved-user-edit'
             exact+=1; changed+=1
         elif len(by_sha.get(sha,[]))==1:
             new=transcript(by_sha[sha][0])
             if new:
-                item['text']=new
-                item['engine']='assistant_review'
-                item['version']='reviewed-fields-v1'
+                item['reviewed_text']=new
+                item['reviewed_text_engine']='assistant_review'
+                item['reviewed_text_version']='reviewed-fields-v1'
                 generated+=1; changed+=1
             else: preserved+=1
         elif len(by_sha.get(sha,[]))>1:
