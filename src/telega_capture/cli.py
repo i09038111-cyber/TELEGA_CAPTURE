@@ -130,6 +130,35 @@ def _load_ocr_corrections(path):
         for media_sha, text in values.items()
     }
 
+def _load_reviewed_records(path):
+    if path is None:
+        return {}
+    records_by_message = {}
+    for number, line in enumerate(path.expanduser().read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        record = json.loads(line)
+        if not isinstance(record, dict):
+            raise ValueError(f"Reviewed JSONL line {number} must be an object")
+        message_id = record.get("source_message_id")
+        if message_id is not None:
+            records_by_message.setdefault(str(message_id), []).append(record)
+    return records_by_message
+
+
+def _record_has_media(record, media_sha):
+    for item in record.get("ocr", []):
+        if isinstance(item, dict) and item.get("media_sha") == media_sha:
+            return True
+    for leg in record.get("legs", []):
+        if not isinstance(leg, dict):
+            continue
+        for item in (leg.get("evidence") or {}).values():
+            if isinstance(item, dict) and item.get("media_sha") == media_sha:
+                return True
+    return False
+
+
 def _file_sha256(path):
     digest = sha256()
     with path.open("rb") as stream:
@@ -215,6 +244,7 @@ def parse_archive(args):
     ocr_index = _load_ocr_index(args.ocr_json)
     excluded_media = _load_media_exclusions(args.exclude_json)
     ocr_index.update(_load_ocr_corrections(args.corrections_json))
+    reviewed_by_message = _load_reviewed_records(args.reviewed_json)
     connection = sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
     if connection.execute("PRAGMA user_version").fetchone()[0] < 2:
@@ -274,6 +304,32 @@ def parse_archive(args):
                 source_revision_id=row["id"],
                 ocr_blocks=blocks,
             )
+            # A saved OCR edit may omit a visible event name. Reuse only
+            # previously reviewed fields for this exact message/media, and only
+            # when the fresh parse left that field empty. Never carry outcomes.
+            previous = next(
+                (item for item in reviewed_by_message.get(str(row["message_id"]), [])
+                 if _record_has_media(item, media_sha)),
+                None,
+            ) if media_sha not in excluded_media else None
+            if previous:
+                previous_legs = previous.get("legs") or []
+                for leg_index, leg in enumerate(result.get("legs", [])):
+                    if leg_index >= len(previous_legs):
+                        break
+                    old_leg = previous_legs[leg_index]
+                    if not isinstance(old_leg, dict):
+                        continue
+                    for field in ("event", "odds", "stake", "event_time_raw"):
+                        if not leg.get(field) and old_leg.get(field):
+                            leg[field] = old_leg[field]
+                            leg.setdefault("evidence", {})[field] = {
+                                "source": "previous_manual_review",
+                                "media_sha": media_sha,
+                                "text": str(old_leg[field]),
+                            }
+                if not result.get("stake") and previous.get("stake"):
+                    result["stake"] = previous["stake"]
             result["source_label"] = source_row["label"]
             result["source_message_date"] = row["message_date"]
             result["source_message_url"] = f"https://t.me/{source_label}/{row['message_id']}"
@@ -393,6 +449,7 @@ def main(argv=None):
     parse_archive_args.add_argument("--ocr-json", type=Path, help="OCR block list keyed by media_sha")
     parse_archive_args.add_argument("--exclude-json", type=Path, help="Skip OCR blocks listed by the screenshot gallery")
     parse_archive_args.add_argument("--corrections-json", type=Path, help="Override OCR text using gallery corrections")
+    parse_archive_args.add_argument("--reviewed-json", type=Path, help="Use previously reviewed event/odds/stake/date only when the fresh parse lacks that field")
     parse_archive_args.add_argument("--no-link-outcomes", action="store_true", help="Use only status markers visible in the source bet/OCR, without applying recap outcomes")
     media_args = sub.add_parser("media-manifest", help="List verified archived media for external OCR")
     media_args.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
