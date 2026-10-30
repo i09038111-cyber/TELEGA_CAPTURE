@@ -64,7 +64,7 @@ _SLIP_HEADER = re.compile(r"\b(?:одинар|экспресс)\b", re.IGNORECAS
 _TELEGRAM_POST_LINK = re.compile(
     r"(?i)(?:https?://)?(?:www\.)?t\.me/(?P<channel>[A-Za-z0-9_]+)/(?P<message_id>\d+)"
 )
-_EXPLICIT_KF = re.compile(rf"(?:кф|коэфф(?:ициент)?|odds)\s*[:：-]?\s*({_ODDS})", re.IGNORECASE)
+_EXPLICIT_KF = re.compile(rf"(?:кф|кэф|коэфф(?:ициент)?|odds)\s*[:：-]?\s*({_ODDS})", re.IGNORECASE)
 
 _BOOKMAKER = re.compile(
     r"\b(?:мелбет|лига\s+ставок|фонбет|winline|bet365|parimatch)\b",
@@ -476,6 +476,12 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             odds = _decimal(odds_raw)
         removal_market, removal_selection = _removal_fields(market_line, lines, line_index)
         selection_line = market_line
+        side_not_losing = re.fullmatch(r"(?i)\s*(первая|вторая)\s+не\s+проиграет\s*", selection_line)
+        if event and side_not_losing:
+            teams = re.split(r"\s+[-–—]\s+", event, maxsplit=1)
+            if len(teams) == 2 and all(team.strip() for team in teams):
+                team = teams[0] if side_not_losing.group(1).casefold() == "первая" else teams[1]
+                selection_line = f"{team.strip()} не проиграет"
         if odds_raw and odds_index == line_index:
             selection_line = re.sub(
                 rf"\s*(?:(?:кф|кэф|коэфф(?:ициент)?|odds)\s*[:：-]?\s*)?{re.escape(odds_raw)}\s*$",
