@@ -303,7 +303,11 @@ def serve(output: Path, host: str, port: int) -> None:
                 self.send_response(400); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
 
     server = ThreadingHTTPServer((host, port), Handler)
-    print(f"Посты: {len(posts)}; открыть в браузере: http://127.0.0.1:{port}/", flush=True)
+    url = f"http://127.0.0.1:{port}/"
+    print(f"Посты: {len(posts)}; просмотр: {url}", flush=True)
+    opener = shutil.which("termux-open-url")
+    if opener and host == "127.0.0.1":
+        subprocess.Popen([opener, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print("Остановить сервер: Ctrl+C. Отметки и исправления сохраняются в review_state.json.", flush=True)
     try:
         server.serve_forever()
