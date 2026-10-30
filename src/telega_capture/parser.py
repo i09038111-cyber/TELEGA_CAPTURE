@@ -125,8 +125,8 @@ def _select_field(candidates: list[dict[str, Any]], field: str, warnings: list[s
 
 
 _NON_TEAM_TEXT = re.compile(
-    r"(?i)\\b(?:сегодня|вчера|почему|важно|день|матч(?:ей|а|ах)?|подряд|"
-    r"показывает|победить|забрать|фрибет\\w*|марафона)\\b"
+    r"(?i)\b(?:сегодня|вчера|почему|важно|день|матч(?:ей|а|ах)?|подряд|"
+    r"показывает|победить|забрать|фрибет\w*|марафона)\b"
 )
 
 
@@ -134,7 +134,7 @@ def _plausible_event_pair(event: str) -> bool:
     """Reject narrative phrases that OCR heuristics can mistake for a match."""
     if not event or _NON_TEAM_TEXT.search(event):
         return False
-    parts = re.split(r"\\s+-\\s+", event, maxsplit=1)
+    parts = re.split(r"\s+-\s+", event, maxsplit=1)
     return len(parts) == 2 and all(re.search(r"[A-Za-zА-Яа-яЁё]", part) for part in parts)
 
 
@@ -145,19 +145,19 @@ def _clean_team_name(value: str) -> str:
     """
     value = value.strip(" •|.")
     value = re.sub(
-        r"(?i)^(?:(?:жк|ж[её]лтые\\s+карты|угловые|фолы)\\s+)+",
+        r"(?i)^(?:(?:жк|ж[её]лтые\s+карты|угловые|фолы)\s+)+",
         "",
         value,
     )
-    value = re.sub(r"^\\d{1,2}\\s+(?=[A-Za-zА-Яа-яЁё])", "", value)
+    value = re.sub(r"^\d{1,2}\s+(?=[A-Za-zА-Яа-яЁё])", "", value)
     value = re.sub(
-        r"(?i)\\s+\\d{1,2}\\s+(?:янв(?:аря)?|фев(?:раля)?|мар(?:та)?|апр(?:еля)?|мая|июн(?:я)?|июл(?:я)?|авг(?:уста)?|сен(?:тября)?|окт(?:ября)?|ноя(?:бря)?|дек(?:абря)?).*$",
+        r"(?i)\s+\d{1,2}\s+(?:янв(?:аря)?|фев(?:раля)?|мар(?:та)?|апр(?:еля)?|мая|июн(?:я)?|июл(?:я)?|авг(?:уста)?|сен(?:тября)?|окт(?:ября)?|ноя(?:бря)?|дек(?:абря)?).*$",
         "",
         value,
     )
-    value = re.sub(r"\\s+\\d{1,2}[./]\\d{1,2}(?:[./]\\d{2,4})?(?:\\s+\\d{1,2}:\\d{2}(?::\\d{2})?)?$", "", value)
-    value = re.sub(r"\\s+\\d{1,2}:\\d{2}(?::\\d{2})?$", "", value)
-    value = re.sub(r"\\s+@?\\d{1,2}[.,]\\d{1,3}$", "", value)
+    value = re.sub(r"\s+\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$", "", value)
+    value = re.sub(r"\s+\d{1,2}:\d{2}(?::\d{2})?$", "", value)
+    value = re.sub(r"\s+@?\d{1,2}[.,]\d{1,3}$", "", value)
     return value.strip(" •|.")
 
 
@@ -268,10 +268,10 @@ def _odds_for_line(lines: list[str], index: int, line: str, event_index: int | N
             decimal_only = _DECIMAL_ONLY.fullmatch(candidate)
             if decimal_only:
                 return _decimal(decimal_only.group(1)), candidate_index, decimal_only.group(1)
-            trailing_event_odds = re.search(rf"({_ODDS})\\s*$", candidate)
+            trailing_event_odds = re.search(rf"({_ODDS})\s*$", candidate)
             if trailing_event_odds:
                 prefix = candidate[:trailing_event_odds.start()].rstrip()
-                threshold = re.search(r"(?:>|<|больше|меньше|over|under|ит[бм])\\s*\\(?$", prefix, re.IGNORECASE)
+                threshold = re.search(r"(?:>|<|больше|меньше|over|under|ит[бм])\s*\(?$", prefix, re.IGNORECASE)
                 if _PAIR.search(prefix) and not threshold:
                     raw = trailing_event_odds.group(1)
                     return _decimal(raw), candidate_index, raw
