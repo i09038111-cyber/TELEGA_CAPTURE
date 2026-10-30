@@ -69,7 +69,7 @@ def media_type(message, path: Path) -> str:
         return "image/jpeg"
     document = getattr(message, "document", None)
     declared = getattr(document, "mime_type", None) if document else None
-    if declared:
+    if declared and declared != "application/octet-stream":
         return declared
     with path.open("rb") as stream:
         head = stream.read(16)
