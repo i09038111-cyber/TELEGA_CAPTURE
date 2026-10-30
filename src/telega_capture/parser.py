@@ -28,7 +28,7 @@ _COMPETITION = re.compile(
     re.IGNORECASE,
 )
 _STAKE_LABEL = re.compile(
-    rf"(?:сумма(?:[ \t]+(?:прогноза|пари))?|ставка)[ \t]*[:：-]?[ \t]*({_NUMBER})",
+    rf"(?:сумма(?:[ \t]+(?:прогноза|пари|ставки))?|ставка)[ \t]*[:：-]?[ \t]*({_NUMBER})",
     re.IGNORECASE,
 )
 _PAYOUT_LABEL = re.compile(
@@ -105,6 +105,8 @@ def _values(pattern: re.Pattern[str], text: str, source: Mapping[str, Any], fiel
     for match in pattern.finditer(text):
         raw = match.group(1)
         line_index = text[:match.start()].count("\n")
+        if field == "stake" and re.search(r"(?i)\bпрематч\s+ставка\b", lines[line_index]):
+            continue
         found.append({
             "value": _decimal(raw),
             "raw": raw,
@@ -348,7 +350,13 @@ def _nearest_competition(lines: list[str], index: int) -> str | None:
     return None
 
 
-def _odds_for_line(lines: list[str], index: int, line: str, event_index: int | None = None) -> tuple[str | None, int | None, str | None]:
+def _odds_for_line(
+    lines: list[str],
+    index: int,
+    line: str,
+    event_index: int | None = None,
+    next_market_index: int | None = None,
+) -> tuple[str | None, int | None, str | None]:
     explicit = _EXPLICIT_KF.search(line)
     if explicit:
         return _decimal(explicit.group(1)), index, explicit.group(0)
@@ -360,6 +368,18 @@ def _odds_for_line(lines: list[str], index: int, line: str, event_index: int | N
         prefix = line[:trailing.start()].rstrip()
         if not re.search(r"(?:>|<|больше|меньше|over|under|ит[бм])\s*\(?$", prefix, re.IGNORECASE):
             return _decimal(raw), index, raw
+    # Prefer a coefficient explicitly attached to this market before looking
+    # around the event line. Otherwise the previous leg's price can be reused.
+    forward_end = min(len(lines), index + 4)
+    if next_market_index is not None:
+        forward_end = min(forward_end, next_market_index)
+    for candidate_index in range(index + 1, forward_end):
+        explicit = _EXPLICIT_KF.search(lines[candidate_index])
+        if explicit:
+            return _decimal(explicit.group(1)), candidate_index, explicit.group(0)
+        standalone = _DECIMAL_ONLY.fullmatch(lines[candidate_index])
+        if standalone:
+            return _decimal(standalone.group(1)), candidate_index, standalone.group(1)
     for candidate_index in range(max(0, index - 2), index):
         match = re.fullmatch(rf"\s*(?:да|yes)\s+({_ODDS})\s*", lines[candidate_index], re.IGNORECASE)
         if match:
@@ -448,7 +468,9 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             participant = _nearest_participant(lines, line_index)
         if event and not _plausible_event_pair(event):
             event = None
-        odds, odds_index, odds_raw = _odds_for_line(lines, line_index, market_line, event_index)
+        odds, odds_index, odds_raw = _odds_for_line(
+            lines, line_index, market_line, event_index, next_market_index
+        )
         if ordered_slip_odds:
             odds_index, odds_raw = ordered_slip_odds[market_position]
             odds = _decimal(odds_raw)
