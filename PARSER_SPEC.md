@@ -92,6 +92,19 @@ status; otherwise it remains `unknown`. Unattached outcome text remains in
 `reported_outcomes` as evidence and never labels a bet leg.
 
 
+
+## Нормализация поля выбора по ручным исправлениям
+
+Поле `selection` содержит только рынок и выбранный исход. Из него удаляются повтор названия матча, начальный маркер статуса, коэффициент, сумма и дата; исходные строки остаются в `evidence.market.text` и соответствующих evidence-полях. Поля `event`, `selection`, `odds` и `stake` остаются раздельными.
+
+Формулировки по жёлтым карточкам сокращаются так:
+
+- `Желтые карточки: Индивидуальный тотал 1-го: Больше (2)` → `ЖК ИТБ1 (2)`;
+- `Желтые карточки: Индивидуальный тотал 2-го: Больше (1)` → `ЖК ИТБ2 (1)`;
+- `Желтые карточки: Тотал: Больше (3.5)` → `Тотал ЖК >3,5`.
+
+Команды/игроки и неразборчивые значения не восстанавливаются догадкой. Дата матча не включается в `selection`.
+
 ## Linked outcome recap posts
 
 A message with an explicit outcome and a single same-channel Telegram post link
