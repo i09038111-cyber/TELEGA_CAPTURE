@@ -284,15 +284,18 @@ def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
                 continue
         # Join a standalone period label to a following market, e.g.
         # "1-й тайм" + ">1".
-        previous = index - 1
-        while previous >= 0 and not lines[previous].strip():
-            previous -= 1
-        if (
-            previous >= 0
-            and re.fullmatch(r"(?i)(?:1-й|2-й)\s+тайм", lines[previous].strip())
-            and _MARKET.search(line)
-        ):
-            line = f"{lines[previous].strip()} {line}"
+        previous_market = found[-1][0] if found else -1
+        period_start = max(0, index - 4, previous_market + 1)
+        period_index = next(
+            (
+                candidate
+                for candidate in range(index - 1, period_start - 1, -1)
+                if re.fullmatch(r"(?i)(?:1-й|2-й)\s+тайм", lines[candidate].strip())
+            ),
+            None,
+        )
+        if period_index is not None and _MARKET.search(line):
+            line = f"{lines[period_index].strip()} {line}"
         # OCR often splits bookmaker labels across two lines. Keep the visible
         # market family with the selection, e.g. "Желтые карточки:
         # Индивидуальный" + "тотал 2-го: Больше (1)".
@@ -310,9 +313,13 @@ def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
 
 
 def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None]:
-    backward = list(range(index, max(-1, index - 4), -1))
-    forward = list(range(index + 1, min(len(lines), index + 5)))
-    for candidate_index in backward + forward:
+    first = max(0, index - 8)
+    last = min(len(lines), index + 9)
+    candidates = sorted(
+        range(first, last),
+        key=lambda candidate: (abs(candidate - index), candidate > index),
+    )
+    for candidate_index in candidates:
         event = _pair_in_line(lines[candidate_index])
         if event and _plausible_event_pair(event):
             return event, candidate_index
