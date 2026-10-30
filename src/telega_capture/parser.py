@@ -50,7 +50,7 @@ _CURRENCY_AMOUNT = re.compile(
     re.IGNORECASE,
 )
 _TOTAL_ODDS = re.compile(
-    rf"(?:общий\s+коэфф(?:ициент)?\.?|экспресс\s+кф|коэфф(?:ициент)?\s+экспресса|total\s+odds)"
+    rf"(?:общий\s+(?:коэфф(?:ициент)?|кэф)\.?|экспресс\s+(?:кф|кэф)|коэфф(?:ициент)?\s+экспресса|total\s+odds)"
     rf"\s*[:：-]?\s*({_ODDS})",
     re.IGNORECASE,
 )
