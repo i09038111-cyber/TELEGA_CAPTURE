@@ -228,8 +228,8 @@ header{display:flex;justify-content:space-between}.status{color:#ffcc66}.meta{op
 figure{margin:12px 0}img,video{max-width:100%;max-height:75vh;display:block;margin:8px auto}textarea{display:block;width:100%;min-height:8em;box-sizing:border-box;margin:6px 0;padding:10px;font:15px monospace}
 button{padding:10px 14px;margin:8px 8px 0 0}a{color:#82b7ff}.actions{margin-top:8px}.ocr-print{display:none}
 @media print{body{max-width:none;padding:0;background:white;color:black}.post{break-inside:avoid;page-break-after:always;border:0;border-bottom:1px solid #777;border-radius:0;margin:0;padding:8mm}.actions,.export{display:none}a{color:black;text-decoration:none}img{max-height:58vh}textarea.ocr{display:none}.ocr-print{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:10pt monospace;border:1px solid #aaa;padding:5mm}}
-</style><h1 class="export">Проверка сохранённых постов</h1><p class="export">Каждый пост отмечай отдельно. Исправленный OCR-текст и статус сохраняются на телефоне.</p><button class="export" onclick="preparePrint()">Сохранить все посты в PDF</button>__CARDS__
-<script>async function saveReview(button,status){const post=button.closest('.post'),ocr={};post.querySelectorAll('textarea.ocr').forEach(x=>ocr[x.dataset.sha]=x.value);try{let r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Gallery-Token':'__TOKEN__'},body:JSON.stringify({key:post.dataset.key,status,ocr_corrections:ocr})});if(!r.ok)throw Error(r.status);post.dataset.status=status;post.querySelector('.status').textContent=status==='correct'?'Верно':'Нужны изменения';}catch(e){alert('Не удалось сохранить проверку: '+e.message)}}async function preparePrint(){const images=[...document.images];images.forEach(i=>i.loading='eager');await Promise.all(images.map(i=>i.decode().catch(()=>{})));document.querySelectorAll('.post').forEach(p=>p.querySelectorAll('textarea.ocr').forEach(t=>{const pre=p.querySelector('.ocr-print[data-sha="'+t.dataset.sha+'"]');if(pre)pre.textContent=t.value}));window.print()}</script></html>"""
+</style><h1 class="export">Проверка сохранённых постов</h1><p class="export">Каждый пост отмечай отдельно. Исправленный OCR-текст и статус сохраняются на телефоне.</p><button class="export" onclick="window.open('/print','_blank')">Открыть страницу экспорта PDF</button>__CARDS__
+<script>async function saveReview(button,status){const post=button.closest('.post'),ocr={};post.querySelectorAll('textarea.ocr').forEach(x=>ocr[x.dataset.sha]=x.value);try{let r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Gallery-Token':'__TOKEN__'},body:JSON.stringify({key:post.dataset.key,status,ocr_corrections:ocr})});if(!r.ok)throw Error(r.status);post.dataset.status=status;post.querySelector('.status').textContent=status==='correct'?'Верно':'Нужны изменения';}catch(e){alert('Не удалось сохранить проверку: '+e.message)}}</script></html>"""
     cards = [make_post_card(post, review_map.get(post["key"], {}), i) for i, post in enumerate(posts, 1)]
     return page.replace("__CARDS__", "".join(cards)).replace("__TOKEN__", token).encode("utf-8")
 
@@ -258,6 +258,40 @@ def make_post_card(post: dict, review: dict, index: int) -> str:
             f'<div class="actions"><button onclick="saveReview(this,\'correct\')">Верно</button><button onclick="saveReview(this,\'changes\')">Нужны изменения</button></div></article>')
 
 
+def make_print_page(posts: list[dict], state: dict) -> bytes:
+    review_map = state.get("reviews", {})
+    cards = []
+    for index, post in enumerate(posts, 1):
+        review = review_map.get(post["key"], {})
+        source_id = post.get("source_message_id")
+        source_link = f'https://t.me/solovyev_project/{int(source_id)}' if source_id else ""
+        attachments = []
+        for attachment in post.get("attachments", []):
+            digest = attachment["sha256"]
+            mime = attachment.get("mime", "")
+            if mime.startswith("image/"):
+                text = review.get("ocr_corrections", {}).get(digest, attachment.get("ocr_text", ""))
+                attachments.append(
+                    f'<figure><img src="/media/{digest}" alt="Изображение {digest[:12]}">'
+                    f'<figcaption>{escape(attachment.get("ocr_note", ""))}</figcaption>'
+                    f'<pre>{escape(text or "[OCR-текст отсутствует]")}</pre></figure>'
+                )
+            elif mime.startswith("video/"):
+                attachments.append(f'<p>Видеовложение: {escape(attachment.get("filename", "видео"))}</p>')
+            else:
+                attachments.append(f'<p>Вложение: {escape(attachment.get("filename", "файл"))}</p>')
+        link = f'<p><a href="{escape(source_link, quote=True)}">Открыть исходный пост</a></p>' if source_link else ""
+        cards.append(
+            f'<article><h2>Пост №{index} · {escape(str(post.get("source_name") or "Олег Соловьев"))} · ID {escape(str(source_id or "не указан"))}</h2>'
+            f'<p>Дата оригинала: {escape(str(post.get("source_date") or "неизвестна"))} · Дата сохранения: {escape(str(post.get("date") or "неизвестна"))}</p>{link}'
+            f'<pre>{escape(post.get("text") or "[текст поста отсутствует]")}</pre>{"".join(attachments)}</article>'
+        )
+    html = """<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TELEGA_CAPTURE — экспорт постов</title>
+<style>body{font:14px Arial,sans-serif;max-width:850px;margin:auto;padding:16px;color:#111}button{padding:12px;margin-bottom:14px}article{border-bottom:1px solid #777;padding:12px 0 20px}article:not(:last-child){break-after:page;page-break-after:always}h2{font-size:17px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px monospace}img{display:block;max-width:100%;max-height:66vh;object-fit:contain;margin:10px auto}figure{margin:10px 0}figcaption{font-size:11px;color:#555}@media print{body{max-width:none;padding:0}button{display:none}img{max-height:60vh}}</style></head><body>
+<button onclick="window.print()">Печать / сохранить как PDF</button><p>Посты в исходном порядке: __COUNT__</p>__CARDS__</body></html>"""
+    return html.replace("__COUNT__", str(len(posts))).replace("__CARDS__", "".join(cards)).encode("utf-8")
+
+
 def serve(output: Path, host: str, port: int) -> None:
     output = output.expanduser().resolve(strict=True)
     posts = json.loads((output / "saved_posts.json").read_text(encoding="utf-8"))
@@ -276,6 +310,8 @@ def serve(output: Path, host: str, port: int) -> None:
             path = unquote(urlsplit(self.path).path)
             if path == "/":
                 payload, content_type = make_page(posts, state, token), "text/html; charset=utf-8"
+            elif path == "/print":
+                payload, content_type = make_print_page(posts, state), "text/html; charset=utf-8"
             elif path.startswith("/media/"):
                 digest = path.removeprefix("/media/")
                 media_path = files.get(digest)
