@@ -226,14 +226,15 @@ def make_page(posts: list[dict], state: dict, token: str) -> bytes:
 body{max-width:900px;margin:auto;padding:14px;font:16px system-ui;background:#111;color:#eee}.post{border:1px solid #666;border-radius:12px;padding:14px;margin:18px 0}
 header{display:flex;justify-content:space-between}.status{color:#ffcc66}.meta{opacity:.7;font-size:.9em}pre{white-space:pre-wrap;overflow-wrap:anywhere}
 figure{margin:12px 0}img,video{max-width:100%;max-height:75vh;display:block;margin:8px auto}textarea{display:block;width:100%;min-height:8em;box-sizing:border-box;margin:6px 0;padding:10px;font:15px monospace}
-button{padding:10px 14px;margin:8px 8px 0 0}a{color:#82b7ff}.actions{margin-top:8px}
-</style><h1>Проверка сохранённых постов</h1><p>Каждый пост отмечай отдельно. Исправленный OCR-текст и статус сохраняются на телефоне.</p>__CARDS__
-<script>async function saveReview(button,status){const post=button.closest('.post'),ocr={};post.querySelectorAll('textarea.ocr').forEach(x=>ocr[x.dataset.sha]=x.value);try{let r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Gallery-Token':'__TOKEN__'},body:JSON.stringify({key:post.dataset.key,status,ocr_corrections:ocr})});if(!r.ok)throw Error(r.status);post.dataset.status=status;post.querySelector('.status').textContent=status==='correct'?'Верно':'Нужны изменения';}catch(e){alert('Не удалось сохранить проверку: '+e.message)}}</script></html>"""
-    cards = [make_post_card(post, review_map.get(post["key"], {})) for post in posts]
+button{padding:10px 14px;margin:8px 8px 0 0}a{color:#82b7ff}.actions{margin-top:8px}.ocr-print{display:none}
+@media print{body{max-width:none;padding:0;background:white;color:black}.post{break-inside:avoid;page-break-after:always;border:0;border-bottom:1px solid #777;border-radius:0;margin:0;padding:8mm}.actions,.export{display:none}a{color:black;text-decoration:none}img{max-height:58vh}textarea.ocr{display:none}.ocr-print{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:10pt monospace;border:1px solid #aaa;padding:5mm}}
+</style><h1 class="export">Проверка сохранённых постов</h1><p class="export">Каждый пост отмечай отдельно. Исправленный OCR-текст и статус сохраняются на телефоне.</p><button class="export" onclick="preparePrint()">Сохранить все посты в PDF</button>__CARDS__
+<script>async function saveReview(button,status){const post=button.closest('.post'),ocr={};post.querySelectorAll('textarea.ocr').forEach(x=>ocr[x.dataset.sha]=x.value);try{let r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Gallery-Token':'__TOKEN__'},body:JSON.stringify({key:post.dataset.key,status,ocr_corrections:ocr})});if(!r.ok)throw Error(r.status);post.dataset.status=status;post.querySelector('.status').textContent=status==='correct'?'Верно':'Нужны изменения';}catch(e){alert('Не удалось сохранить проверку: '+e.message)}}async function preparePrint(){const images=[...document.images];images.forEach(i=>i.loading='eager');await Promise.all(images.map(i=>i.decode().catch(()=>{})));document.querySelectorAll('.post').forEach(p=>p.querySelectorAll('textarea.ocr').forEach(t=>{const pre=p.querySelector('.ocr-print[data-sha="'+t.dataset.sha+'"]');if(pre)pre.textContent=t.value}));window.print()}</script></html>"""
+    cards = [make_post_card(post, review_map.get(post["key"], {}), i) for i, post in enumerate(posts, 1)]
     return page.replace("__CARDS__", "".join(cards)).replace("__TOKEN__", token).encode("utf-8")
 
 
-def make_post_card(post: dict, review: dict) -> str:
+def make_post_card(post: dict, review: dict, index: int) -> str:
     status = review.get("status", "pending")
     label = {"pending": "Не проверено", "correct": "Верно", "changes": "Нужны изменения"}.get(status, "Не проверено")
     source_id = post.get("source_message_id")
@@ -244,14 +245,14 @@ def make_post_card(post: dict, review: dict) -> str:
             conf = attachment.get("ocr_confidence")
             conf_text = f"Средняя уверенность OCR: {conf}%" if conf is not None else "Уверенность OCR недоступна"
             text = review.get("ocr_corrections", {}).get(digest, attachment.get("ocr_text", ""))
-            media.append(f'<figure><img loading="lazy" src="/media/{digest}" alt="Вложение {digest[:12]}"><figcaption>{escape(conf_text)} {escape(attachment.get("ocr_note", ""))}</figcaption><label>OCR — проверь и исправь:<textarea data-sha="{digest}" class="ocr">{escape(text)}</textarea></label></figure>')
+            media.append(f'<figure><img loading="lazy" src="/media/{digest}" alt="Вложение {digest[:12]}"><figcaption>{escape(conf_text)} {escape(attachment.get("ocr_note", ""))}</figcaption><label>OCR — проверь и исправь:<textarea data-sha="{digest}" class="ocr">{escape(text)}</textarea></label><pre class="ocr-print" data-sha="{digest}"></pre></figure>')
         elif mime.startswith("video/"):
             media.append(f'<video controls src="/media/{digest}"></video>')
         else:
             media.append(f'<p>Вложение: {escape(attachment.get("filename", "файл"))}</p>')
     link = f'<a target="_blank" rel="noopener" href="https://t.me/solovyev_project/{int(source_id)}">Открыть исходный пост</a>' if source_id else "Источник поста не определён"
     ids = ", ".join(map(str, post.get("saved_message_ids", [])))
-    return (f'<article class="post" data-key="{escape(post["key"], quote=True)}" data-status="{escape(str(status), quote=True)}"><header><strong>Пост {escape(str(source_id or post["key"]))}</strong><span class="status">{label}</span></header>'
+    return (f'<article class="post" data-key="{escape(post["key"], quote=True)}" data-status="{escape(str(status), quote=True)}"><header><strong>Пост №{index} · {escape(str(post.get("source_name") or "Олег Соловьев"))} · ID {escape(str(source_id or "не указан"))}</strong><span class="status">{label}</span></header>'
             f'<p class="meta">Дата оригинала: {escape(str(post.get("source_date") or "неизвестна"))} · Дата сохранения: {escape(str(post.get("date") or "неизвестна"))} · ID в Избранном: {escape(ids)}</p>{link}'
             f'<pre class="post-text">{escape(post.get("text") or "[текст поста отсутствует]")}</pre>{"".join(media)}'
             f'<div class="actions"><button onclick="saveReview(this,\'correct\')">Верно</button><button onclick="saveReview(this,\'changes\')">Нужны изменения</button></div></article>')
