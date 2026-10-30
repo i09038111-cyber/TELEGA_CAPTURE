@@ -28,11 +28,11 @@ _COMPETITION = re.compile(
     re.IGNORECASE,
 )
 _STAKE_LABEL = re.compile(
-    rf"(?:сумма(?:\s+прогноза)?|ставка)\s*[:：-]?\s*({_NUMBER})",
+    rf"(?:сумма(?:[ \t]+(?:прогноза|пари))?|ставка)[ \t]*[:：-]?[ \t]*({_NUMBER})",
     re.IGNORECASE,
 )
 _PAYOUT_LABEL = re.compile(
-    rf"(?:возможный\s+выигрыш|выплат[аы]?|payout)\s*[:：-]?\s*({_NUMBER})",
+    rf"(?:возможный[ \t]+выигрыш|выплат[аы]?|payout)[ \t]*[:：-]?[ \t]*({_NUMBER})",
     re.IGNORECASE,
 )
 _CURRENCY_AMOUNT = re.compile(
@@ -115,6 +115,50 @@ def _values(pattern: re.Pattern[str], text: str, source: Mapping[str, Any], fiel
             "field": field,
         })
     return [item for item in found if item["value"] is not None]
+
+
+def _receipt_layout_values(sources: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Read numeric columns only when OCR preserves their explicit header order."""
+    result: dict[str, dict[str, Any]] = {}
+    number_pattern = re.compile(r"(?<![A-Za-zА-Яа-яЁё])\d+(?:[.,]\d+)?")
+    for source in sources:
+        if source.get("source") != "ocr":
+            continue
+        lines = source["text"].splitlines()
+        for header_index, header in enumerate(lines):
+            normalized = " ".join(header.split()).casefold()
+            if re.search(r"коэфф.*сумма\s+пари.*пот", normalized):
+                layout = ("total_odds", "stake", "possible_payout")
+            elif re.search(r"сумма\s+пари.*коэфф", normalized):
+                layout = ("stake", "total_odds")
+            else:
+                continue
+            data_index = None
+            tokens: list[str] = []
+            for candidate_index in range(header_index + 1, min(len(lines), header_index + 4)):
+                candidate = lines[candidate_index]
+                found = [match.group(0) for match in number_pattern.finditer(candidate)]
+                if len(found) >= len(layout):
+                    data_index, tokens = candidate_index, found
+                    break
+            if data_index is None:
+                continue
+            for field, raw in zip(layout, tokens):
+                value = _decimal(raw)
+                if value is None:
+                    break
+                result[field] = {
+                    "value": value,
+                    "raw": raw,
+                    "source": source["source"],
+                    "media_sha": source.get("media_sha"),
+                    "line_index": data_index + 1,
+                    "line": lines[data_index],
+                    "field": field,
+                }
+            else:
+                return result
+    return result
 
 
 def _select_field(candidates: list[dict[str, Any]], field: str, warnings: list[str]) -> dict[str, Any] | None:
@@ -276,6 +320,26 @@ def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None
             return event, left_index
     return None, None
 
+
+def _nearest_participant(lines: list[str], index: int) -> str | None:
+    candidates = list(range(index - 1, max(-1, index - 4), -1))
+    candidates += list(range(index + 1, min(len(lines), index + 3)))
+    for candidate_index in candidates:
+        value = re.sub(r"[®©@]", " ", lines[candidate_index]).strip(" •|.:")
+        if not value or _PAIR.search(value) or _MARKET.search(value):
+            continue
+        if _COMPETITION.search(value) or _EVENT_DATE.search(value):
+            continue
+        if _STAKE_LABEL.search(value) or _PAYOUT_LABEL.search(value) or _DECIMAL_ONLY.fullmatch(value):
+            continue
+        if _SCORE.search(value) or re.search(r"(?i)не\s+рассчитан|unsettled|статус|сумма|выигрыш", value):
+            continue
+        words = re.findall(r"[A-Za-zА-Яа-яЁёÀ-ž]+", value)
+        if 1 <= len(words) <= 4 and not re.search(r"[.!?;:]", value):
+            return value
+    return None
+
+
 def _nearest_competition(lines: list[str], index: int) -> str | None:
     for candidate_index in range(index, max(-1, index - 5), -1):
         line = lines[candidate_index].strip()
@@ -361,6 +425,8 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
         event, event_index = _nearest_event(lines, line_index)
         event_line = lines[event_index] if event_index is not None else ""
         event, participant = _event_parts(event_line, market_line)
+        if not event and not participant:
+            participant = _nearest_participant(lines, line_index)
         if event and not _plausible_event_pair(event):
             event = None
         odds, odds_index, odds_raw = _odds_for_line(lines, line_index, market_line, event_index)
@@ -613,6 +679,11 @@ def parse_message(
         if selected:
             fields.setdefault("evidence", {})[field] = selected
 
+    receipt_values = _receipt_layout_values(sources)
+    for field, item in receipt_values.items():
+        fields[field] = item["value"]
+        fields.setdefault("evidence", {})[field] = item
+
     # Receipt screenshots often show stake -> potential return without labels.
     if fields["stake"] is None or fields["possible_payout"] is None:
         arrow = re.search(rf"({_NUMBER})\s*→\s*({_NUMBER})", all_text)
@@ -627,6 +698,7 @@ def parse_message(
     if fields["stake"] is None:
         currency_candidates = [
             item for source in sources for item in _values(_CURRENCY_AMOUNT, source["text"], source, "stake")
+            if not _PAYOUT_LABEL.search(item.get("line", ""))
         ]
         selected = _select_field(currency_candidates, "stake", warnings)
         if selected:
@@ -634,6 +706,18 @@ def parse_message(
             fields.setdefault("evidence", {})["stake"] = selected
 
     record_type = _classify(all_text, legs)
+    if len(legs) == 1:
+        leg = legs[0]
+        for field in ("stake", "possible_payout"):
+            if not leg.get(field) and fields.get(field):
+                leg[field] = fields[field]
+                evidence = fields.get("evidence", {}).get(field)
+                if evidence:
+                    leg.setdefault("evidence", {})[field] = evidence
+        if not leg.get("odds") and "total_odds" in receipt_values:
+            item = receipt_values["total_odds"]
+            leg["odds"] = item["value"]
+            leg.setdefault("evidence", {})["odds"] = item
     if telegram_references and body_outcomes and not _market_lines(body.splitlines()):
         record_type = "outcome_recap"
     ocr_metadata = [
