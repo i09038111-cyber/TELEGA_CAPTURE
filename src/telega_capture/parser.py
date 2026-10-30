@@ -176,7 +176,7 @@ def _select_field(candidates: list[dict[str, Any]], field: str, warnings: list[s
 
 _NON_TEAM_TEXT = re.compile(
     r"(?i)\b(?:сегодня|вчера|почему|важно|день|матч(?:ей|а|ах)?|подряд|"
-    r"показывает|победить|забрать|фрибет\w*|марафона)\b"
+    r"показывает|победить|забрать|фрибет\w*|марафона|тотал|больше|меньше|гол(?:ы|ов))\b"
 )
 
 
@@ -282,6 +282,17 @@ def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
             if split_both or split_total:
                 found[-1] = (previous_index, f"{previous_line} {line}")
                 continue
+        # Join a standalone period label to a following market, e.g.
+        # "1-й тайм" + ">1".
+        previous = index - 1
+        while previous >= 0 and not lines[previous].strip():
+            previous -= 1
+        if (
+            previous >= 0
+            and re.fullmatch(r"(?i)(?:1-й|2-й)\s+тайм", lines[previous].strip())
+            and _MARKET.search(line)
+        ):
+            line = f"{lines[previous].strip()} {line}"
         # OCR often splits bookmaker labels across two lines. Keep the visible
         # market family with the selection, e.g. "Желтые карточки:
         # Индивидуальный" + "тотал 2-го: Больше (1)".
