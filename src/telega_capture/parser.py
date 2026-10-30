@@ -388,6 +388,18 @@ def _odds_for_line(
         prefix = line[:trailing.start()].rstrip()
         if not re.search(r"(?:>|<|больше|меньше|over|under|ит[бм])\s*\(?$", prefix, re.IGNORECASE):
             return _decimal(raw), index, raw
+    # OCR sometimes puts a tip-card price on a standalone line between
+    # the event and the selection. Read it only inside this event block so a
+    # previous express leg's price cannot leak into the next leg.
+    if event_index is not None and event_index < index:
+        for candidate_index in range(index - 1, event_index, -1):
+            candidate_line = lines[candidate_index]
+            explicit_before = _EXPLICIT_KF.search(candidate_line)
+            if explicit_before and not _TOTAL_ODDS.search(candidate_line):
+                return _decimal(explicit_before.group(1)), candidate_index, explicit_before.group(0)
+            standalone_before = _DECIMAL_ONLY.fullmatch(candidate_line)
+            if standalone_before:
+                return _decimal(standalone_before.group(1)), candidate_index, standalone_before.group(1)
     # Search the current market segment for its explicit coefficient label.
     # OCR may place the price after date and stake lines; never cross into the
     # next market or treat an express total as a leg price.
