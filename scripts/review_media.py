@@ -140,7 +140,7 @@ def make_page(items: list[dict], ocr_by_sha: dict, records_by_sha: dict, exclude
                 title = str(leg.get("event") or "").strip()
                 selection = str(leg.get("selection") or leg.get("market") or "").strip()
                 odds = str(leg.get("odds") or "").strip()
-                status = str(leg.get("reported_status_marker") or record.get("reported_status_marker") or "").strip()
+                status = str(leg.get("reported_status_marker") or "").strip()
                 if status not in {"✅", "🟩", "♻️", "🚫", "❌", "❎"}:
                     status = ""
                 stake = leg.get("stake")
