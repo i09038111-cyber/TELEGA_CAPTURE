@@ -198,6 +198,14 @@ def run_ocr(path: Path) -> dict:
         result = subprocess.run([executable, str(path), "stdout", "-l", language], capture_output=True, text=True)
         if result.returncode:
             return {"ocr_text": "", "ocr_confidence": None, "ocr_note": "Ошибка OCR; изображение оставлено для ручной проверки"}
+        alternates = []
+        for psm in (11, 12):
+            alternate = subprocess.run(
+                [executable, str(path), "stdout", "-l", language, "--psm", str(psm)],
+                capture_output=True, text=True,
+            )
+            if alternate.returncode == 0 and alternate.stdout.strip():
+                alternates.append({"text": alternate.stdout.strip(), "psm": psm})
         tsv = subprocess.run([executable, str(path), "stdout", "-l", language, "tsv"], capture_output=True, text=True)
         confidence = []
         if tsv.returncode == 0:
@@ -212,12 +220,12 @@ def run_ocr(path: Path) -> dict:
                         pass
         return {
             "ocr_text": result.stdout.strip(),
+            "ocr_alternates": alternates,
             "ocr_confidence": round(sum(confidence) / len(confidence)) if confidence else None,
             "ocr_note": "",
         }
     except (OSError, subprocess.SubprocessError):
         return {"ocr_text": "", "ocr_confidence": None, "ocr_note": "Ошибка OCR; изображение оставлено для ручной проверки"}
-
 
 def make_page(posts: list[dict], state: dict, token: str) -> bytes:
     review_map = state.get("reviews", {})
