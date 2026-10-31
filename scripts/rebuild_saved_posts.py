@@ -1,0 +1,551 @@
+#!/usr/bin/env python3
+"""Rebuild bet records from review_saved_posts.py's saved_posts.json export."""
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+from decimal import Decimal, InvalidOperation
+import json
+from pathlib import Path
+import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from telega_capture.parser import parse_message
+
+
+MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌"}
+REUSABLE_FIELDS = ("event", "selection", "odds", "stake", "event_time_raw")
+
+
+def read_jsonl(path: Path | None) -> list[dict]:
+    if not path:
+        return []
+    result = []
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        value = json.loads(line)
+        if not isinstance(value, dict):
+            raise ValueError(f"{path}:{line_number}: expected a JSON object")
+        result.append(value)
+    return result
+
+
+def media_ids(item: dict) -> set[str]:
+    found = set()
+    for leg in item.get("legs") or []:
+        for value in (leg.get("evidence") or {}).values():
+            if isinstance(value, dict) and value.get("media_sha"):
+                found.add(value["media_sha"])
+    for value in item.get("ocr") or []:
+        if isinstance(value, dict) and value.get("media_sha"):
+            found.add(value["media_sha"])
+    return found
+
+
+def norm(value) -> str:
+    return re.sub(r"[^a-zа-я0-9]", "", str(value or "").lower().replace("ё", "е"))
+
+
+def deduplicate_legs(legs: list[dict]) -> tuple[list[dict], int]:
+    """Collapse only complete exact repeats; incomplete fragments are not duplicates."""
+    result = []
+    seen = {}
+    removed = 0
+    for leg in legs:
+        key = tuple(norm(leg.get(field)) for field in (
+            "event", "selection", "odds", "stake", "reported_status"
+        ))
+        # Empty event/odds fields are common in separate OCR snippets. Treating
+        # two such fragments as the same bet silently drops real legs (notably
+        # the seven deletion singles in post 115280).
+        if not all(key[:4]):
+            evidence = leg.get("evidence") or {}
+            sha = (evidence.get("market") or {}).get("media_sha")
+            duplicate_index = None
+            if key[0] and key[1] and sha:
+                for candidate_index, prior in enumerate(result):
+                    prior_key = tuple(norm(prior.get(field)) for field in (
+                        "event", "selection", "odds", "stake", "reported_status"
+                    ))
+                    prior_evidence = prior.get("evidence") or {}
+                    prior_sha = (prior_evidence.get("market") or {}).get("media_sha")
+                    if (key[0] == prior_key[0] and key[1] == prior_key[1] and sha == prior_sha
+                            and all(not left or not right or left == right
+                                    for left, right in zip(key[2:5], prior_key[2:5]))):
+                        duplicate_index = candidate_index
+                        break
+            if duplicate_index is None:
+                result.append(leg)
+                continue
+            prior = result[duplicate_index]
+            for field, value in leg.items():
+                if field not in prior or prior[field] in (None, "", [], {}):
+                    prior[field] = value
+            prior.setdefault("evidence_alternates", []).append(leg.get("evidence", {}))
+            removed += 1
+            continue
+        prior_index = seen.get(key)
+        if prior_index is None:
+            seen[key] = len(result)
+            result.append(leg)
+            continue
+        prior = result[prior_index]
+        for field, value in leg.items():
+            if field not in prior or prior[field] in (None, "", [], {}):
+                prior[field] = value
+        prior.setdefault("evidence_alternates", []).append(leg.get("evidence", {}))
+        removed += 1
+    return result, removed
+
+
+def _standalone_decimal_lines(text: str) -> list[str]:
+    values = []
+    for line in text.splitlines():
+        value = line.strip().replace(",", ".")
+        if re.fullmatch(r"\d{1,2}(?:\.\d{1,3})", value):
+            values.append(value)
+    return values
+
+
+def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
+            corrections_path: Path | list[Path] | None, source: str,
+            review_state_path: Path | None = None) -> dict:
+    posts = json.loads(posts_path.read_text(encoding="utf-8"))
+    if not isinstance(posts, list):
+        raise ValueError("saved_posts.json must contain a list")
+
+    grouped: dict[int, dict] = {}
+    review_state_path = review_state_path or posts_path.with_name("review_state.json")
+    review_state = {}
+    if review_state_path and review_state_path.exists():
+        review_state = json.loads(review_state_path.read_text(encoding="utf-8")).get("reviews", {})
+    saved_message_total = 0
+    image_hashes = set()
+    for post in posts:
+        if not isinstance(post, dict) or not post.get("source_message_id"):
+            continue
+        message_id = int(post["source_message_id"])
+        target = grouped.setdefault(message_id, {"texts": [], "blocks": {}, "saved_ids": set(), "dates": [], "review_keys": set(), "ocr_alternates": {}})
+        if post.get("key"):
+            target["review_keys"].add(post["key"])
+        target["saved_ids"].update(post.get("saved_message_ids") or [])
+        saved_message_total += len(post.get("saved_message_ids") or [])
+        if post.get("date"):
+            target["dates"].append(post["date"])
+        body = str(post.get("text") or "").strip()
+        if body and body not in target["texts"]:
+            target["texts"].append(body)
+        for attachment in post.get("attachments") or []:
+            digest = attachment.get("sha256")
+            ocr_text = str(attachment.get("ocr_text") or "").strip()
+            for review_key in target["review_keys"]:
+                corrected = (review_state.get(review_key, {}).get("ocr_corrections") or {}).get(digest)
+                if isinstance(corrected, str) and corrected.strip():
+                    ocr_text = corrected.strip()
+                    break
+            if not digest or not ocr_text:
+                continue
+            image_hashes.add(digest)
+            target["blocks"].setdefault(digest, {
+                "text": ocr_text,
+                "media_sha": digest,
+                "engine": "saved_posts_ocr",
+                "version": "saved-posts-rebuild-v1",
+                "confidence": attachment.get("ocr_confidence"),
+            })
+            if attachment.get("ocr_alternates"):
+                target["ocr_alternates"].setdefault(digest, []).extend(
+                    str(alt.get("text") or "") for alt in attachment["ocr_alternates"]
+                    if isinstance(alt, dict) and alt.get("text")
+                )
+
+    correction_paths = corrections_path if isinstance(corrections_path, list) else [corrections_path]
+    corrections = [correction for path in correction_paths for correction in read_jsonl(path)]
+    previous = {int(item["source_message_id"]): item for item in read_jsonl(previous_path)
+                if item.get("source_message_id") is not None}
+    reviewed_legs: dict[int, set[int]] = defaultdict(set)
+    for correction in corrections:
+        if correction.get("reviewed") and correction.get("source_message_id") is not None:
+            reviewed_legs[int(correction["source_message_id"])].add(int(correction.get("leg_index", 0)))
+    results = []
+    for message_id, item in sorted(grouped.items()):
+        result = parse_message(
+            {"id": message_id, "message": "\n\n".join(item["texts"])},
+            source_chat_id=source,
+            ocr_blocks=list(item["blocks"].values()),
+        )
+        result["source_message_count"] = len(item["saved_ids"])
+        result["source_label"] = source
+        result["source_message_url"] = f"https://t.me/{source.lstrip('@')}/{message_id}"
+
+        # Sparse-text OCR frequently isolates a clipped price correctly even
+        # when it cannot read Cyrillic. Prefer an exact primary-OCR sequence;
+        # use alternate OCR only when every alternate agrees and existing
+        # primary prices confirm the same leg order.
+        for digest, alternates in item["ocr_alternates"].items():
+            image_legs = [leg for leg in result.get("legs") or []
+                          if (leg.get("evidence", {}).get("market") or {}).get("media_sha") == digest]
+            image_legs.sort(key=lambda leg: (leg.get("evidence", {}).get("market", {}).get("line_index", 0)))
+            if not image_legs:
+                continue
+            primary_text = (item["blocks"].get(digest) or {}).get("text", "")
+            all_text = "\n".join([primary_text, *alternates])
+            bonus_match = re.search(r"(?i)экспресс\s+бонус\s*[:：-]?\s*(\d+[.,]\d+)", all_text)
+            excluded = {norm(result.get("total_odds"))}
+            if bonus_match:
+                excluded.add(norm(bonus_match.group(1)))
+            if result.get("stake") and result.get("possible_payout"):
+                try:
+                    gross_ratio = Decimal(str(result["possible_payout"])) / Decimal(str(result["stake"]))
+                    excluded.add(norm(format(gross_ratio.quantize(Decimal("0.01")), "f")))
+                except (InvalidOperation, ValueError, TypeError, ZeroDivisionError):
+                    pass
+            # Some slips expose the stake/return pair only as a bare OCR row
+            # (for example "2000 - 16 100"). Its quotient is the combined
+            # ticket price and must not be assigned to the final leg.
+            for amount_row in all_text.splitlines():
+                pair = re.search(
+                    r"(?<!\d)(\d[\d ]{2,})\s*(?:→|->|[-–—]{1,2})\s*(\d[\d ]{2,})(?!\d)",
+                    amount_row,
+                )
+                if not pair:
+                    continue
+                try:
+                    stake_amount = Decimal(re.sub(r"\s", "", pair.group(1)))
+                    return_amount = Decimal(re.sub(r"\s", "", pair.group(2)))
+                    ratio = return_amount / stake_amount
+                    if Decimal("1.10") <= ratio <= Decimal("100"):
+                        excluded.add(norm(format(ratio.quantize(Decimal("0.01")), "f")))
+                except (InvalidOperation, ValueError, ZeroDivisionError):
+                    continue
+
+            def prices(text: str) -> list[Decimal]:
+                values = []
+                for raw in _standalone_decimal_lines(text):
+                    if norm(raw) in excluded:
+                        continue
+                    try:
+                        value = Decimal(raw)
+                    except InvalidOperation:
+                        continue
+                    if value < Decimal("1.10"):
+                        continue
+                    values.append(value)
+                return values
+
+            primary_prices = prices(primary_text)
+            alternate_prices = [prices(alt) for alt in alternates]
+            consensus = (alternate_prices[0] if alternate_prices
+                         and all(values == alternate_prices[0] for values in alternate_prices)
+                         and len(alternate_prices[0]) == len(image_legs) else None)
+            chosen_prices = consensus or (primary_prices if len(primary_prices) == len(image_legs) else None)
+            if chosen_prices is not None:
+                evidence_source = "consensus_sparse_ocr" if consensus is not None else "ordered_primary_ocr_prices"
+                for leg, value in zip(image_legs, chosen_prices):
+                    if norm(leg.get("odds")) != norm(value):
+                        leg["odds"] = format(value.normalize(), "f")
+                        leg.setdefault("evidence", {})["odds"] = {
+                            "source": evidence_source,
+                            "media_sha": digest,
+                            "text": str(value),
+                            "raw": str(value),
+                        }
+                continue
+            missing_indexes = [index for index, leg in enumerate(image_legs) if not leg.get("odds")]
+            if (missing_indexes and missing_indexes == list(range(len(missing_indexes)))
+                    and len(primary_prices) == len(missing_indexes)):
+                for leg, value in zip(image_legs, primary_prices):
+                    leg["odds"] = format(value.normalize(), "f")
+                    leg.setdefault("evidence", {})["odds"] = {
+                        "source": "ordered_primary_ocr_prices",
+                        "media_sha": digest,
+                        "text": str(value),
+                        "raw": str(value),
+                    }
+                continue
+
+            if (alternate_prices and all(values == alternate_prices[0] for values in alternate_prices)
+                    and len(alternate_prices[0]) == len(image_legs)
+                    and all(not leg.get("odds") or norm(leg["odds"]) == norm(value)
+                            for leg, value in zip(image_legs, alternate_prices[0]))):
+                for leg, value in zip(image_legs, alternate_prices[0]):
+                    if not leg.get("odds"):
+                        leg["odds"] = format(value.normalize(), "f")
+                        leg.setdefault("evidence", {})["odds"] = {
+                            "source": "consensus_sparse_ocr",
+                            "media_sha": digest,
+                            "text": str(value),
+                            "raw": str(value),
+                        }
+
+        # Reuse prior parsed field values only for leg indices that have an
+        # explicit reviewed correction and whose original image is present in
+        # this rebuild. This preserves vetted human review without importing
+        # stale rows or unreviewed parser guesses.
+        old = previous.get(message_id)
+        current_media_ids = {block.get("media_sha") for block in item["blocks"].values() if block.get("media_sha")}
+        if old and reviewed_legs.get(message_id) and media_ids(old) & current_media_ids:
+            old_legs = old.get("legs") or []
+            for index, leg in enumerate(result.get("legs") or []):
+                if index not in reviewed_legs[message_id] or index >= len(old_legs):
+                    continue
+                old_leg = old_legs[index]
+                if not isinstance(old_leg, dict):
+                    continue
+                for field in REUSABLE_FIELDS:
+                    if old_leg.get(field):
+                        leg[field] = old_leg[field]
+                        leg.setdefault("evidence", {})[field] = {
+                            "source": "previous_reviewed_record",
+                            "text": str(old_leg[field]),
+                        }
+            if not result.get("stake") and old.get("stake"):
+                result["stake"] = old["stake"]
+
+        for correction in corrections:
+            if int(correction.get("source_message_id", -1)) != message_id:
+                continue
+            index = int(correction.get("leg_index", 0))
+            legs = result.get("legs") or []
+            if index >= len(legs):
+                fields = correction.get("fields") or {}
+                # A reviewed correction can add a leg the OCR parser missed.
+                # Requiring its full identity prevents incomplete guesses from
+                # silently becoming bet records.
+                if (correction.get("reviewed") and fields.get("event")
+                        and fields.get("selection") and fields.get("odds")):
+                    while len(legs) <= index:
+                        legs.append({})
+                    legs[index] = {
+                        "event": fields["event"],
+                        "selection": fields["selection"],
+                        "odds": str(fields["odds"]),
+                        "evidence": {
+                            "source": "reviewed_correction",
+                            "text": (correction.get("evidence") or {}).get(
+                                "text", "Explicit reviewed correction for a leg not detected by OCR."
+                            ),
+                            "media_sha": (correction.get("evidence") or {}).get("media_sha"),
+                        },
+                    }
+                    result["legs"] = legs
+                    result["record_type"] = "bookmaker_slip"
+                else:
+                    result.setdefault("warnings", []).append(
+                        f"correction leg index {index} not found"
+                    )
+                    continue
+            leg = legs[index]
+            fields = correction.get("fields") or {}
+            for field, value in fields.items():
+                if field == "exclude_from_bet_output":
+                    result[field] = bool(value)
+                elif field == "linked_bet_source_message_id":
+                    result.setdefault("linked_bet_source_message_ids", []).append(value)
+                elif field in {"record_type"}:
+                    result[field] = value
+                else:
+                    leg[field] = value
+            if correction.get("reviewed"):
+                leg["reviewed"] = True
+
+        # Settlement receipts give an exact displayed payout and stake. If
+        # the odds text was clipped by OCR, their quotient is the ticket price.
+        for leg in result.get("legs") or []:
+            if leg.get("stake") and leg.get("possible_payout") and leg.get("odds"):
+                try:
+                    observed = Decimal(str(leg["stake"]))
+                    payout = Decimal(str(leg["possible_payout"]))
+                    odds_value = Decimal(str(leg["odds"]))
+                    implied = payout / odds_value
+                    implied = implied.quantize(Decimal("1")) if abs(implied - implied.quantize(Decimal("1"))) < Decimal("0.01") else implied
+                    if (implied > 0 and observed > implied and str(observed).startswith(str(implied))
+                            and len(str(observed)[len(str(implied)):]) <= 2):
+                        leg["stake"] = format(implied, "f")
+                        leg.setdefault("evidence", {})["stake"] = {
+                            "source": "derived_from_displayed_payout_and_odds",
+                            "text": f"{payout} / {odds_value}",
+                            "raw": leg["stake"],
+                        }
+                except (InvalidOperation, ValueError, TypeError):
+                    pass
+            if leg.get("odds") or not leg.get("stake") or not leg.get("possible_payout"):
+                continue
+            try:
+                stake = Decimal(str(leg["stake"]))
+                payout = Decimal(str(leg["possible_payout"]))
+                if stake <= 0 or payout <= 0:
+                    continue
+                odds = payout / stake
+            except (InvalidOperation, ValueError, TypeError):
+                continue
+            leg["odds"] = format(odds.normalize(), "f")
+            leg.setdefault("evidence", {})["odds"] = {
+                "source": "derived_from_displayed_payout_and_stake",
+                "text": f"{payout} / {stake}",
+                "raw": leg["odds"],
+            }
+
+        result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
+        if duplicate_count:
+            result.setdefault("warnings", []).append(
+                f"collapsed {duplicate_count} repeated OCR leg(s) within this source post"
+            )
+        results.append(result)
+
+    by_id = {item["source_message_id"]: item for item in results}
+    linked = 0
+    unmatched_updates = []
+    for recap in results:
+        references = recap.get("telegram_references") or []
+        outcomes = recap.get("reported_outcomes") or []
+        # Unlinked receipt posts are handled below by exact event+market+odds
+        # settlement matching. Only Telegram-linked updates belong here.
+        if references and outcomes:
+            statuses = {item.get("reported_status") for item in outcomes}
+            if (len(references) != 1 or references[0].get("channel") != source.lstrip("@").casefold()
+                    or len(statuses) != 1 or next(iter(statuses)) not in MARKERS):
+                unmatched_updates.append({
+                    "source_message_id": recap["source_message_id"],
+                    "references": references,
+                    "outcomes": outcomes,
+                    "reason": "reference/channel/status is not uniquely attributable",
+                })
+                continue
+            target = by_id.get(int(references[0]["message_id"]))
+            if not target or not target.get("legs") or target.get("record_type") in ("recap", "outcome_recap"):
+                unmatched_updates.append({
+                    "source_message_id": recap["source_message_id"],
+                    "references": references,
+                    "outcomes": outcomes,
+                    "reason": "referenced source post has no parsed bet legs",
+                })
+                continue
+            status = next(iter(statuses))
+            direct = {leg.get("reported_status") for leg in target["legs"]
+                      if leg.get("reported_status") in MARKERS}
+            if any(existing != status for existing in direct):
+                target["reported_status"] = "unknown"
+                target.setdefault("warnings", []).append("conflicting direct and linked outcome evidence")
+            else:
+                target["reported_status"] = status
+                target["reported_status_marker"] = MARKERS[status]
+                for leg in target["legs"]:
+                    if leg.get("reported_status") not in MARKERS:
+                        leg["reported_status"] = status
+                        leg["reported_status_marker"] = MARKERS[status]
+            target.setdefault("linked_outcomes", []).append({
+                "reported_status": status,
+                "reported_status_marker": MARKERS[status],
+                "source_message_id": recap["source_message_id"],
+                "reference": references[0],
+                "evidence": outcomes,
+            })
+            linked += 1
+
+    # Settlement posts with an attached winning ticket may have no Telegram
+    # link. Transfer only when event, odds, and market identify one unique leg.
+    cross_linked = 0
+    bet_targets = [r for r in results if r.get("legs") and r.get("record_type") not in ("recap", "outcome_recap")]
+    for recap in results:
+        if recap.get("record_type") not in ("recap", "outcome_recap"):
+            continue
+        for result_leg in recap.get("legs") or []:
+            status = result_leg.get("reported_status")
+            event, odds = result_leg.get("event"), result_leg.get("odds")
+            if status not in MARKERS or not event or not odds:
+                continue
+            market = result_leg.get("market") or result_leg.get("selection")
+            candidates = []
+            for target in bet_targets:
+                for index, leg in enumerate(target.get("legs") or []):
+                    if (norm(leg.get("event")) == norm(event)
+                            and norm(leg.get("odds")) == norm(odds)
+                            and norm(leg.get("market") or leg.get("selection")) == norm(market)):
+                        candidates.append((target, index))
+            if len(candidates) != 1:
+                continue
+            target, index = candidates[0]
+            leg = target["legs"][index]
+            if leg.get("reported_status") not in (None, status):
+                target.setdefault("warnings", []).append("conflicting settlement evidence across posts")
+                continue
+            leg["reported_status"] = status
+            leg["reported_status_marker"] = MARKERS[status]
+            target.setdefault("linked_outcomes", []).append({
+                "reported_status": status,
+                "reported_status_marker": MARKERS[status],
+                "source_message_id": recap["source_message_id"],
+                "matched_leg_index": index,
+                "match": {"event": event, "market": market, "odds": odds},
+                "evidence": result_leg.get("evidence", {}).get("status"),
+            })
+            cross_linked += 1
+
+    bets = []
+    record_type_counts: dict[str, int] = defaultdict(int)
+    records_without_bets = []
+    for item in results:
+        record_type_counts[str(item.get("record_type") or "unclassified")] += 1
+        if item.get("exclude_from_bet_output"):
+            continue
+        if item.get("legs") and item.get("record_type") not in ("recap", "outcome_recap"):
+            missing = sorted({field for leg in item["legs"] for field in ("event", "selection", "odds")
+                              if not leg.get(field)})
+            # Message-level amount warnings often concern combined possible
+            # payouts, which are not required to export a bet. Only missing
+            # core fields or leg-local conflicts block a candidate.
+            leg_warnings = any(leg.get("warnings") for leg in item["legs"])
+            item["review_needed"] = bool(missing or leg_warnings)
+            item["review_needed_fields"] = missing
+            bets.append(item)
+        else:
+            records_without_bets.append({
+                "source_message_id": item["source_message_id"],
+                "record_type": item.get("record_type"),
+            })
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temp = output.with_suffix(output.suffix + ".tmp")
+    with temp.open("w", encoding="utf-8") as stream:
+        for item in bets:
+            stream.write(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n")
+        stream.flush()
+    temp.replace(output)
+    return {
+        "saved_posts_cards": len(posts),
+        "saved_messages": saved_message_total,
+        "unique_source_posts": len(grouped),
+        "unique_ocr_images": len(image_hashes),
+        "bet_records": len(bets),
+        "bet_legs": sum(len(item["legs"]) for item in bets),
+        "linked_outcome_updates": linked,
+        "cross_post_settlements": cross_linked,
+        "unmatched_outcome_updates": len(unmatched_updates),
+        "unmatched_outcome_details": unmatched_updates,
+        "classified_source_posts": len(results),
+        "record_type_counts": dict(sorted(record_type_counts.items())),
+        "source_posts_without_bets": len(records_without_bets),
+        "records_needing_review": sum(item["review_needed"] for item in bets),
+        "unresolved_bet_fields": sum(len(item["review_needed_fields"]) for item in bets),
+        "output": str(output),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, required=True, help="saved_posts.json from review_saved_posts.py")
+    parser.add_argument("--output", type=Path, required=True, help="Fresh JSONL destination outside the source folder")
+    parser.add_argument("--previous", type=Path, help="Prior parsed JSONL; only reviewed values for matching media fill blanks")
+    parser.add_argument("--corrections", type=Path, action="append", help="Correction JSONL; repeat to combine user and reviewed archive corrections")
+    parser.add_argument("--review-state", type=Path, help="Saved review_state.json; corrected OCR is used before parsing")
+    parser.add_argument("--source", default="@solovyev_project")
+    args = parser.parse_args()
+    print(json.dumps(rebuild(args.input, args.output, args.previous, args.corrections, args.source, args.review_state), ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
