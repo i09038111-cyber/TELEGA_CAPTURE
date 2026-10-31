@@ -240,7 +240,23 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             consensus = (alternate_prices[0] if alternate_prices
                          and all(values == alternate_prices[0] for values in alternate_prices)
                          and len(alternate_prices[0]) == len(image_legs) else None)
-            chosen_prices = consensus or (primary_prices if len(primary_prices) == len(image_legs) else None)
+            single_price_conflict = (
+                len(image_legs) == 1
+                and len(primary_prices) == 1
+                and consensus is not None
+                and primary_prices[0] != consensus[0]
+            )
+            if single_price_conflict:
+                # For one-leg slips, a consensus between alternate OCR modes
+                # can still be wrong (e.g. 3.85 misread twice as 5.85). Keep
+                # the primary reading, but require a reviewed correction.
+                image_legs[0].setdefault("warnings", []).append(
+                    f"conflicting primary/alternate OCR odds: {primary_prices[0]} vs {consensus[0]}"
+                )
+            chosen_prices = (
+                primary_prices if single_price_conflict
+                else consensus or (primary_prices if len(primary_prices) == len(image_legs) else None)
+            )
             if chosen_prices is not None:
                 evidence_source = "consensus_sparse_ocr" if consensus is not None else "ordered_primary_ocr_prices"
                 for leg, value in zip(image_legs, chosen_prices):
@@ -350,6 +366,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     leg[field] = value
             if correction.get("reviewed"):
                 leg["reviewed"] = True
+                if correction.get("fields", {}).get("odds"):
+                    leg["warnings"] = [
+                        warning for warning in leg.get("warnings", [])
+                        if not warning.startswith("conflicting primary/alternate OCR odds:")
+                    ]
 
         # Settlement receipts give an exact displayed payout and stake. If
         # the odds text was clipped by OCR, their quotient is the ticket price.
