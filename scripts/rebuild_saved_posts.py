@@ -110,7 +110,7 @@ def _standalone_decimal_lines(text: str) -> list[str]:
 
 
 def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
-            corrections_path: Path | None, source: str,
+            corrections_path: Path | list[Path] | None, source: str,
             review_state_path: Path | None = None) -> dict:
     posts = json.loads(posts_path.read_text(encoding="utf-8"))
     if not isinstance(posts, list):
@@ -161,7 +161,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     if isinstance(alt, dict) and alt.get("text")
                 )
 
-    corrections = read_jsonl(corrections_path)
+    correction_paths = corrections_path if isinstance(corrections_path, list) else [corrections_path]
+    corrections = [correction for path in correction_paths for correction in read_jsonl(path)]
     previous = {int(item["source_message_id"]): item for item in read_jsonl(previous_path)
                 if item.get("source_message_id") is not None}
     reviewed_legs: dict[int, set[int]] = defaultdict(set)
@@ -323,7 +324,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         "odds": str(fields["odds"]),
                         "evidence": {
                             "source": "reviewed_correction",
-                            "text": "Explicit reviewed correction for a leg not detected by OCR.",
+                            "text": (correction.get("evidence") or {}).get(
+                                "text", "Explicit reviewed correction for a leg not detected by OCR."
+                            ),
+                            "media_sha": (correction.get("evidence") or {}).get("media_sha"),
                         },
                     }
                     result["legs"] = legs
@@ -535,7 +539,7 @@ def main() -> int:
     parser.add_argument("--input", type=Path, required=True, help="saved_posts.json from review_saved_posts.py")
     parser.add_argument("--output", type=Path, required=True, help="Fresh JSONL destination outside the source folder")
     parser.add_argument("--previous", type=Path, help="Prior parsed JSONL; only reviewed values for matching media fill blanks")
-    parser.add_argument("--corrections", type=Path, help="User correction JSONL")
+    parser.add_argument("--corrections", type=Path, action="append", help="Correction JSONL; repeat to combine user and reviewed archive corrections")
     parser.add_argument("--review-state", type=Path, help="Saved review_state.json; corrected OCR is used before parsing")
     parser.add_argument("--source", default="@solovyev_project")
     args = parser.parse_args()
