@@ -233,7 +233,7 @@ def make_page(posts: list[dict], state: dict, token: str) -> bytes:
 <title>TELEGA_CAPTURE — проверка постов</title><style>
 body{max-width:900px;margin:auto;padding:14px;font:16px system-ui;background:#111;color:#eee}.post{border:1px solid #666;border-radius:12px;padding:14px;margin:18px 0}
 header{display:flex;justify-content:space-between}.status{color:#ffcc66}.meta{opacity:.7;font-size:.9em}pre{white-space:pre-wrap;overflow-wrap:anywhere}
-figure{margin:12px 0}img,video{max-width:100%;max-height:75vh;display:block;margin:8px auto}textarea{display:block;width:100%;min-height:8em;box-sizing:border-box;margin:6px 0;padding:10px;font:15px monospace}
+figure{margin:12px 0}img,video{max-width:100%;max-height:75vh;display:block;margin:8px auto}.full-image{display:block;cursor:zoom-in}.open-full{display:inline-block;padding:6px 9px;border:1px solid #777;border-radius:6px;text-decoration:none}textarea{display:block;width:100%;min-height:8em;box-sizing:border-box;margin:6px 0;padding:10px;font:15px monospace}
 button{padding:10px 14px;margin:8px 8px 0 0}a{color:#82b7ff}.actions{margin-top:8px}.ocr-print{display:none}
 @media print{body{max-width:none;padding:0;background:white;color:black}.post{break-inside:avoid;page-break-after:always;border:0;border-bottom:1px solid #777;border-radius:0;margin:0;padding:8mm}.actions,.export{display:none}a{color:black;text-decoration:none}img{max-height:58vh}textarea.ocr{display:none}.ocr-print{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:10pt monospace;border:1px solid #aaa;padding:5mm}}
 </style><h1 class="export">Проверка сохранённых постов</h1><p class="export">Каждый пост отмечай отдельно. Исправленный OCR-текст и статус сохраняются на телефоне.</p><button class="export" onclick="window.open('/print','_blank')">Открыть страницу экспорта PDF</button>__CARDS__
@@ -253,7 +253,7 @@ def make_post_card(post: dict, review: dict, index: int) -> str:
             conf = attachment.get("ocr_confidence")
             conf_text = f"Средняя уверенность OCR: {conf}%" if conf is not None else "Уверенность OCR недоступна"
             text = review.get("ocr_corrections", {}).get(digest, attachment.get("ocr_text", ""))
-            media.append(f'<figure><img loading="lazy" src="/media/{digest}" alt="Вложение {digest[:12]}"><figcaption>{escape(conf_text)} {escape(attachment.get("ocr_note", ""))}</figcaption><label>OCR — проверь и исправь:<textarea data-sha="{digest}" class="ocr">{escape(text)}</textarea></label><pre class="ocr-print" data-sha="{digest}"></pre></figure>')
+            media.append(f'<figure><a class="full-image" href="/media/{digest}" target="_blank" rel="noopener" title="Открыть оригинал"><img loading="lazy" src="/media/{digest}" alt="Вложение {digest[:12]}"></a><a class="open-full" href="/media/{digest}" target="_blank" rel="noopener">Открыть скриншот полностью</a><figcaption>{escape(conf_text)} {escape(attachment.get("ocr_note", ""))}</figcaption><label>OCR — проверь и исправь:<textarea data-sha="{digest}" class="ocr">{escape(text)}</textarea></label><pre class="ocr-print" data-sha="{digest}"></pre></figure>')
         elif mime.startswith("video/"):
             media.append(f'<video controls src="/media/{digest}"></video>')
         else:
@@ -280,7 +280,7 @@ def make_print_page(posts: list[dict], state: dict) -> bytes:
             if mime.startswith("image/"):
                 text = review.get("ocr_corrections", {}).get(digest, attachment.get("ocr_text", ""))
                 attachments.append(
-                    f'<figure><img src="/media/{digest}" alt="Изображение {digest[:12]}">'
+                    f'<figure><a href="/media/{digest}" target="_blank" rel="noopener"><img src="/media/{digest}" alt="Изображение {digest[:12]}"></a><a href="/media/{digest}" target="_blank" rel="noopener">Открыть скриншот полностью</a>'
                     f'<figcaption>{escape(attachment.get("ocr_note", ""))}</figcaption>'
                     f'<pre>{escape(text or "[OCR-текст отсутствует]")}</pre></figure>'
                 )
