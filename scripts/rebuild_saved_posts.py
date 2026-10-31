@@ -510,6 +510,22 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     records_without_bets = []
     for item in results:
         record_type_counts[str(item.get("record_type") or "unclassified")] += 1
+        # Potential winnings are not part of the requested bet record. They
+        # remain available during parsing for coefficient recovery, then are
+        # removed along with message-level conflicts caused by multiple
+        # independent bets in one Telegram post.
+        item.pop("possible_payout", None)
+        item_evidence = item.get("evidence") or {}
+        item_evidence.pop("possible_payout", None)
+        item["warnings"] = [
+            warning for warning in item.get("warnings", [])
+            if not warning.startswith("ambiguous possible_payout:")
+        ]
+        if not item["warnings"]:
+            item.pop("warnings", None)
+        for leg in item.get("legs") or []:
+            leg.pop("possible_payout", None)
+            (leg.get("evidence") or {}).pop("possible_payout", None)
         if item.get("exclude_from_bet_output"):
             continue
         if item.get("legs") and item.get("record_type") not in ("recap", "outcome_recap"):
