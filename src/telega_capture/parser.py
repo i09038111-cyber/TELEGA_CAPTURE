@@ -14,7 +14,7 @@ _ODDS_VALUE = r"\d{1,3}(?:[.,]\d{1,3})?"
 _REMOVAL_MARKET = re.compile(r"(?:удал\s+буд(?:ет)?\b|удаление\s+(?:игрока\s+с\s+поля|(?:\(\s*)?осн\.?\s*время))", re.IGNORECASE)
 _MARKET = re.compile(
     r"(?:тотал|\bитб\s*\d?|\bитм\s*\d?|\bфора\s*\d?|\bф\s*\d|"
-    r"\bп[12]\b|\b1х\b|\b2х\b|\bх2\b|\b12\b(?![.,]\d)|\bоз\b|обе\s+забьют|"
+    r"\bп[12]\b|\b1х\b|\b2х\b|\bх2\b|\b12\b(?![.,]\d)|\bоз\b|обе(?:\s+команды)?\s+забьют|"
     r"не\s+проиграет|\bпобед(?:а|ит)\b|\bтб\b|\bтм\b|"
     r"каждая\s+команда\s+забь[её]т|\b(?:больше|меньше)\s*\(|>\s*\d)",
     re.IGNORECASE,
@@ -42,7 +42,7 @@ _STAKE_LABEL = re.compile(
     re.IGNORECASE,
 )
 _PAYOUT_LABEL = re.compile(
-    rf"(?:возможный[ \t]+выигрыш|выплат[аы]?|payout)[ \t]*[:：-]?[ \t]*({_NUMBER})",
+    rf"(?:возможн\w*[ \t]+выи+г\w*|выплат[аы]?|payout)[ \t]*[:：-]?[ \t]*({_NUMBER})",
     re.IGNORECASE,
 )
 _CURRENCY_AMOUNT = re.compile(
@@ -141,6 +141,8 @@ def _receipt_layout_values(sources: Sequence[Mapping[str, Any]]) -> dict[str, di
             normalized = " ".join(header.split()).casefold()
             if re.search(r"коэфф.*сумма\s+пари.*пот", normalized):
                 layout = ("total_odds", "stake", "possible_payout")
+            elif re.search(r"коэфф.*сумма\s+пари", normalized):
+                layout = ("total_odds", "stake")
             elif re.search(r"сумма\s+пари.*коэфф", normalized):
                 layout = ("stake", "total_odds")
             else:
@@ -186,7 +188,7 @@ def _select_field(candidates: list[dict[str, Any]], field: str, warnings: list[s
 _NON_TEAM_TEXT = re.compile(
     r"(?i)\b(?:сегодня|вчера|почему|важно|день|матч(?:ей|а|ах)?|тайм|подряд|"
     r"показывает|победить|забрать|фрибет\w*|марафона|тотал|больше|меньше|гол(?:ы|ов)|"
-    r"типичн\w*|продажн\w*|специальн\w*|единственн\w*|рубилово|фолов\w*)\b"
+    r"типичн\w*|продажн\w*|специальн\w*|единственн\w*|рубилово|фолов\w*|удален\w*|кол\s*[-–]?\s*во)\b"
 )
 
 
@@ -199,7 +201,7 @@ _COMMENTARY_LINE = re.compile(
 
 def _plausible_event_pair(event: str) -> bool:
     """Reject narrative phrases that OCR heuristics can mistake for a match."""
-    if not event or _NON_TEAM_TEXT.search(event) or _has_market(event):
+    if not event or _NON_TEAM_TEXT.search(event) or _COMPETITION.search(event) or _has_market(event):
         return False
     parts = re.split(r"\s+-\s+", event, maxsplit=1)
     return len(parts) == 2 and all(re.search(r"[A-Za-zА-Яа-яЁё]", part) for part in parts)
@@ -210,7 +212,8 @@ def _clean_team_name(value: str) -> str:
 
     Numeric team suffixes such as "Байер 04" are retained.
     """
-    value = value.strip(" •|.")
+    value = value.strip(" •|.()®©")
+    value = re.sub(r"^\(?\d{1,2}\)?\s+(?=[A-Za-zА-Яа-яЁё])", "", value)
     value = re.sub(
         r"(?i)^(?:(?:жк|ж[её]лтые\s+карты|угловые|фолы)\s+)+",
         "",
@@ -276,6 +279,13 @@ def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
     found = []
     for index, raw_line in enumerate(lines):
         line = raw_line.strip()
+        # OCR can mistake a stake/return row for a market because it contains
+        # the greater-than glyph, e.g. "1500 >35 900".
+        if re.fullmatch(r"\s*\d[\d .,:]*\s*(?:→|->|[-–—]|>)\s*\d[\d .,:]*\s*(?:[A-Za-zА-Яа-я]{1,4})?\s*", line):
+            continue
+        if (_SCORE.search(line) and not re.search(
+                r"(?i)(?:тотал|ит[бм]|фора|не\s+проиграет|обе\s+забьют|больше|меньше|>\s*\d)", line)):
+            continue
         if not (_has_market(line) or _REMOVAL_MARKET.search(line)):
             continue
         # Join split compound markets such as "Both teams to score: Yes" +
@@ -290,7 +300,15 @@ def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
                 re.match(r"(?i)^и\s+тотал\b", line)
                 and re.search(r"(?i)\bобе(?:\s+команды)?\s+забьют\b", previous_line)
             )
-            if split_both or split_total:
+            split_card_selection = (
+                re.match(r"(?i)^(?:больше|меньше)\s*\(", line)
+                and re.search(r"(?i)(?:желтые\s+карточки|угловые|фолы).*инд(?:ивидуальный)?\.?\s+тотал\s+[12](?:-го|-й)?\s*:?$", previous_line)
+            )
+            split_card_suffix = (
+                re.match(r"(?i)^го\s*:\s*(?:больше|меньше)\s*\(", line)
+                and re.search(r"(?i)(?:желтые\s+карточки|угловые|фолы).*инд(?:ивидуальный)?\.?\s+тотал\s+[12]-?$", previous_line)
+            )
+            if split_both or split_total or split_card_selection or split_card_suffix:
                 found[-1] = (previous_index, f"{previous_line} {line}")
                 continue
         # Join a standalone period label to a following market, e.g.
@@ -369,17 +387,62 @@ def _nearest_event(lines: list[str], index: int) -> tuple[str | None, int | None
         if event and _plausible_event_pair(event):
             return event, left_index
 
-    # Some cards print the event immediately after a market label. Accept that
-    # order only before competition, price, score, status, or stake metadata.
+    # Some bookmaker slips stack the two teams on adjacent lines and OCR loses
+    # the separator (often also reading the live score as a team suffix).
+    nonempty_before = [
+        (i, lines[i].strip()) for i in range(max(0, index - 5), index)
+        if lines[i].strip()
+    ]
+    if len(nonempty_before) >= 2:
+        (left_index, left), (right_index, right) = nonempty_before[-2:]
+        left = re.sub(r"[®©]", "", left).strip(" •|.-–—")
+        right = re.sub(r"[®©]", "", right).strip(" •|.-–—")
+        left = re.sub(r"\s+\d{1,2}$", "", left)
+        right = re.sub(r"\s+\d{1,2}$", "", right)
+        if (
+            right_index - left_index <= 2
+            and re.fullmatch(r"[A-Za-zА-Яа-яЁёÀ-ž][A-Za-zА-Яа-яЁёÀ-ž .'-]{1,40}", left)
+            and re.fullmatch(r"[A-Za-zА-Яа-яЁёÀ-ž][A-Za-zА-Яа-яЁёÀ-ž .'-]{1,40}", right)
+            and not _COMPETITION.search(left + " " + right)
+            and not _NON_TEAM_TEXT.search(left + " " + right)
+        ):
+            event = f"{left} - {right}"
+            if _plausible_event_pair(event):
+                return event, left_index
+    # OCR can separate a trailing dash from the second team while a separate
+    # market line follows. Join the first next nonempty team line.
+    before = list(range(max(0, index - 6), index))
+    for left_index in reversed(before):
+        left_line = lines[left_index].strip()
+        if not re.search(r"[-–—]\s*$", left_line):
+            continue
+        right_index = next((i for i in range(left_index + 1, index) if lines[i].strip()), None)
+        if right_index is None or right_index - left_index > 3:
+            continue
+        left = re.sub(r"[®©]", "", left_line).strip(" •|.-–—")
+        left = left.rsplit("|", 1)[-1].strip()
+        left = re.sub(r"^\d{1,2}:\d{1,2}\s*", "", left)
+        right = re.sub(r"[®©]", "", lines[right_index]).strip(" •|.-–—")
+        right = re.sub(r"^\d{1,2}:\d{1,2}\s*", "", right)
+        right = re.sub(r"\s+\d{1,2}$", "", right)
+        # The right hand team row can carry the slip odds, e.g. "Спартак 2.05".
+        # Clean both sides before treating the pair as a match name.
+        event = f"{_clean_team_name(left)} - {_clean_team_name(right)}"
+        if _plausible_event_pair(event):
+            return event, left_index
+
+    # Some cards print a kickoff date/time between the market label and event.
+    # Skip that date row; it is not a leg boundary by itself.
     for candidate_index in range(index + 1, min(len(lines), index + 6)):
         candidate_line = lines[candidate_index].strip()
         if not candidate_line:
+            continue
+        if re.search(r"(?i)^(?:сегодня|завтра|вчера)\b", candidate_line) or _EVENT_DATE.search(candidate_line):
             continue
         if (
             _has_market(candidate_line)
             or _REMOVAL_MARKET.search(candidate_line)
             or _COMPETITION.search(candidate_line)
-            or _EVENT_DATE.search(candidate_line)
             or _STAKE_LABEL.search(candidate_line)
             or _PAYOUT_LABEL.search(candidate_line)
             or _CURRENCY_AMOUNT.search(candidate_line)
@@ -438,6 +501,12 @@ def _odds_for_line(
         raw = trailing.group(1)
         # Avoid mistaking a market threshold such as Over (3.5) for the odds.
         prefix = line[:trailing.start()].rstrip()
+        next_is_goal_threshold = any(
+            re.match(r"(?i)^\s*\d+(?:[.,]\d+)?\s+гол(?:а|ов)?\b", lines[candidate].strip())
+            for candidate in range(index + 1, min(len(lines), index + 3))
+        )
+        if (next_is_goal_threshold and re.search(r"(?i)каждая\s+команда\s+забь[её]т", prefix)):
+            return _decimal(raw), index, raw
         if not re.search(r"(?:>|<|больше|меньше|over|under|ит[бм])\s*\(?$", prefix, re.IGNORECASE):
             return _decimal(raw), index, raw
     # OCR sometimes puts a tip-card price on a standalone line between
@@ -463,7 +532,7 @@ def _odds_for_line(
         explicit = _EXPLICIT_KF.search(candidate_line)
         if explicit and not _TOTAL_ODDS.search(candidate_line):
             return _decimal(explicit.group(1)), candidate_index, explicit.group(0)
-    forward_end = min(len(lines), index + 4)
+    forward_end = min(len(lines), index + 16)
     if next_market_index is not None:
         forward_end = min(forward_end, next_market_index)
     for candidate_index in range(index + 1, forward_end):
@@ -612,6 +681,16 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             odds = _decimal(odds_raw)
         removal_market, removal_selection = _removal_fields(market_line, lines, line_index)
         selection_line = market_line
+        if re.search(r"(?i)каждая\s+команда\s+забь[её]т", selection_line):
+            threshold_line = next((
+                re.search(r"(?i)(\d+(?:[.,]\d+)?)\s+гол(?:а|ов)?\s*[:：-]?\s*(да|yes)?", lines[candidate].strip())
+                for candidate in range(line_index + 1, min(len(lines), line_index + 3))
+                if re.search(r"(?i)\d+(?:[.,]\d+)?\s+гол(?:а|ов)?", lines[candidate])
+            ), None)
+            if threshold_line:
+                selection_line = f"Каждая команда забьет больше {threshold_line.group(1)} гола"
+                if threshold_line.group(2):
+                    selection_line += ": Да"
         side_not_losing = re.fullmatch(r"(?i)\s*(первая|вторая)\s+не\s+проиграет\s*", selection_line)
         if event and side_not_losing:
             teams = re.split(r"\s+[-–—]\s+", event, maxsplit=1)
@@ -635,6 +714,17 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
             if candidate_status["reported_status"] is not None:
                 status = candidate_status
                 status_index = candidate_index
+        if status["reported_status"] is None:
+            # Settlement tickets often put a clear outcome below the stake
+            # ("Выигрыш ..." or "Итог: +..."). Keep the search inside this
+            # leg's OCR block and before the next market to avoid status bleed.
+            outcome_end = next_market_index if next_market_index is not None else min(len(lines), line_index + 12)
+            for candidate_index in range(line_index + 1, outcome_end):
+                candidate_status = parse_outcome_line(lines[candidate_index])
+                if candidate_status["reported_status"] is not None:
+                    status = candidate_status
+                    status_index = candidate_index
+                    break
         market_evidence = {
             "source": source["source"],
             "media_sha": source.get("media_sha"),
@@ -706,6 +796,24 @@ def _extract_legs(source: Mapping[str, Any]) -> list[dict[str, Any]]:
                         "raw": candidate.group(1),
                     }
                     break
+        if len(markets) == 1 and (not leg["stake"] or not leg["possible_payout"]):
+            receipt = re.search(
+                rf"(?<!\d)({_NUMBER})\s*(?:→|[-–—])\s*({_NUMBER})(?!\d)",
+                source["text"],
+            )
+            if receipt:
+                if not leg["stake"]:
+                    leg["stake"] = _decimal(receipt.group(1))
+                    leg["evidence"]["stake"] = {
+                        "source": source["source"], "media_sha": source.get("media_sha"),
+                        "text": receipt.group(0), "raw": receipt.group(1),
+                    }
+                if not leg["possible_payout"]:
+                    leg["possible_payout"] = _decimal(receipt.group(2))
+                    leg["evidence"]["possible_payout"] = {
+                        "source": source["source"], "media_sha": source.get("media_sha"),
+                        "text": receipt.group(0), "raw": receipt.group(2),
+                    }
         if event_index is not None:
             leg["evidence"]["event"] = {
                 "source": source["source"],
@@ -900,7 +1008,7 @@ def parse_message(
 
     # Receipt screenshots often show stake -> potential return without labels.
     if fields["stake"] is None or fields["possible_payout"] is None:
-        arrow = re.search(rf"({_NUMBER})\s*→\s*({_NUMBER})", all_text)
+        arrow = re.search(rf"(?<!\d)({_NUMBER})\s*(?:→|[-–—]|>)\s*({_NUMBER})(?!\d)", all_text)
         if arrow:
             if fields["stake"] is None:
                 fields["stake"] = _decimal(arrow.group(1))
@@ -1005,3 +1113,4 @@ def parse_message(
         "ocr": ocr_metadata,
         "warnings": warnings,
     }
+
