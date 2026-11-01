@@ -338,10 +338,11 @@ def make_print_page(posts: list[dict], state: dict) -> bytes:
 
 def serve(output: Path, parsed_path: Path, host: str, port: int) -> None:
     output = output.expanduser().resolve(strict=True)
-    posts = json.loads((output / "saved_posts.json").read_text(encoding="utf-8"))
+    all_posts = json.loads((output / "saved_posts.json").read_text(encoding="utf-8"))
     state_path = output / "review_state.json"
     state = json.loads(state_path.read_text(encoding="utf-8"))
-    posts = ambiguous_posts(posts, parsed_path.expanduser().resolve(strict=True), state)
+    parsed_path = parsed_path.expanduser().resolve(strict=True)
+    posts = ambiguous_posts(all_posts, parsed_path, state)
     files = {a["sha256"]: output / "media" / a["filename"] for p in posts for a in p.get("attachments", [])}
     if any(not p.is_file() or p.resolve().parent != (output / "media").resolve() for p in files.values()):
         raise ValueError("Вложение отсутствует или находится вне папки проекта")
@@ -354,9 +355,9 @@ def serve(output: Path, parsed_path: Path, host: str, port: int) -> None:
         def do_GET(self):
             path = unquote(urlsplit(self.path).path)
             if path == "/":
-                payload, content_type = make_page(posts, state, token), "text/html; charset=utf-8"
+                payload, content_type = make_page(ambiguous_posts(all_posts, parsed_path, state), state, token), "text/html; charset=utf-8"
             elif path == "/print":
-                payload, content_type = make_print_page(posts, state), "text/html; charset=utf-8"
+                payload, content_type = make_print_page(ambiguous_posts(all_posts, parsed_path, state), state), "text/html; charset=utf-8"
             elif path.startswith("/media/"):
                 digest = path.removeprefix("/media/")
                 media_path = files.get(digest)
@@ -381,7 +382,7 @@ def serve(output: Path, parsed_path: Path, host: str, port: int) -> None:
                     raise ValueError("Слишком большой запрос")
                 value = json.loads(self.rfile.read(length))
                 key, status = value.get("key"), value.get("status")
-                known = {p["key"] for p in posts}
+                known = {p["key"] for p in ambiguous_posts(all_posts, parsed_path, state)}
                 if key not in known or status not in {"correct", "changes"}:
                     raise ValueError("Неизвестный пост или статус")
                 corrections = value.get("ocr_corrections", {})
