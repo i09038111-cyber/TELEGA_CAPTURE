@@ -539,7 +539,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     coefficients.extend(
                         match.group(1).replace(",", ".")
                         for match in re.finditer(
-                            r"(?i)\\bкф\\s*[:：]?\\s*(\\d+[.,]\\d+)\\b", text
+                            r"(?i)\bкф\s*[:：]?\s*(\d+[.,]\d+)\b", text
                         )
                     )
                 values = set(coefficients)
