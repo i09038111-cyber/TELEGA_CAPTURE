@@ -200,8 +200,16 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             ocr_blocks=list(item["blocks"].values()),
         )
         # VseProSport exports visible picks; result markers are outside its requested schema.
-        if is_vseprosport and result.get("legs") and result.get("record_type") in ("recap", "outcome_recap"):
-            result["record_type"] = "tip_card" if len(result["legs"]) == 1 else "text_list"
+        if is_vseprosport and result.get("legs"):
+            if result.get("record_type") in ("recap", "outcome_recap"):
+                result["record_type"] = "tip_card" if len(result["legs"]) == 1 else "text_list"
+            for leg in result["legs"]:
+                leg["warnings"] = [
+                    warning for warning in leg.get("warnings") or []
+                    if warning != "conflicting outcome markers on one line"
+                ]
+                if not leg["warnings"]:
+                    leg.pop("warnings", None)
         result["source_message_count"] = len(item["saved_ids"])
         result["source_label"] = source
         result["source_message_url"] = f"https://t.me/{source.lstrip('@')}/{message_id}"
