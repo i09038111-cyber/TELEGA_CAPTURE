@@ -44,6 +44,10 @@ def main() -> int:
             outcome = str(leg.get("selection") or leg.get("market") or "").strip()
             outcome = re.sub(r"(?i)^\\s*(?:📈\\s*)?прогноз\\s*[:：]\\s*", "", outcome).strip()
             odds = str(leg.get("odds") or "").strip()
+            market_evidence = (leg.get("evidence") or {}).get("market") or {}
+            if (not match and re.fullmatch(r"(?i)(?:💵\\s*)?кф\\s*[:：]?\\s*\\d+[.,]\\d+",
+                                           str(market_evidence.get("text") or "").strip())):
+                continue
             normalized_match = "".join(ch for ch in match.casefold().replace("ё", "е") if ch.isalnum())
             invalid_match = normalized_match in {"прогноз", "матч", "событие"}
             if not match or invalid_match or not outcome or not odds:
