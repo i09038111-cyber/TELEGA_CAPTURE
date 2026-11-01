@@ -517,7 +517,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 explicit_coefficients.extend(
                     (match.group(1).replace(",", "."), match.group(0))
                     for match in re.finditer(
-                        r"(?i)\\b(?:кф|кэф|коэффициент)\\s*[:：]?\\s*(\\d+[.,]\\d+)\\b",
+                        r"(?i)\b(?:кф|кэф|коэффициент)\s*[:：]?\s*(\d+[.,]\d+)\b",
                         text,
                     )
                 )
@@ -553,7 +553,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 source_match = next(
                     (match for text in all_texts
                      for match in re.finditer(
-                         r"(?i)\\b(?:кф|кэф|коэффициент)\\s*[:：]?\\s*(\\d+[.,]\\d+)\\b",
+                         r"(?i)\b(?:кф|кэф|коэффициент)\s*[:：]?\s*(\d+[.,]\d+)\b",
                          text,
                      )
                      if match.group(1).replace(",", ".") == coefficient),
