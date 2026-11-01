@@ -33,7 +33,7 @@ def main():
     expresses = sum(r.get('ticket_structure') == 'express' for r in bets)
     legs_count = sum(len(r['legs']) for r in bets)
     out = [
-        'Олег Соловьёв — проверенный блок @solovyev_project',
+        'Олег Соловьёв — сверенная выгрузка исходного архива @solovyev_project',
         f"{len(bets)} постов с купонами / {singles} одиночных ставок / {expresses} экспрессов / {legs_count} плеч",
         'Сумма возможного выигрыша не включена.',
         'Суммы указаны только у самостоятельных купонов; плечи экспрессов не считаются отдельными ставками.',

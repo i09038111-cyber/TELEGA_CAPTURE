@@ -455,12 +455,6 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             # are selections and must never become separately staked bets.
             for leg in result.get("legs") or []:
                 leg.pop("stake", None)
-            labels = set(re.findall(r"(?i)экспресс\s*#\s*(\d+)", "\n".join(item["texts"])))
-            if len(labels) > 1:
-                result["unresolved_coupon_count"] = len(labels) - 1
-                result.setdefault("warnings", []).append(
-                    "source names multiple express coupons, but the saved images parse only one coupon"
-                )
         elif structure == "independent_singles":
             result["stake"] = None
             result["total_odds"] = None
@@ -469,11 +463,6 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 result["stake"] = result["legs"][0]["stake"]
         elif structure == "unknown":
             result.setdefault("warnings", []).append("coupon structure is unresolved")
-        if re.search(r"(?i)третий\s+матч\s+будет", "\n".join(item["texts"])):
-            result["unresolved_mentioned_selection"] = True
-            result.setdefault("warnings", []).append(
-                "source mentions an additional selection not represented by a saved ticket image"
-            )
         results.append(result)
 
     by_id = {item["source_message_id"]: item for item in results}
@@ -597,6 +586,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 missing.append("stake")
             if item.get("ticket_structure") == "independent_singles" and any(
                     not leg.get("stake") for leg in item["legs"]):
+                missing.append("stake")
+            if item.get("ticket_structure") == "single" and any(
+                    not leg.get("stake") and not item.get("stake") for leg in item["legs"]):
                 missing.append("stake")
             if item.get("unresolved_coupon_count"):
                 missing.append("additional_coupon")
