@@ -138,6 +138,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     if not isinstance(posts, list):
         raise ValueError("saved_posts.json must contain a list")
 
+    is_vseprosport = source.lstrip("@").casefold() == "vseprosportvip"
     grouped: dict[int, dict] = {}
     review_state_path = review_state_path or posts_path.with_name("review_state.json")
     review_state = {}
@@ -198,6 +199,17 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             source_chat_id=source,
             ocr_blocks=list(item["blocks"].values()),
         )
+        # VseProSport exports visible picks; result markers are outside its requested schema.
+        if is_vseprosport and result.get("legs"):
+            if result.get("record_type") in ("recap", "outcome_recap"):
+                result["record_type"] = "tip_card" if len(result["legs"]) == 1 else "text_list"
+            for leg in result["legs"]:
+                leg["warnings"] = [
+                    warning for warning in leg.get("warnings") or []
+                    if warning != "conflicting outcome markers on one line"
+                ]
+                if not leg["warnings"]:
+                    leg.pop("warnings", None)
         result["source_message_count"] = len(item["saved_ids"])
         result["source_label"] = source
         result["source_message_url"] = f"https://t.me/{source.lstrip('@')}/{message_id}"
@@ -577,19 +589,21 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             (leg.get("evidence") or {}).pop("possible_payout", None)
         if item.get("exclude_from_bet_output"):
             continue
-        if item.get("legs") and item.get("record_type") not in ("recap", "outcome_recap"):
+        if item.get("legs") and (
+                is_vseprosport or item.get("record_type") not in ("recap", "outcome_recap")):
             missing = sorted({field for leg in item["legs"] for field in ("event", "selection", "odds")
                               if not leg.get(field)})
-            if item.get("ticket_structure") == "unknown":
-                missing.append("ticket_structure")
-            if item.get("ticket_structure") == "express" and not item.get("stake"):
-                missing.append("stake")
-            if item.get("ticket_structure") == "independent_singles" and any(
-                    not leg.get("stake") for leg in item["legs"]):
-                missing.append("stake")
-            if item.get("ticket_structure") == "single" and any(
-                    not leg.get("stake") and not item.get("stake") for leg in item["legs"]):
-                missing.append("stake")
+            if not is_vseprosport:
+                if item.get("ticket_structure") == "unknown":
+                    missing.append("ticket_structure")
+                if item.get("ticket_structure") == "express" and not item.get("stake"):
+                    missing.append("stake")
+                if item.get("ticket_structure") == "independent_singles" and any(
+                        not leg.get("stake") for leg in item["legs"]):
+                    missing.append("stake")
+                if item.get("ticket_structure") == "single" and any(
+                        not leg.get("stake") and not item.get("stake") for leg in item["legs"]):
+                    missing.append("stake")
             if item.get("unresolved_coupon_count"):
                 missing.append("additional_coupon")
             if item.get("unresolved_mentioned_selection"):
@@ -606,7 +620,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             # Message-level amount warnings often concern combined possible
             # payouts, which are not required to export a bet. Only missing
             # core fields or leg-local conflicts block a candidate.
-            leg_warnings = any(leg.get("warnings") for leg in item["legs"])
+            leg_warnings = any(
+                warning
+                for leg in item["legs"]
+                for warning in leg.get("warnings") or []
+                if not (is_vseprosport and warning == "conflicting outcome markers on one line")
+            )
             item["review_needed"] = bool(missing or leg_warnings)
             item["review_needed_fields"] = sorted(set(missing))
             bets.append(item)
