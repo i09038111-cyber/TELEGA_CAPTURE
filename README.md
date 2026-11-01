@@ -234,6 +234,28 @@ telega-capture parse-archive --data-dir data --chat-id=-1001326889073 \
   --output parsed-filtered.jsonl
 ```
 
+## Сбор ставок из сохранённых постов Олега Соловьёва
+
+Сборщик читает пересланные посты `@solovyev_project` из Telegram «Избранного», объединяет альбомы, сохраняет изображения и выполняет OCR. После сбора он пересобирает ставки и открывает в браузере только карточки с пропущенными или конфликтующими полями. Каждая карточка показывается целиком со всеми вложениями; отметка «Проверено» и исправленный OCR сохраняются локально.
+
+```bash
+python scripts/review_saved_posts.py --config config.json --source @solovyev_project
+```
+
+Правки JSONL можно добавить к встроенным подтверждённым правкам, повторив `--corrections` для каждого файла:
+
+```bash
+python scripts/review_saved_posts.py --config config.json --source @solovyev_project \
+  --corrections ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/telega-capture-corrections.jsonl
+```
+
+Чтобы снова открыть сохранённый набор без входа в Telegram, используйте `--serve-only`. По умолчанию результат пересборки хранится рядом с `saved_posts.json` в `rebuilt.jsonl`; при необходимости его путь можно задать через `--parsed`. `--previous` указывает предыдущий JSONL, из которого разрешено сохранять только ранее проверенные поля.
+
+```bash
+python scripts/review_saved_posts.py --serve-only \
+  --output ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/saved-review
+```
+
 ## Тесты
 
 Основные тесты не требуют Telethon, сети, аккаунта или секретов:
