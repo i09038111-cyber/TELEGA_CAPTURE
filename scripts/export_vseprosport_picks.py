@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -41,6 +42,7 @@ def main() -> int:
         for index, leg in enumerate(record.get("legs") or [], 1):
             match = str(leg.get("event") or leg.get("participant") or "").strip()
             outcome = str(leg.get("selection") or leg.get("market") or "").strip()
+            outcome = re.sub(r"(?i)^\\s*(?:📈\\s*)?прогноз\\s*[:：]\\s*", "", outcome).strip()
             odds = str(leg.get("odds") or "").strip()
             normalized_match = "".join(ch for ch in match.casefold().replace("ё", "е") if ch.isalnum())
             invalid_match = normalized_match in {"прогноз", "матч", "событие"}
