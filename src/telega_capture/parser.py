@@ -547,6 +547,18 @@ def _odds_for_line(
         match = _DECIMAL_ONLY.fullmatch(lines[candidate_index])
         if match:
             return _decimal(match.group(1)), candidate_index, match.group(1)
+    # Some bookmaker cards place the selection and explicit price before the
+    # market label (for example: "Да Кэф 4.25", then "Удаление ...", then
+    # the event). The forward search above cannot see that price, so inspect
+    # only the two immediately preceding OCR lines and do not cross another
+    # market boundary.
+    for candidate_index in range(max(0, index - 2), index):
+        if any(_has_market(lines[position]) or _REMOVAL_MARKET.search(lines[position])
+               for position in range(candidate_index + 1, index)):
+            continue
+        explicit_before = _EXPLICIT_KF.search(lines[candidate_index])
+        if explicit_before and not _TOTAL_ODDS.search(lines[candidate_index]):
+            return _decimal(explicit_before.group(1)), candidate_index, explicit_before.group(0)
     # A slip may print the coefficient beside the event, before the selection.
     if event_index is not None:
         candidate_indices = sorted(
