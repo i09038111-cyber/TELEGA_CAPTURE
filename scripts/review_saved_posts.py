@@ -90,6 +90,26 @@ def suffix_for_mime(mime: str, path: Path) -> str:
     return suffix or media_suffix(path)
 
 
+async def resolve_source(client, source: str):
+    """Resolve a Telegram source by public handle or exact title in the user's dialogs."""
+    try:
+        return await client.get_entity(source)
+    except (TypeError, ValueError):
+        wanted = source.strip().casefold()
+        matches = []
+        async for dialog in client.iter_dialogs():
+            entity = dialog.entity
+            title = str(getattr(entity, "title", None) or getattr(dialog, "name", None) or "").strip().casefold()
+            username = str(getattr(entity, "username", None) or "").strip().lstrip("@").casefold()
+            if wanted == title or wanted.lstrip("@") == username:
+                matches.append(entity)
+        if len(matches) == 1:
+            return matches[0]
+        if len(matches) > 1:
+            raise RuntimeError(f"Название канала «{source}» совпало с несколькими диалогами; укажите @username")
+        raise RuntimeError(f"Канал «{source}» не найден. Для закрытого канала укажите точное название из списка чатов")
+
+
 async def collect(config_path: Path, output: Path, source: str) -> tuple[list[dict], Path]:
     if not os.environ.get("TELEGRAM_API_ID") or not os.environ.get("TELEGRAM_API_HASH"):
         raise RuntimeError("TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы в этом окне Termux")
@@ -107,9 +127,9 @@ async def collect(config_path: Path, output: Path, source: str) -> tuple[list[di
         await client.connect()
         if not await client.is_user_authorized():
             raise RuntimeError("Telegram-сессия не авторизована")
-        target = await client.get_entity(source)
+        target = await resolve_source(client, source)
         target_id = utils.get_peer_id(target)
-        source_username = str(getattr(target, "username", None) or source.lstrip("@"))
+        source_username = str(getattr(target, "username", None) or (f"c/{target.id}" if getattr(target, "id", None) else source.lstrip("@")))
         source_name = str(getattr(target, "title", None) or source_username)
         groups: list[list] = []
         by_album: dict[tuple, list] = {}
