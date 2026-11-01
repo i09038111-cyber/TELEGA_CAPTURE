@@ -617,6 +617,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             if any(re.fullmatch(r"(?i)(?:>\s*\d+(?:[.,]\d+)?|тб\s*\([\d.,]+\))", str(leg.get("selection") or "").strip())
                    for leg in item["legs"]):
                 missing.append("market_details")
+            if is_vseprosport and any(norm(leg.get("event")) in {"прогноз", "матч", "событие"}
+                                      for leg in item["legs"]):
+                missing.append("event_name")
             # Message-level amount warnings often concern combined possible
             # payouts, which are not required to export a bet. Only missing
             # core fields or leg-local conflicts block a candidate.
