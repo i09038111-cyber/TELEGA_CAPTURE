@@ -109,6 +109,8 @@ async def collect(config_path: Path, output: Path, source: str) -> tuple[list[di
             raise RuntimeError("Telegram-сессия не авторизована")
         target = await client.get_entity(source)
         target_id = utils.get_peer_id(target)
+        source_username = str(getattr(target, "username", None) or source.lstrip("@"))
+        source_name = str(getattr(target, "title", None) or source_username)
         groups: list[list] = []
         by_album: dict[tuple, list] = {}
         async for message in client.iter_messages("me", reverse=True):
@@ -165,6 +167,8 @@ async def collect(config_path: Path, output: Path, source: str) -> tuple[list[di
                 attachments.append(attachment)
             records.append({
                 "key": post_key,
+                "source_username": source_username,
+                "source_name": source_name,
                 "saved_message_ids": [m.id for m in group],
                 "source_message_id": original_id,
                 "source_date": fwd.date.isoformat() if fwd and getattr(fwd, "date", None) else None,
@@ -263,7 +267,7 @@ def ambiguous_posts(posts: list[dict], parsed_path: Path, state: dict, extra_rev
     ]
 
 
-def make_page(posts: list[dict], state: dict, token: str) -> bytes:
+def make_page(posts: list[dict], state: dict, token: str, source: str = "@solovyev_project") -> bytes:
     review_map = state.get("reviews", {})
     page = """<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TELEGA_CAPTURE — проверка постов</title><style>
@@ -274,15 +278,17 @@ button{padding:10px 14px;margin:8px 8px 0 0}a{color:#82b7ff}.actions{margin-top:
 @media print{body{max-width:none;padding:0;background:white;color:black}.post{break-inside:avoid;page-break-after:always;border:0;border-bottom:1px solid #777;border-radius:0;margin:0;padding:8mm}.actions,.export{display:none}a{color:black;text-decoration:none}img{max-height:58vh}textarea.ocr{display:none}.ocr-print{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:10pt monospace;border:1px solid #aaa;padding:5mm}}
 </style><h1 class="export">Неоднозначные ставки</h1><p class="export">Показаны карточки с неоднозначными ставками и посты, связанные с несопоставленными отчётами. Каждый пост открыт целиком со всеми вложениями.</p><button class="export" onclick="window.open('/print','_blank')">Открыть страницу экспорта PDF</button><p class="export">Осталось карточек: <span id="remaining">__COUNT__</span></p>__CARDS__
 <script>async function saveReview(button,status){const post=button.closest('.post'),ocr={};post.querySelectorAll('textarea.ocr').forEach(x=>ocr[x.dataset.sha]=x.value);try{let r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Gallery-Token':'__TOKEN__'},body:JSON.stringify({key:post.dataset.key,status,ocr_corrections:ocr})});if(!r.ok)throw Error(r.status);post.dataset.status=status;post.querySelector('.status').textContent=status==='correct'?'Проверено':'Нужны изменения';if(status==='correct'){post.remove();document.getElementById('remaining').textContent=document.querySelectorAll('.post').length;}}catch(e){alert('Не удалось сохранить проверку: '+e.message)}}</script></html>"""
-    cards = [make_post_card(post, review_map.get(post["key"], {}), i) for i, post in enumerate(posts, 1)]
+    cards = [make_post_card(post, review_map.get(post["key"], {}), i, source) for i, post in enumerate(posts, 1)]
     content = "".join(cards) if cards else '<p class="empty">Неоднозначных карточек нет.</p>'
     return page.replace("__COUNT__", str(len(posts))).replace("__CARDS__", content).replace("__TOKEN__", token).encode("utf-8")
 
 
-def make_post_card(post: dict, review: dict, index: int) -> str:
+def make_post_card(post: dict, review: dict, index: int, source: str = "@solovyev_project") -> str:
     status = review.get("status", "pending")
     label = {"pending": "Нужно проверить", "correct": "Проверено", "changes": "Нужны изменения"}.get(status, "Нужно проверить")
     source_id = post.get("source_message_id")
+    source_username = str(post.get("source_username") or source.lstrip("@"))
+    source_name = str(post.get("source_name") or source_username)
     media = []
     for attachment in post.get("attachments", []):
         digest, mime = attachment["sha256"], attachment.get("mime", "")
@@ -295,21 +301,23 @@ def make_post_card(post: dict, review: dict, index: int) -> str:
             media.append(f'<video controls src="/media/{digest}"></video>')
         else:
             media.append(f'<p>Вложение: {escape(attachment.get("filename", "файл"))}</p>')
-    link = f'<a target="_blank" rel="noopener" href="https://t.me/solovyev_project/{int(source_id)}">Открыть исходный пост</a>' if source_id else "Источник поста не определён"
+    link = f'<a target="_blank" rel="noopener" href="https://t.me/{escape(source_username, quote=True)}/{int(source_id)}">Открыть исходный пост</a>' if source_id else "Источник поста не определён"
     ids = ", ".join(map(str, post.get("saved_message_ids", [])))
-    return (f'<article class="post" data-key="{escape(post["key"], quote=True)}" data-status="{escape(str(status), quote=True)}"><header><strong>Пост №{index} · {escape(str(post.get("source_name") or "Олег Соловьев"))} · ID {escape(str(source_id or "не указан"))}</strong><span class="status">{label}</span></header>'
+    return (f'<article class="post" data-key="{escape(post["key"], quote=True)}" data-status="{escape(str(status), quote=True)}"><header><strong>Пост №{index} · {escape(source_name)} · ID {escape(str(source_id or "не указан"))}</strong><span class="status">{label}</span></header>'
             f'<p class="meta">Дата оригинала: {escape(str(post.get("source_date") or "неизвестна"))} · Дата сохранения: {escape(str(post.get("date") or "неизвестна"))} · ID в Избранном: {escape(ids)}</p>{link}'
             f'<pre class="post-text">{escape(post.get("text") or "[текст поста отсутствует]")}</pre>{"".join(media)}'
             f'<div class="actions"><button onclick="saveReview(this,\'correct\')">Проверено</button><button onclick="saveReview(this,\'changes\')">Нужны изменения</button></div></article>')
 
 
-def make_print_page(posts: list[dict], state: dict) -> bytes:
+def make_print_page(posts: list[dict], state: dict, source: str = "@solovyev_project") -> bytes:
     review_map = state.get("reviews", {})
     cards = []
     for index, post in enumerate(posts, 1):
         review = review_map.get(post["key"], {})
         source_id = post.get("source_message_id")
-        source_link = f'https://t.me/solovyev_project/{int(source_id)}' if source_id else ""
+        source_username = str(post.get("source_username") or source.lstrip("@"))
+        source_name = str(post.get("source_name") or source_username)
+        source_link = f'https://t.me/{source_username}/{int(source_id)}' if source_id else ""
         attachments = []
         for attachment in post.get("attachments", []):
             digest = attachment["sha256"]
@@ -337,7 +345,7 @@ def make_print_page(posts: list[dict], state: dict) -> bytes:
     return html.replace("__COUNT__", str(len(posts))).replace("__CARDS__", "".join(cards)).encode("utf-8")
 
 
-def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_ids: set[int] | None = None) -> None:
+def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_ids: set[int] | None = None, source: str = "@solovyev_project") -> None:
     output = output.expanduser().resolve(strict=True)
     all_posts = json.loads((output / "saved_posts.json").read_text(encoding="utf-8"))
     state_path = output / "review_state.json"
@@ -357,9 +365,9 @@ def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_id
         def do_GET(self):
             path = unquote(urlsplit(self.path).path)
             if path == "/":
-                payload, content_type = make_page(ambiguous_posts(all_posts, parsed_path, state, extra_review_ids), state, token), "text/html; charset=utf-8"
+                payload, content_type = make_page(ambiguous_posts(all_posts, parsed_path, state, extra_review_ids), state, token, source), "text/html; charset=utf-8"
             elif path == "/print":
-                payload, content_type = make_print_page(ambiguous_posts(all_posts, parsed_path, state), state), "text/html; charset=utf-8"
+                payload, content_type = make_print_page(ambiguous_posts(all_posts, parsed_path, state), state, source), "text/html; charset=utf-8"
             elif path.startswith("/media/"):
                 digest = path.removeprefix("/media/")
                 media_path = files.get(digest)
@@ -450,7 +458,7 @@ def main() -> int:
                 referenced_id = reference.get("message_id")
                 if referenced_id is not None:
                     extra_review_ids.add(int(referenced_id))
-    serve(output, parsed_path, args.host, args.port, extra_review_ids)
+    serve(output, parsed_path, args.host, args.port, extra_review_ids, args.source)
     return 0
 
 
