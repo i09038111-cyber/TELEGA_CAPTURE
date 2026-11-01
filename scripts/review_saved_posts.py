@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import asyncio
 from collections import defaultdict
 from hashlib import sha256
