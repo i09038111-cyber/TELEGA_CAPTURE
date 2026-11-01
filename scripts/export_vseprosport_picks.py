@@ -26,6 +26,13 @@ def main() -> int:
     args = parser.parse_args()
 
     records = read_jsonl(args.input)
+    unexpected = {
+        str(record.get("source_label") or "").lstrip("@").casefold()
+        for record in records
+        if record.get("source_label")
+    } - {"vseprosportvip"}
+    if unexpected:
+        parser.error(f"input contains another source: {', '.join(sorted(unexpected))}")
     lines = []
     unresolved = []
     for record in records:
