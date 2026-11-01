@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Export Oleg Solovyev's audited tickets without counting express legs as bets."""
 import argparse
+from decimal import Decimal, InvalidOperation
 import json
 from pathlib import Path
+import re
 
 
 def load(path):
@@ -19,6 +21,30 @@ def image_for(leg, record):
 
 def status(value):
     return value if value in {'WIN', 'LOSS', 'REFUND'} else 'не указан'
+
+
+def express_audit_fields(record):
+    """Keep displayed coupon odds, computed leg product, and explicit bonus distinct."""
+    product = Decimal('1')
+    odds_found = 0
+    for leg in record.get('legs') or []:
+        value = leg.get('odds')
+        if not value:
+            return None, None
+        try:
+            product *= Decimal(str(value).replace(',', '.'))
+        except InvalidOperation:
+            return None, None
+        odds_found += 1
+    if not odds_found:
+        return None, None
+
+    source_text = '\n'.join(
+        str(image.get('ocr_text') or '') for image in record.get('source_images') or []
+    )
+    bonus = re.search(r'(?i)экспресс\s+бонус\s*[:：-]?\s*(\d+[.,]\d+)', source_text)
+    product_text = format(product.normalize(), 'f')
+    return product_text, bonus.group(1).replace(',', '.') if bonus else None
 
 
 def main():
@@ -51,6 +77,11 @@ def main():
             parent_status = (states[0] if len(unique) == 1 else
                              'смешанные статусы плеч: ' + ', '.join(f'{s} × {states.count(s)}' for s in sorted(unique)))
             out.append(f"{mid} | ЭКСПРЕСС | {url} | общий кф {rec.get('total_odds') or 'не указан'} | ставка {rec.get('stake') or 'не указана'} ₽ | статус купона: {parent_status}")
+            product, bonus = express_audit_fields(rec)
+            if product is not None:
+                out.append(f"  произведение кф плеч (вычислено): {product}")
+            if bonus is not None:
+                out.append(f"  бонус купона (явно указан в скриншоте): ×{bonus}")
             for i, leg in enumerate(legs, 1):
                 out.append(f"  плечо {i} | {leg.get('event') or 'матч не указан'} | {leg.get('selection') or leg.get('market') or 'исход не указан'} | кф {leg.get('odds') or 'не указан'} | статус {status(leg.get('reported_status'))} | изображение {image_for(leg, rec)}")
         elif structure in {'single', 'independent_singles'}:
