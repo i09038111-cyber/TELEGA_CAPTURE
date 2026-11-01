@@ -205,7 +205,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             for leg in result["legs"]:
                 market_text = str(((leg.get("evidence") or {}).get("market") or {}).get("text") or "").strip()
                 if (not leg.get("event") and not leg.get("participant")
-                        and re.fullmatch(r"(?i)(?:💵\\s*)?кф\\s*[:：]?\\s*\\d+[.,]\\d+", market_text)):
+                        and re.fullmatch(r"(?i)(?:💵\s*)?кф\s*[:：]?\s*\d+[.,]\d+", market_text)):
                     continue
                 cleaned_legs.append(leg)
             result["legs"] = cleaned_legs
@@ -217,7 +217,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 ]
                 found = []
                 for text in coefficient_lines:
-                    for match in re.finditer(r"(?i)\\bкф\\s*[:：]?\\s*(\\d+[.,]\\d+)\\b", text):
+                    for match in re.finditer(r"(?i)\bкф\s*[:：]?\s*(\d+[.,]\d+)\b", text):
                         found.append((match.group(1).replace(",", "."), match.group(0), text))
                 values = {value for value, _, _ in found}
                 if len(values) == 1:
