@@ -505,6 +505,57 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 result["stake"] = result["legs"][0]["stake"]
         elif structure == "unknown":
             result.setdefault("warnings", []).append("coupon structure is unresolved")
+
+        if is_cupis and len(result.get("legs") or []) == 1:
+            leg = result["legs"][0]
+            if leg.get("reported_status") not in MARKERS:
+                statuses = {
+                    outcome.get("reported_status")
+                    for outcome in result.get("reported_outcomes") or []
+                    if outcome.get("reported_status") in MARKERS
+                }
+                if len(statuses) == 1:
+                    status = next(iter(statuses))
+                    leg["reported_status"] = status
+                    leg["reported_status_marker"] = MARKERS[status]
+                    evidence = next(
+                        (outcome for outcome in result.get("reported_outcomes") or []
+                         if outcome.get("reported_status") == status),
+                        {},
+                    )
+                    leg.setdefault("evidence", {})["status"] = {
+                        "source": evidence.get("source", "cupis_post_status"),
+                        "media_sha": evidence.get("media_sha"),
+                        "line_index": evidence.get("line_index"),
+                        "text": evidence.get("text"),
+                        "markers": evidence.get("evidence") or [],
+                    }
+            if not leg.get("odds"):
+                coefficient_texts = list(item["texts"]) + [
+                    str(block.get("text") or "") for block in item["blocks"].values()
+                ]
+                coefficients = []
+                for text in coefficient_texts:
+                    coefficients.extend(
+                        match.group(1).replace(",", ".")
+                        for match in re.finditer(
+                            r"(?i)\\bкф\\s*[:：]?\\s*(\\d+[.,]\\d+)\\b", text
+                        )
+                    )
+                values = set(coefficients)
+                if len(values) == 1:
+                    value = next(iter(values))
+                    leg["odds"] = value
+                    leg.setdefault("evidence", {})["odds"] = {
+                        "source": "cupis_explicit_coefficient",
+                        "media_sha": None,
+                        "text": f"Кф: {value}",
+                        "raw": value,
+                    }
+                elif len(values) > 1:
+                    leg.setdefault("warnings", []).append(
+                        "conflicting explicit CUPIS coefficients"
+                    )
         results.append(result)
 
     by_id = {item["source_message_id"]: item for item in results}
