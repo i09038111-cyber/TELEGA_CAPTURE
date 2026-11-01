@@ -201,6 +201,35 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         )
         # VseProSport exports visible picks; result markers are outside its requested schema.
         if is_vseprosport and result.get("legs"):
+            cleaned_legs = []
+            for leg in result["legs"]:
+                market_text = str(((leg.get("evidence") or {}).get("market") or {}).get("text") or "").strip()
+                if (not leg.get("event") and not leg.get("participant")
+                        and re.fullmatch(r"(?i)(?:💵\s*)?кф\s*[:：]?\s*\d+[.,]\d+", market_text)):
+                    continue
+                cleaned_legs.append(leg)
+            result["legs"] = cleaned_legs
+
+            # Some posts put the selection and its explicit coefficient on separate lines.
+            if len(cleaned_legs) == 1 and not cleaned_legs[0].get("odds"):
+                coefficient_lines = item["texts"] + [
+                    str(block.get("text") or "") for block in item["blocks"].values()
+                ]
+                found = []
+                for text in coefficient_lines:
+                    for match in re.finditer(r"(?i)\bкф\s*[:：]?\s*(\d+[.,]\d+)\b", text):
+                        found.append((match.group(1).replace(",", "."), match.group(0), text))
+                values = {value for value, _, _ in found}
+                if len(values) == 1:
+                    value, raw, source_text = next(item for item in found if item[0] in values)
+                    cleaned_legs[0]["odds"] = value
+                    cleaned_legs[0].setdefault("evidence", {})["odds"] = {
+                        "source": "vseprosport_explicit_coefficient",
+                        "media_sha": None,
+                        "text": raw,
+                        "raw": value,
+                    }
+
             if result.get("record_type") in ("recap", "outcome_recap"):
                 result["record_type"] = "tip_card" if len(result["legs"]) == 1 else "text_list"
             for leg in result["legs"]:
