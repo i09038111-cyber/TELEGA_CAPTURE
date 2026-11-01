@@ -43,8 +43,30 @@ def express_audit_fields(record):
         str(image.get('ocr_text') or '') for image in record.get('source_images') or []
     )
     bonus = re.search(r'(?i)экспресс\s+бонус\s*[:：-]?\s*(\d+[.,]\d+)', source_text)
+    if not bonus:
+        # OCR sometimes emits coupon labels as a column followed by a separate
+        # column of values (e.g. "Express bonus / Total coefficient / Stake / 1.03 / ...").
+        label = re.search(r'(?i)экспресс\s+бонус', source_text)
+        if label:
+            following_values = re.findall(r'\d+[.,]\d+', source_text[label.end():label.end() + 240])
+            if following_values:
+                return_value = following_values[0].replace(',', '.')
+                try:
+                    candidate = Decimal(return_value)
+                except InvalidOperation:
+                    candidate = Decimal('0')
+                if candidate > 1:
+                    bonus_value = return_value
+                else:
+                    bonus_value = None
+            else:
+                bonus_value = None
+        else:
+            bonus_value = None
+    else:
+        bonus_value = bonus.group(1).replace(',', '.')
     product_text = format(product.normalize(), 'f')
-    return product_text, bonus.group(1).replace(',', '.') if bonus else None
+    return product_text, bonus_value
 
 
 def main():
