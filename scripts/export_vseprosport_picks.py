@@ -42,13 +42,18 @@ def main() -> int:
             match = str(leg.get("event") or leg.get("participant") or "").strip()
             outcome = str(leg.get("selection") or leg.get("market") or "").strip()
             odds = str(leg.get("odds") or "").strip()
-            if not match or not outcome or not odds:
+            normalized_match = "".join(ch for ch in match.casefold().replace("ё", "е") if ch.isalnum())
+            invalid_match = normalized_match in {"прогноз", "матч", "событие"}
+            if not match or invalid_match or not outcome or not odds:
+                missing = [name for name, value in (
+                    ("матч", match), ("исход", outcome), ("коэффициент", odds)
+                ) if not value]
+                if invalid_match:
+                    missing.append("матч не распознан")
                 unresolved.append({
                     "source_message_id": record.get("source_message_id"),
                     "leg_index": index,
-                    "missing": [name for name, value in (
-                        ("матч", match), ("исход", outcome), ("коэффициент", odds)
-                    ) if not value],
+                    "missing": missing,
                 })
                 continue
             # Deliberately export exactly the three requested fields.
