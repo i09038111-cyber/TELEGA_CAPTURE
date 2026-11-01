@@ -264,8 +264,35 @@ def load_jsonl(path: Path) -> list[dict]:
     return records
 
 
+def is_status_odds_only_source(record: dict) -> bool:
+    source = re.sub(r"[^a-zа-я0-9]", "", str(
+        record.get("source_label") or record.get("source_chat_id") or ""
+    ).casefold())
+    return source == "cupistrade"
+
+
+def _status_and_odds_missing(record: dict) -> bool:
+    legs = record.get("legs") or []
+    if not legs:
+        return True
+    return any(
+        not leg.get("odds")
+        or (leg.get("reported_status") or record.get("reported_status"))
+        not in {"WIN", "REFUND", "LOSS"}
+        for leg in legs
+    )
+
+
 def needs_review(record: dict) -> bool:
     legs = record.get("legs") or []
+    if is_status_odds_only_source(record):
+        warnings = any(
+            re.search(r"(?i)(?:odds|коэф|коэффициент|outcome marker|статус|результат)",
+                      str(warning))
+            for leg in legs
+            for warning in leg.get("warnings") or []
+        )
+        return _status_and_odds_missing(record) or warnings
     missing = any(not leg.get(field) for leg in legs for field in ("event", "selection", "odds"))
     warnings = any(leg.get("warnings") for leg in legs)
     return bool(record.get("review_needed") or record.get("review_needed_fields") or missing or warnings)
@@ -274,6 +301,8 @@ def needs_review(record: dict) -> bool:
 def has_unresolved_required_fields(record: dict | None) -> bool:
     if not record:
         return True
+    if is_status_odds_only_source(record):
+        return _status_and_odds_missing(record)
     if record.get("review_needed_fields"):
         return True
     return any(
