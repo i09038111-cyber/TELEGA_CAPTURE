@@ -247,13 +247,14 @@ def needs_review(record: dict) -> bool:
     return bool(record.get("review_needed") or record.get("review_needed_fields") or missing or warnings)
 
 
-def ambiguous_posts(posts: list[dict], parsed_path: Path, state: dict) -> list[dict]:
+def ambiguous_posts(posts: list[dict], parsed_path: Path, state: dict, extra_review_ids: set[int] | None = None) -> list[dict]:
     review_map = state.get("reviews", {})
     ambiguous_ids = {
         int(record["source_message_id"])
         for record in load_jsonl(parsed_path)
         if record.get("source_message_id") is not None and needs_review(record)
     }
+    ambiguous_ids.update(extra_review_ids or set())
     return [
         post for post in posts
         if post.get("source_message_id") is not None
@@ -271,7 +272,7 @@ header{display:flex;justify-content:space-between}.status{color:#ffcc66}.meta{op
 figure{margin:12px 0}img,video{max-width:100%;max-height:75vh;display:block;margin:8px auto}.full-image{display:block;cursor:zoom-in}.open-full{display:inline-block;padding:6px 9px;border:1px solid #777;border-radius:6px;text-decoration:none}textarea{display:block;width:100%;min-height:8em;box-sizing:border-box;margin:6px 0;padding:10px;font:15px monospace}
 button{padding:10px 14px;margin:8px 8px 0 0}a{color:#82b7ff}.actions{margin-top:8px}.ocr-print{display:none}
 @media print{body{max-width:none;padding:0;background:white;color:black}.post{break-inside:avoid;page-break-after:always;border:0;border-bottom:1px solid #777;border-radius:0;margin:0;padding:8mm}.actions,.export{display:none}a{color:black;text-decoration:none}img{max-height:58vh}textarea.ocr{display:none}.ocr-print{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:10pt monospace;border:1px solid #aaa;padding:5mm}}
-</style><h1 class="export">Неоднозначные ставки</h1><p class="export">Показаны только карточки, где не хватает данных или распознавание конфликтует. Каждый пост открыт целиком со всеми вложениями.</p><button class="export" onclick="window.open('/print','_blank')">Открыть страницу экспорта PDF</button><p class="export">Осталось карточек: <span id="remaining">__COUNT__</span></p>__CARDS__
+</style><h1 class="export">Неоднозначные ставки</h1><p class="export">Показаны карточки с неоднозначными ставками и посты, связанные с несопоставленными отчётами. Каждый пост открыт целиком со всеми вложениями.</p><button class="export" onclick="window.open('/print','_blank')">Открыть страницу экспорта PDF</button><p class="export">Осталось карточек: <span id="remaining">__COUNT__</span></p>__CARDS__
 <script>async function saveReview(button,status){const post=button.closest('.post'),ocr={};post.querySelectorAll('textarea.ocr').forEach(x=>ocr[x.dataset.sha]=x.value);try{let r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Gallery-Token':'__TOKEN__'},body:JSON.stringify({key:post.dataset.key,status,ocr_corrections:ocr})});if(!r.ok)throw Error(r.status);post.dataset.status=status;post.querySelector('.status').textContent=status==='correct'?'Проверено':'Нужны изменения';if(status==='correct'){post.remove();document.getElementById('remaining').textContent=document.querySelectorAll('.post').length;}}catch(e){alert('Не удалось сохранить проверку: '+e.message)}}</script></html>"""
     cards = [make_post_card(post, review_map.get(post["key"], {}), i) for i, post in enumerate(posts, 1)]
     content = "".join(cards) if cards else '<p class="empty">Неоднозначных карточек нет.</p>'
@@ -336,13 +337,14 @@ def make_print_page(posts: list[dict], state: dict) -> bytes:
     return html.replace("__COUNT__", str(len(posts))).replace("__CARDS__", "".join(cards)).encode("utf-8")
 
 
-def serve(output: Path, parsed_path: Path, host: str, port: int) -> None:
+def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_ids: set[int] | None = None) -> None:
     output = output.expanduser().resolve(strict=True)
     all_posts = json.loads((output / "saved_posts.json").read_text(encoding="utf-8"))
     state_path = output / "review_state.json"
     state = json.loads(state_path.read_text(encoding="utf-8"))
     parsed_path = parsed_path.expanduser().resolve(strict=True)
-    posts = ambiguous_posts(all_posts, parsed_path, state)
+    extra_review_ids = extra_review_ids or set()
+    posts = ambiguous_posts(all_posts, parsed_path, state, extra_review_ids)
     files = {a["sha256"]: output / "media" / a["filename"] for p in posts for a in p.get("attachments", [])}
     if any(not p.is_file() or p.resolve().parent != (output / "media").resolve() for p in files.values()):
         raise ValueError("Вложение отсутствует или находится вне папки проекта")
@@ -355,7 +357,7 @@ def serve(output: Path, parsed_path: Path, host: str, port: int) -> None:
         def do_GET(self):
             path = unquote(urlsplit(self.path).path)
             if path == "/":
-                payload, content_type = make_page(ambiguous_posts(all_posts, parsed_path, state), state, token), "text/html; charset=utf-8"
+                payload, content_type = make_page(ambiguous_posts(all_posts, parsed_path, state, extra_review_ids), state, token), "text/html; charset=utf-8"
             elif path == "/print":
                 payload, content_type = make_print_page(ambiguous_posts(all_posts, parsed_path, state), state), "text/html; charset=utf-8"
             elif path.startswith("/media/"):
@@ -382,7 +384,7 @@ def serve(output: Path, parsed_path: Path, host: str, port: int) -> None:
                     raise ValueError("Слишком большой запрос")
                 value = json.loads(self.rfile.read(length))
                 key, status = value.get("key"), value.get("status")
-                known = {p["key"] for p in ambiguous_posts(all_posts, parsed_path, state)}
+                known = {p["key"] for p in ambiguous_posts(all_posts, parsed_path, state, extra_review_ids)}
                 if key not in known or status not in {"correct", "changes"}:
                     raise ValueError("Неизвестный пост или статус")
                 corrections = value.get("ocr_corrections", {})
@@ -438,7 +440,17 @@ def main() -> int:
         output / "review_state.json",
     )
     print(f"Ставок: {summary['bet_records']}; неоднозначных: {summary['records_needing_review']}; не связанных отчётов: {summary['unmatched_outcome_updates']}", flush=True)
-    serve(output, parsed_path, args.host, args.port)
+    extra_review_ids = set()
+    for detail in summary.get("unmatched_outcome_details", []):
+        message_id = detail.get("source_message_id")
+        if message_id is not None:
+            extra_review_ids.add(int(message_id))
+        for reference in detail.get("references") or []:
+            if str(reference.get("channel") or "").casefold() == args.source.lstrip("@").casefold():
+                referenced_id = reference.get("message_id")
+                if referenced_id is not None:
+                    extra_review_ids.add(int(referenced_id))
+    serve(output, parsed_path, args.host, args.port, extra_review_ids)
     return 0
 
 
