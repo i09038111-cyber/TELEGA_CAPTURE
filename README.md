@@ -256,6 +256,33 @@ python scripts/review_saved_posts.py --serve-only \
   --output ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/saved-review
 ```
 
+Для явного повторного пересбора из уже сохранённых постов (без подключения к Telegram)
+с применением пользовательских и дополнительных проверенных исправлений:
+
+```bash
+python scripts/rebuild_saved_posts.py \\
+  --input ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/saved-review/saved_posts.json \\
+  --output ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/rebuilt.jsonl \\
+  --previous ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/saved-review/rebuilt.jsonl \\
+  --review-state ~/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/saved-review/review_state.json \\
+  --corrections reviewed-corrections/solovyev_project.jsonl \\
+  --corrections reviewed-corrections/solovyev_project_audit.jsonl \\
+  --source @solovyev_project
+```
+
+В JSONL у каждой записи указывается структура купона: одиночная ставка,
+несколько самостоятельных одинаров или экспресс. Сумма экспресса относится только
+к родительскому купону; плечи не получают повторные суммы. Неустановленная структура
+и незаполненные обязательные поля остаются в `review_needed_fields`, даже если
+карточка ранее помечена проверенной. Для текстовой выгрузки используйте:
+
+```bash
+python scripts/export_oleg_audited.py --input rebuilt.jsonl --output oleg-bets.txt
+```
+
+Выгрузка включает ID исходного поста и SHA-256 изображения для каждой позиции;
+сумма возможного выигрыша не выводится.
+
 ## Тесты
 
 Основные тесты не требуют Telethon, сети, аккаунта или секретов:

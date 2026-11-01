@@ -109,6 +109,28 @@ def _standalone_decimal_lines(text: str) -> list[str]:
     return values
 
 
+def classify_ticket_structure(texts: list[str], blocks: list[dict], result: dict) -> tuple[str, str]:
+    """Classify the coupon structure only when the saved source makes it explicit."""
+    source_text = "\n".join(texts)
+    image_text = "\n".join(str(block.get("text") or "") for block in blocks)
+    all_text = f"{source_text}\n{image_text}"
+    legs = result.get("legs") or []
+    if len(legs) <= 1:
+        return "single", "one parsed selection"
+    if re.search(r"(?i)экспресс|тип\s+пари\s*[:：]?\s*экспресс|общий\s+коэфф", all_text):
+        return "express", "explicit express label or combined coefficient in source"
+    if re.search(r"(?i)разделил\s+на\s+\d+\s+событ", source_text):
+        return "independent_singles", "post explicitly says stake was split across events"
+    if len(re.findall(r"(?i)\bодинар\b|\bординар\b", all_text)) >= len(legs):
+        return "independent_singles", "each selection is marked as a single coupon"
+    if len(blocks) >= len(legs) and len(blocks) > 1:
+        return "independent_singles", "separate source images for each selection"
+    if (len(blocks) == 1 and re.search(r"(?i)(сумма\s+прогноза|сумма\s+пари|\d\s*[\d ]{2,}\s*[-→]\s*\d\s*[\d ]{2,})", image_text)
+            and re.search(r"(?i)(общий\s+коэфф|коэффициент|экспресс|\d[.,]\d{2,})", image_text)):
+        return "express", "one ticket image shows combined stake/price for multiple selections"
+    return "unknown", "multiple selections without reliable coupon-structure evidence"
+
+
 def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             corrections_path: Path | list[Path] | None, source: str,
             review_state_path: Path | None = None) -> dict:
@@ -179,6 +201,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         result["source_message_count"] = len(item["saved_ids"])
         result["source_label"] = source
         result["source_message_url"] = f"https://t.me/{source.lstrip('@')}/{message_id}"
+        result["source_texts"] = item["texts"]
+        result["source_images"] = [
+            {"media_sha": digest, "ocr_text": block.get("text"), "confidence": block.get("confidence")}
+            for digest, block in item["blocks"].items()
+        ]
 
         # Sparse-text OCR frequently isolates a clipped price correctly even
         # when it cannot read Cyrillic. Prefer an exact primary-OCR sequence;
@@ -358,6 +385,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             for field, value in fields.items():
                 if field == "exclude_from_bet_output":
                     result[field] = bool(value)
+                elif field == "ticket_stake":
+                    result["stake"] = str(value) if value is not None else None
+                elif field == "ticket_total_odds":
+                    result["total_odds"] = str(value) if value is not None else None
                 elif field == "linked_bet_source_message_id":
                     result.setdefault("linked_bet_source_message_ids", []).append(value)
                 elif field in {"record_type"}:
@@ -413,6 +444,35 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if duplicate_count:
             result.setdefault("warnings", []).append(
                 f"collapsed {duplicate_count} repeated OCR leg(s) within this source post"
+            )
+        structure, structure_evidence = classify_ticket_structure(
+            item["texts"], list(item["blocks"].values()), result
+        )
+        result["ticket_structure"] = structure
+        result["ticket_structure_evidence"] = structure_evidence
+        if structure == "express":
+            # Coupon stake and total odds belong to the parent ticket. The legs
+            # are selections and must never become separately staked bets.
+            for leg in result.get("legs") or []:
+                leg.pop("stake", None)
+            labels = set(re.findall(r"(?i)экспресс\s*#\s*(\d+)", "\n".join(item["texts"])))
+            if len(labels) > 1:
+                result["unresolved_coupon_count"] = len(labels) - 1
+                result.setdefault("warnings", []).append(
+                    "source names multiple express coupons, but the saved images parse only one coupon"
+                )
+        elif structure == "independent_singles":
+            result["stake"] = None
+            result["total_odds"] = None
+        elif structure == "single" and len(result.get("legs") or []) == 1:
+            if not result.get("stake") and result["legs"][0].get("stake"):
+                result["stake"] = result["legs"][0]["stake"]
+        elif structure == "unknown":
+            result.setdefault("warnings", []).append("coupon structure is unresolved")
+        if re.search(r"(?i)третий\s+матч\s+будет", "\n".join(item["texts"])):
+            result["unresolved_mentioned_selection"] = True
+            result.setdefault("warnings", []).append(
+                "source mentions an additional selection not represented by a saved ticket image"
             )
         results.append(result)
 
@@ -531,12 +591,32 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if item.get("legs") and item.get("record_type") not in ("recap", "outcome_recap"):
             missing = sorted({field for leg in item["legs"] for field in ("event", "selection", "odds")
                               if not leg.get(field)})
+            if item.get("ticket_structure") == "unknown":
+                missing.append("ticket_structure")
+            if item.get("ticket_structure") == "express" and not item.get("stake"):
+                missing.append("stake")
+            if item.get("ticket_structure") == "independent_singles" and any(
+                    not leg.get("stake") for leg in item["legs"]):
+                missing.append("stake")
+            if item.get("unresolved_coupon_count"):
+                missing.append("additional_coupon")
+            if item.get("unresolved_mentioned_selection"):
+                missing.append("unpictured_selection")
+            if any("не указан" in str(leg.get("selection") or "").casefold()
+                   for leg in item["legs"]):
+                missing.append("market_details")
+            if any(re.search(r"(?i)(?:^ол\s|поЖ\s|\s-$|\s(?:©9?|9|ме|па|г\s*ще)$)",
+                             str(leg.get("event") or "").strip()) for leg in item["legs"]):
+                missing.append("event_name")
+            if any(re.fullmatch(r"(?i)(?:>\s*\d+(?:[.,]\d+)?|тб\s*\([\d.,]+\))", str(leg.get("selection") or "").strip())
+                   for leg in item["legs"]):
+                missing.append("market_details")
             # Message-level amount warnings often concern combined possible
             # payouts, which are not required to export a bet. Only missing
             # core fields or leg-local conflicts block a candidate.
             leg_warnings = any(leg.get("warnings") for leg in item["legs"])
             item["review_needed"] = bool(missing or leg_warnings)
-            item["review_needed_fields"] = missing
+            item["review_needed_fields"] = sorted(set(missing))
             bets.append(item)
         else:
             records_without_bets.append({
