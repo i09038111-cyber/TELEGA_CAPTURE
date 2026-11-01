@@ -512,15 +512,25 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             all_texts = list(item["texts"]) + [
                 str(block.get("text") or "") for block in item["blocks"].values()
             ]
-            explicit_coefficients = []
-            for text in all_texts:
-                explicit_coefficients.extend(
-                    (match.group(1).replace(",", "."), match.group(0))
-                    for match in re.finditer(
-                        r"(?i)\b(?:кф|кэф|коэффициент)\s*[:：]?\s*(\d+[.,]\d+)\b",
-                        text,
+            def find_explicit_coefficients(texts: list[str]) -> list[tuple[str, str]]:
+                found = []
+                for text in texts:
+                    found.extend(
+                        (match.group(1).replace(",", "."), match.group(0))
+                        for match in re.finditer(
+                            r"(?i)\b(?:кф|кэф|коэффициент)\s*[:：]?\s*(\d+[.,]\d+)\b",
+                            text,
+                        )
                     )
-                )
+                return found
+
+            # The channel post carries the publisher's coefficient. OCR on the
+            # attached bookmaker screen can contain unrelated market prices.
+            explicit_coefficients = find_explicit_coefficients(item["texts"])
+            if not explicit_coefficients:
+                explicit_coefficients = find_explicit_coefficients([
+                    str(block.get("text") or "") for block in item["blocks"].values()
+                ])
             coefficient_values = {value for value, _ in explicit_coefficients}
             coefficient = next(iter(coefficient_values)) if len(coefficient_values) == 1 else None
 
@@ -535,6 +545,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for outcome in status_evidence
                 if outcome.get("reported_status") in MARKERS
             }
+            # CUPIS uses repeating/return arrows for refunded picks.
+            caption = "\n".join(item["texts"])
+            if re.search(r"(?:🔁|🔄|↩️?|↪️?)", caption):
+                statuses.add("REFUND")
             status = next(iter(statuses)) if len(statuses) == 1 else None
             status_item = next(
                 (outcome for outcome in status_evidence
