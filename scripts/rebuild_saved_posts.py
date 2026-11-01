@@ -139,6 +139,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         raise ValueError("saved_posts.json must contain a list")
 
     is_vseprosport = source.lstrip("@").casefold() == "vseprosportvip"
+    is_cupis = norm(source) == "cupistrade"
     grouped: dict[int, dict] = {}
     review_state_path = review_state_path or posts_path.with_name("review_state.json")
     review_state = {}
@@ -619,7 +620,24 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if item.get("exclude_from_bet_output"):
             continue
         if item.get("legs") and (
-                is_vseprosport or item.get("record_type") not in ("recap", "outcome_recap")):
+                is_cupis or is_vseprosport or item.get("record_type") not in ("recap", "outcome_recap")):
+            if is_cupis:
+                missing = []
+                for leg in item["legs"]:
+                    if not leg.get("odds"):
+                        missing.append("odds")
+                    if (leg.get("reported_status") or item.get("reported_status")) not in MARKERS:
+                        missing.append("reported_status")
+                relevant_warnings = any(
+                    re.search(r"(?i)(?:odds|коэф|коэффициент|outcome marker|статус|результат)",
+                              str(warning))
+                    for leg in item["legs"]
+                    for warning in leg.get("warnings") or []
+                )
+                item["review_needed"] = bool(missing or relevant_warnings)
+                item["review_needed_fields"] = sorted(set(missing))
+                bets.append(item)
+                continue
             missing = sorted({field for leg in item["legs"] for field in ("event", "selection", "odds")
                               if not leg.get(field)})
             if not is_vseprosport:
