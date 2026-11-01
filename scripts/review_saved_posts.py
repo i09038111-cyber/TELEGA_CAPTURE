@@ -251,20 +251,43 @@ def needs_review(record: dict) -> bool:
     return bool(record.get("review_needed") or record.get("review_needed_fields") or missing or warnings)
 
 
+def has_unresolved_required_fields(record: dict | None) -> bool:
+    if not record:
+        return True
+    if record.get("review_needed_fields"):
+        return True
+    return any(
+        not leg.get(field)
+        for leg in record.get("legs") or []
+        for field in ("event", "selection", "odds")
+    )
+
+
 def ambiguous_posts(posts: list[dict], parsed_path: Path, state: dict, extra_review_ids: set[int] | None = None) -> list[dict]:
     review_map = state.get("reviews", {})
+    parsed_records = load_jsonl(parsed_path)
+    records_by_id = {
+        int(record["source_message_id"]): record
+        for record in parsed_records
+        if record.get("source_message_id") is not None
+    }
     ambiguous_ids = {
-        int(record["source_message_id"])
-        for record in load_jsonl(parsed_path)
-        if record.get("source_message_id") is not None and needs_review(record)
+        message_id for message_id, record in records_by_id.items()
+        if needs_review(record)
     }
     ambiguous_ids.update(extra_review_ids or set())
-    return [
-        post for post in posts
-        if post.get("source_message_id") is not None
-        and int(post["source_message_id"]) in ambiguous_ids
-        and review_map.get(post.get("key"), {}).get("status") != "correct"
-    ]
+    result = []
+    for post in posts:
+        if post.get("source_message_id") is None:
+            continue
+        message_id = int(post["source_message_id"])
+        if message_id not in ambiguous_ids:
+            continue
+        already_reviewed = review_map.get(post.get("key"), {}).get("status") == "correct"
+        if already_reviewed and not has_unresolved_required_fields(records_by_id.get(message_id)):
+            continue
+        result.append(post)
+    return result
 
 
 def make_page(posts: list[dict], state: dict, token: str, source: str = "@solovyev_project") -> bytes:
