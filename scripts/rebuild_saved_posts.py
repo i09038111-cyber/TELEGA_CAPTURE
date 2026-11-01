@@ -506,56 +506,81 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         elif structure == "unknown":
             result.setdefault("warnings", []).append("coupon structure is unresolved")
 
-        if is_cupis and len(result.get("legs") or []) == 1:
-            leg = result["legs"][0]
-            if leg.get("reported_status") not in MARKERS:
-                statuses = {
-                    outcome.get("reported_status")
-                    for outcome in result.get("reported_outcomes") or []
-                    if outcome.get("reported_status") in MARKERS
+        if is_cupis:
+            # CUPIS posts contribute only their own marked status and explicit
+            # coefficient. Bookmaker-market OCR is not a prediction coefficient.
+            all_texts = list(item["texts"]) + [
+                str(block.get("text") or "") for block in item["blocks"].values()
+            ]
+            explicit_coefficients = []
+            for text in all_texts:
+                explicit_coefficients.extend(
+                    (match.group(1).replace(",", "."), match.group(0))
+                    for match in re.finditer(
+                        r"(?i)\\b(?:кф|кэф|коэффициент)\\s*[:：]?\\s*(\\d+[.,]\\d+)\\b",
+                        text,
+                    )
+                )
+            coefficient_values = {value for value, _ in explicit_coefficients}
+            coefficient = next(iter(coefficient_values)) if len(coefficient_values) == 1 else None
+
+            reported_outcomes = result.get("reported_outcomes") or []
+            caption_outcomes = [
+                outcome for outcome in reported_outcomes
+                if outcome.get("source") == "telegram_text"
+            ]
+            status_evidence = caption_outcomes or reported_outcomes
+            statuses = {
+                outcome.get("reported_status")
+                for outcome in status_evidence
+                if outcome.get("reported_status") in MARKERS
+            }
+            status = next(iter(statuses)) if len(statuses) == 1 else None
+            status_item = next(
+                (outcome for outcome in status_evidence
+                 if outcome.get("reported_status") == status),
+                {},
+            )
+
+            compact_leg = {
+                "odds": coefficient,
+                "reported_status": status,
+                "reported_status_marker": MARKERS.get(status),
+                "evidence": {},
+                "warnings": [],
+            }
+            if coefficient:
+                source_match = next(
+                    (match for text in all_texts
+                     for match in re.finditer(
+                         r"(?i)\\b(?:кф|кэф|коэффициент)\\s*[:：]?\\s*(\\d+[.,]\\d+)\\b",
+                         text,
+                     )
+                     if match.group(1).replace(",", ".") == coefficient),
+                    None,
+                )
+                compact_leg["evidence"]["odds"] = {
+                    "source": "cupis_explicit_coefficient",
+                    "media_sha": None,
+                    "text": source_match.group(0) if source_match else f"Кф: {coefficient}",
+                    "raw": coefficient,
                 }
-                if len(statuses) == 1:
-                    status = next(iter(statuses))
-                    leg["reported_status"] = status
-                    leg["reported_status_marker"] = MARKERS[status]
-                    evidence = next(
-                        (outcome for outcome in result.get("reported_outcomes") or []
-                         if outcome.get("reported_status") == status),
-                        {},
-                    )
-                    leg.setdefault("evidence", {})["status"] = {
-                        "source": evidence.get("source", "cupis_post_status"),
-                        "media_sha": evidence.get("media_sha"),
-                        "line_index": evidence.get("line_index"),
-                        "text": evidence.get("text"),
-                        "markers": evidence.get("evidence") or [],
-                    }
-            if not leg.get("odds"):
-                coefficient_texts = list(item["texts"]) + [
-                    str(block.get("text") or "") for block in item["blocks"].values()
-                ]
-                coefficients = []
-                for text in coefficient_texts:
-                    coefficients.extend(
-                        match.group(1).replace(",", ".")
-                        for match in re.finditer(
-                            r"(?i)\bкф\s*[:：]?\s*(\d+[.,]\d+)\b", text
-                        )
-                    )
-                values = set(coefficients)
-                if len(values) == 1:
-                    value = next(iter(values))
-                    leg["odds"] = value
-                    leg.setdefault("evidence", {})["odds"] = {
-                        "source": "cupis_explicit_coefficient",
-                        "media_sha": None,
-                        "text": f"Кф: {value}",
-                        "raw": value,
-                    }
-                elif len(values) > 1:
-                    leg.setdefault("warnings", []).append(
-                        "conflicting explicit CUPIS coefficients"
-                    )
+            if status:
+                compact_leg["evidence"]["status"] = {
+                    "source": status_item.get("source", "cupis_post_status"),
+                    "media_sha": status_item.get("media_sha"),
+                    "line_index": status_item.get("line_index"),
+                    "text": status_item.get("text"),
+                    "markers": status_item.get("evidence") or [],
+                }
+            if len(coefficient_values) > 1:
+                compact_leg["warnings"].append("conflicting explicit CUPIS coefficients")
+            if not status:
+                compact_leg["warnings"].append("missing or conflicting CUPIS status")
+            result["legs"] = [compact_leg]
+            result["record_type"] = "tip_card"
+            result["ticket_structure"] = "single"
+            result["ticket_structure_evidence"] = "CUPIS exports only explicit status and coefficient"
         results.append(result)
 
     by_id = {item["source_message_id"]: item for item in results}
