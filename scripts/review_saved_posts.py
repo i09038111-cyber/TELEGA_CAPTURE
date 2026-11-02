@@ -269,7 +269,7 @@ def is_status_odds_only_source(record: dict) -> bool:
     source = re.sub(r"[^a-zа-я0-9]", "", str(
         record.get("source_label") or record.get("source_chat_id") or ""
     ).casefold())
-    return source == "cupistrade"
+    return source in {"cupistrade", "infinitybets"}
 
 
 def _status_and_odds_missing(record: dict) -> bool:
