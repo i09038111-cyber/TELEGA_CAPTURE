@@ -919,6 +919,27 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for outcome in status_evidence
                 if outcome.get("reported_status") in MARKERS
             }
+            if is_tt_elite:
+                # Telegram's green check means a win; the channel's ⛔ marker
+                # means a loss. These markers can be visible in the saved
+                # image/OCR without appearing in the caption parser output.
+                for text in all_texts:
+                    if "✅" in text or "☑️" in text or "✔️" in text:
+                        statuses.add("WIN")
+                        status_evidence.append({
+                            "reported_status": "WIN",
+                            "source": "tt_elite_saved_post_marker",
+                            "text": "✅",
+                            "evidence": ["✅"],
+                        })
+                    if "⛔" in text:
+                        statuses.add("LOSS")
+                        status_evidence.append({
+                            "reported_status": "LOSS",
+                            "source": "tt_elite_saved_post_marker",
+                            "text": "⛔",
+                            "evidence": ["⛔"],
+                        })
             # Repeating/return arrows denote a refunded pick.
             caption = "\n".join(item["texts"])
             if re.search(r"(?:🔁|🔄|↩️?|↪️?)", caption):
@@ -940,6 +961,21 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                  if coefficient and norm(leg.get("odds")) == norm(coefficient)),
                 candidate_legs[0] if candidate_legs else {},
             )
+            # TT Elite cards often show the coefficient only in the bookmaker
+            # screenshot, without a "КФ:" label. Reuse it only when OCR found
+            # exactly one distinct coefficient among parsed selections.
+            if is_tt_elite and not coefficient:
+                parsed_coefficients = {
+                    str(leg.get("odds")).replace(",", ".")
+                    for leg in candidate_legs if leg.get("odds")
+                }
+                if len(parsed_coefficients) == 1:
+                    coefficient = next(iter(parsed_coefficients))
+                    selected_leg = next(
+                        (leg for leg in candidate_legs
+                         if norm(leg.get("odds")) == norm(coefficient)),
+                        selected_leg,
+                    )
             caption_selection = None
             for text in item["texts"]:
                 match = re.search(
@@ -977,6 +1013,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     )
                 compact_leg["evidence"]["odds"] = {
                     "source": ("infinity_caption_coefficient" if is_infinity else
+                               "tt_elite_screenshot_or_caption_coefficient" if is_tt_elite else
                                "kedikiim_explicit_coefficient" if is_kedikiim else
                                "cupis_explicit_coefficient"),
                     "media_sha": None,
