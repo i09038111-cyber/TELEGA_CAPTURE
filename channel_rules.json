@@ -1,8 +1,102 @@
 {
   "version": 1,
   "channels": {
+    "solovyev_project": {
+      "source": "@solovyev_project",
+      "parser_profile": "solovyev_project",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "event",
+        "selection",
+        "odds",
+        "stake",
+        "reported_status"
+      ],
+      "express_policy": "preserve_parent_and_legs",
+      "link_outcome_updates": true,
+      "correction_archive_prefix": "solovyev_project"
+    },
+    "rvatbukov": {
+      "source": "@rvatbukov",
+      "parser_profile": "rvatbukov",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "event",
+        "selection",
+        "odds",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "filters": [
+        "ignore_ocr_board_fragments",
+        "exclude_possible_winnings",
+        "avoid_derived_odds"
+      ],
+      "correction_archive_prefix": "rvatbukov"
+    },
+    "panageabets": {
+      "source": "@panageabets",
+      "aliases": [
+        "d2anal"
+      ],
+      "parser_profile": "panagea",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "event",
+        "selection",
+        "odds",
+        "stake"
+      ],
+      "unit_markers": [
+        "u",
+        "nu"
+      ],
+      "unit_value_rub": 500,
+      "bracketed_values_are": "odds"
+    },
+    "cupistrade": {
+      "source": "@cupistrade",
+      "parser_profile": "cupis",
+      "result_mode": "status_odds_only_when_status_visible",
+      "status_markers": {
+        "✅": "WIN",
+        "⛔": "LOSS",
+        "❌": "LOSS"
+      },
+      "settled_fields": [
+        "reported_status",
+        "odds"
+      ],
+      "settled_review_fields": [
+        "odds"
+      ],
+      "unsettled_fields": [
+        "event",
+        "selection",
+        "odds"
+      ]
+    },
+    "infinitybets": {
+      "source": "@infinitybets",
+      "parser_profile": "infinitybets",
+      "result_mode": "status_odds_only",
+      "fields": [
+        "reported_status",
+        "odds"
+      ],
+      "settled_fields": [
+        "reported_status",
+        "odds"
+      ],
+      "settled_review_fields": [
+        "odds"
+      ],
+      "unsettled_fields": [],
+      "odds_caption_pattern": "за <decimal>"
+    },
     "tteliteseries": {
       "source": "@tt_eliteseries",
+      "parser_profile": "tt_elite",
       "result_mode": "status_odds_only_when_status_visible",
       "status_markers": {
         "✅": "WIN",
@@ -14,6 +108,9 @@
         "reported_status",
         "odds"
       ],
+      "settled_review_fields": [
+        "odds"
+      ],
       "unsettled_fields": [
         "event",
         "selection",
@@ -21,12 +118,53 @@
       ],
       "odds_strategy": "selected_light_market_cell_right_edge",
       "feedback_store": "learned-corrections/tteliteseries.jsonl",
-      "feedback_policy": "persist_confirmed_fields_and_reapply_by_source_message_id",
+      "feedback_policy": "persist_confirmed_fields_and_image_ocr_evidence_by_source_message_id",
       "rule_evidence": "reviewed screenshots and confirmed corrections",
-      "requires_review_when_odds_ambiguous": true,
-      "settled_review_fields": [
+      "requires_review_when_odds_ambiguous": true
+    },
+    "vseprosportvip": {
+      "source": "@vseprosportvip",
+      "parser_profile": "vseprosport",
+      "result_mode": "pick_fields_only",
+      "fields": [
+        "event",
+        "selection",
         "odds"
-      ]
+      ],
+      "ignore_result_markers": true,
+      "correction_archive_prefix": "vseprosportvip"
+    },
+    "vplyuse_alexpigarev": {
+      "source": "@vplyuse_alexpigarev",
+      "aliases": [
+        "vplyuse"
+      ],
+      "parser_profile": "vplus",
+      "result_mode": "singles_and_expresses",
+      "fields": [
+        "event",
+        "selection",
+        "odds"
+      ],
+      "express_policy": "separate_parent_and_numbered_legs",
+      "stake_required": false
+    },
+    "kedikiim": {
+      "source": "@kedikiim",
+      "aliases": [
+        "kedikiimkm"
+      ],
+      "parser_profile": "kedikiim",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "event",
+        "selection",
+        "odds",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "ignore_empty_ocr_legs": true,
+      "never_reopen_corrected_cards": true
     }
   }
 }
