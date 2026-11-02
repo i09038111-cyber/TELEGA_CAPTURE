@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from telega_capture.parser import parse_message
+from telega_capture.channel_rules import get_channel_rule, normalize_source
 
 
 MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌"}
@@ -463,11 +464,15 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_vplus = norm(source) in {"vplyusealexpigarev", "vplyuse"}
     is_rvatbukov = norm(source) == "rvatbukov"
     is_panagea = norm(source) in {"d2anal", "panageabets"}
+    channel_rule = get_channel_rule(source)
     is_cupis = norm(source) == "cupistrade"
     is_infinity = norm(source) == "infinitybets"
-    is_tt_elite = norm(source) == "tteliteseries"
+    is_tt_elite = channel_rule.get("odds_strategy") == "selected_light_market_cell_right_edge"
     is_kedikiim = norm(source) in {"kedikiim", "kedikiimkm"}
-    is_status_odds_only = is_cupis or is_infinity or is_tt_elite
+    is_status_odds_only = (
+        is_cupis or is_infinity
+        or "status_odds_only" in str(channel_rule.get("result_mode") or "")
+    )
     grouped: dict[int, dict] = {}
     review_state_path = review_state_path or posts_path.with_name("review_state.json")
     review_state = {}
@@ -932,25 +937,18 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 if outcome.get("reported_status") in MARKERS
             }
             if is_tt_elite:
-                # Telegram's green check means a win; the channel's ⛔ marker
-                # means a loss. These markers can be visible in the saved
-                # image/OCR without appearing in the caption parser output.
+                # Read marker meanings from the persistent channel profile.
+                # Confirmed mappings stay in channel_rules.json across runs.
                 for text in all_texts:
-                    if any(marker in text for marker in ("✅", "☑", "✔")):
-                        statuses.add("WIN")
+                    for marker, outcome in (channel_rule.get("status_markers") or {}).items():
+                        if marker not in text:
+                            continue
+                        statuses.add(outcome)
                         status_evidence.append({
-                            "reported_status": "WIN",
+                            "reported_status": outcome,
                             "source": "tt_elite_saved_post_marker",
-                            "text": "✅",
-                            "evidence": ["✅"],
-                        })
-                    if "⛔" in text:
-                        statuses.add("LOSS")
-                        status_evidence.append({
-                            "reported_status": "LOSS",
-                            "source": "tt_elite_saved_post_marker",
-                            "text": "⛔",
-                            "evidence": ["⛔"],
+                            "text": marker,
+                            "evidence": [marker],
                         })
             # Repeating/return arrows denote a refunded pick.
             caption = "\n".join(item["texts"])
