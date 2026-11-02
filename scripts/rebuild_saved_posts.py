@@ -251,9 +251,14 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     leg_index = int(raw_index)
                 except (TypeError, ValueError):
                     continue
-                legs = result.get("legs") or []
-                if not isinstance(fields, dict) or not 0 <= leg_index < len(legs):
+                legs = result.setdefault("legs", [])
+                if not isinstance(fields, dict) or leg_index < 0 or leg_index > len(legs):
                     continue
+                while len(legs) <= leg_index:
+                    legs.append({
+                        "event": None, "selection": None, "odds": None, "stake": None,
+                        "reported_status": "unknown", "evidence": {}, "warnings": [],
+                    })
                 leg = legs[leg_index]
                 for field in ("event", "selection", "odds", "stake", "reported_status"):
                     if field not in fields:
@@ -281,6 +286,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         "text": raw_value,
                         "raw": raw_value,
                     }
+        if result.get("legs") and result.get("record_type") in {"unknown", "commentary"}:
+            result["record_type"] = "tip_card" if len(result["legs"]) == 1 else "text_list"
         explicit_statuses = {leg.get("reported_status") for leg in result.get("legs") or []}
         result["reported_status"] = (
             next(iter(explicit_statuses))
