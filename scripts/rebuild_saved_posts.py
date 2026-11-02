@@ -409,7 +409,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_cupis = norm(source) == "cupistrade"
     is_infinity = norm(source) == "infinitybets"
     is_kedikiim = norm(source) in {"kedikiim", "kedikiimkm"}
-    is_status_odds_only = is_cupis or is_infinity or is_kedikiim
+    is_status_odds_only = is_cupis or is_infinity
     grouped: dict[int, dict] = {}
     review_state_path = review_state_path or posts_path.with_name("review_state.json")
     review_state = {}
@@ -1160,6 +1160,27 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             "CUPIS_TRADE_STATUS_ODDS.txt"
         )
         export_path = output.with_name(export_name)
+        export_path.write_text(
+            "\n\n".join(export_lines) + ("\n" if export_lines else ""),
+            encoding="utf-8",
+        )
+
+    if is_kedikiim:
+        export_lines = []
+        status_markers = {"WIN": "✅", "LOSS": "❌", "REFUND": "♻️"}
+        for item in bets:
+            for leg in item.get("legs") or []:
+                event = leg.get("event")
+                selection = leg.get("selection")
+                odds = leg.get("odds")
+                if not event or not selection or not odds:
+                    continue
+                line = f"«{event}» • {selection} • [{odds}]"
+                marker = status_markers.get(leg.get("reported_status"))
+                if marker:
+                    line += f" • {marker}"
+                export_lines.append(line)
+        export_path = output.with_name("KEDIKIM_PICKS.txt")
         export_path.write_text(
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
             encoding="utf-8",
