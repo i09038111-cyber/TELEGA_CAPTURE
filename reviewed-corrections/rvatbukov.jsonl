@@ -1,0 +1,3 @@
+{"source_message_id":7574,"leg_index":0,"reviewed":true,"fields":{"event":"Миннесота - Клипперс","selection":"П1","odds":"1.35","reported_status":"unknown","record_type":"bookmaker_slip"}}
+{"source_message_id":7574,"leg_index":2,"reviewed":true,"fields":{"event":"Голден Стейт - Лейкерс","selection":"Лейкерс ИТБ 117.5","odds":"1.75","stake":null,"reported_status":"LOSS","ticket_total_odds":"2.36","record_type":"bookmaker_slip"}}
+{"source_message_id":7575,"leg_index":0,"reviewed":true,"fields":{"event":"Протон - Динамо Краснодар","selection":"ТБ 181.5","odds":"1.88","reported_status":"LOSS","record_type":"tip_card"}}
