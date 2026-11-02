@@ -25,8 +25,10 @@ def get_channel_rule(source: object) -> dict:
     key = normalize_source(source)
     channels = _load_rules().get("channels") or {}
     for name, rule in channels.items():
-        if normalize_source(name) == key and isinstance(rule, dict):
-            return dict(rule)
-        if isinstance(rule, dict) and normalize_source(rule.get("source")) == key:
+        if not isinstance(rule, dict):
+            continue
+        keys = {normalize_source(name), normalize_source(rule.get("source"))}
+        keys.update(normalize_source(alias) for alias in rule.get("aliases") or [])
+        if key in keys:
             return dict(rule)
     return {}
