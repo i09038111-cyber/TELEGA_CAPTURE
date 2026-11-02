@@ -18,6 +18,17 @@ MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌"}
 REUSABLE_FIELDS = ("event", "selection", "odds", "stake", "event_time_raw")
 
 
+def _decimal(value) -> str | None:
+    """Normalize a manually reviewed decimal value for JSON output."""
+    try:
+        number = Decimal(str(value).strip().replace(",", "."))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    if not number.is_finite() or number <= 0:
+        return None
+    return format(number, "f")
+
+
 def read_jsonl(path: Path | None) -> list[dict]:
     if not path:
         return []
