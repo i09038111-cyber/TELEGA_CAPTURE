@@ -481,8 +481,9 @@ def ambiguous_posts(posts: list[dict], parsed_path: Path, state: dict, extra_rev
         message_id = int(post["source_message_id"])
         if message_id not in ambiguous_ids:
             continue
-        already_reviewed = review_map.get(post.get("key"), {}).get("status") == "correct"
-        if already_reviewed and not has_unresolved_required_fields(records_by_id.get(message_id)):
+        # "Проверено" is an explicit user decision; do not reopen that card
+        # because an optional or parser-derived field is still marked unresolved.
+        if review_map.get(post.get("key"), {}).get("status") == "correct":
             continue
         entry = dict(post)
         record = records_by_id.get(message_id)
