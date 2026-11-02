@@ -104,7 +104,46 @@ def persist_confirmed_corrections(path: Path, parsed_path: Path, posts: list[dic
 
 def learned_corrections_path(output: Path, source: str) -> Path:
     channel = re.sub(r"[^a-z0-9_-]", "", source.lstrip("@").casefold()) or "channel"
-    return output / f"learned-corrections-{channel}.jsonl"
+    return output.parent / "learned-corrections" / f"{channel}.jsonl"
+
+
+def backfill_verified_reviews(root: Path) -> int:
+    migrated = 0
+    folders = [root]
+    if root.exists():
+        folders.extend(path for path in root.iterdir() if path.is_dir())
+    for folder in folders:
+        posts_path = folder / "saved_posts.json"
+        state_path = folder / "review_state.json"
+        parsed_path = folder / "rebuilt.jsonl"
+        if not (posts_path.is_file() and state_path.is_file() and parsed_path.is_file()):
+            continue
+        try:
+            posts = json.loads(posts_path.read_text(encoding="utf-8"))
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            parsed = load_jsonl(parsed_path)
+        except (OSError, ValueError, json.JSONDecodeError):
+            continue
+        if not isinstance(posts, list) or not parsed:
+            continue
+        source = str(parsed[0].get("source_label") or "")
+        if not source:
+            source = str(next((post.get("source_username") for post in posts
+                               if isinstance(post, dict) and post.get("source_username")), ""))
+        if not source:
+            continue
+        learned_path = learned_corrections_path(folder, source)
+        learned_path.parent.mkdir(parents=True, exist_ok=True)
+        if not learned_path.exists():
+            atomic_jsonl(learned_path, [])
+        for key, review in (state.get("reviews") or {}).items():
+            if review.get("status") == "correct":
+                persist_confirmed_corrections(
+                    learned_path, parsed_path, posts, key,
+                    review.get("field_corrections") or {},
+                )
+                migrated += 1
+    return migrated
 
 
 def peer_id(value) -> int | None:
@@ -734,6 +773,7 @@ def main() -> int:
     previous_path = args.previous.expanduser().resolve() if args.previous else (parsed_path if parsed_path.exists() else None)
     repository_corrections = Path(__file__).resolve().parents[1] / "reviewed-corrections" / f"{args.source.lstrip('@')}.jsonl"
     learned_corrections = learned_corrections_path(output, args.source)
+    learned_corrections.parent.mkdir(parents=True, exist_ok=True)
     if not learned_corrections.exists():
         atomic_jsonl(learned_corrections, [])
     corrections = [
@@ -744,17 +784,9 @@ def main() -> int:
         output / "saved_posts.json", parsed_path, previous_path, corrections, args.source,
         output / "review_state.json",
     )
-    review_state = json.loads((output / "review_state.json").read_text(encoding="utf-8"))
-    saved_posts = json.loads((output / "saved_posts.json").read_text(encoding="utf-8"))
-    for review_key, review in (review_state.get("reviews") or {}).items():
-        if review.get("status") == "correct":
-            persist_confirmed_corrections(
-                learned_corrections,
-                parsed_path,
-                saved_posts,
-                review_key,
-                review.get("field_corrections") or {},
-            )
+    migrated = backfill_verified_reviews(output.parent)
+    if migrated:
+        print(f"Проверенные примеры в памяти каналов: {migrated}", flush=True)
     print(f"Ставок: {summary['bet_records']}; неоднозначных: {summary['records_needing_review']}; не связанных отчётов: {summary['unmatched_outcome_updates']}", flush=True)
     extra_review_ids = set()
     for detail in summary.get("unmatched_outcome_details", []):
