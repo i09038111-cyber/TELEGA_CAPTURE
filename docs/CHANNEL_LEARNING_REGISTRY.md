@@ -29,12 +29,11 @@ The Oleg audit archive is included automatically along with the main archive. Co
 
 ## Learning from new reviews
 
-- Active per-channel parsing profiles live in `channel_rules.json` and are loaded by both OCR review and rebuild. Add new channels there so the rules persist with the collector and are applied on every run.
+- Active profiles in `channel_rules.json` now cover `@solovyev_project`, `@rvatbukov`, `@panageabets`/`@d2anal`, `@cupistrade`, `@infinitybets`, `@tt_eliteseries`, `@vseprosportvip`, `@vplyuse_alexpigarev`, and `@kedikiim`. Both collection review and rebuild load these profiles on each run.
 - A confirmed gallery correction is appended to the channel's local `learned-corrections/<source>.jsonl` memory. Each example records the source post and leg, corrected fields, image SHA-256, OCR text/alternates, and any detected highlighted odds; exact corrections are reapplied on later rebuilds.
-- Use the accumulated image/OCR examples to refine recurring recognition rules; one-off corrections remain exact examples and are not generalized to unrelated posts.
+- Accumulated image/OCR examples are retained for refining recurring recognition rules. One-off corrections remain exact examples and are not generalized to unrelated posts.
 - TT Elite's 2026-11-02 verified export is archived at `training-examples/tt_eliteseries_2026-11-02.jsonl`: 26 status/odds examples (15 wins, 11 losses). It is an output-format reference only; it has no source message IDs or image hashes and is not used to assign odds to posts.
 
-- Clicking “Проверено” persists that channel's confirmed fields in a per-channel `learned-corrections-<source>.jsonl` file under the MTProto output root.
 - The review command backfills verified reviews from sibling channel folders that contain `saved_posts.json`, `review_state.json`, and `rebuilt.jsonl`.
 - The rebuild derives an automatic field alias only when the same exact event/selection correction is confirmed on at least two distinct source posts and points to one target. Conflicting or one-off corrections are not generalized.
 - Explicit reviewed corrections always take precedence over learned aliases.
