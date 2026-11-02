@@ -26,35 +26,54 @@ def _is_match_time_text(value: object) -> bool:
     ))
 
 
-def _apply_rvatbukov_safety(result: dict) -> None:
-    """Keep this channel's prices and stakes tied to visible, plausible evidence."""
+def _apply_rvatbukov_safety(result: dict, source_texts: list[str]) -> None:
+    """Drop OCR table fragments and values mistaken for this channel's kickoff time."""
+    source_text = "\n".join(source_texts)
+    kickoff_hours = {
+        str(int(hour))
+        for hour in re.findall(
+            r"(?i)\bв\s*(\d{1,2})[-:]\d{2}\s*по\s*мск\b",
+            source_text,
+        )
+    }
+    has_explicit_stake = bool(re.search(
+        r"(?i)(?:сумма(?:\s+(?:прогноза|пари|ставки))?|ставка)\s*[:：-]?\s*\d|"
+        r"\d[\d \u00a0]*(?:руб(?:лей|ля|ль)?|р\.|₽)",
+        source_text,
+    ))
+    if (not has_explicit_stake and result.get("stake") is not None
+            and str(result.get("stake")).strip() in kickoff_hours):
+        result["stake"] = None
+        (result.get("evidence") or {}).pop("stake", None)
     for leg in result.get("legs") or []:
         odds = str(leg.get("odds") or "").strip().replace(",", ".")
         odds_evidence = (leg.get("evidence") or {}).get("odds") or {}
-        source = str(odds_evidence.get("source") or "")
+        odds_source = str(odds_evidence.get("source") or "")
         decimal_part = odds.partition(".")[2]
-        if (source in {"derived_from_displayed_payout_and_stake",
-                       "derived_from_displayed_payout_and_odds"}
+        if (odds_source in {"derived_from_displayed_payout_and_stake",
+                            "derived_from_displayed_payout_and_odds"}
                 or (decimal_part.isdigit() and len(decimal_part) > 3)):
             leg["odds"] = None
             (leg.get("evidence") or {}).pop("odds", None)
             leg.setdefault("warnings", []).append(
                 "coefficient needs explicit source confirmation"
             )
-
-        stake_evidence = (leg.get("evidence") or {}).get("stake") or {}
-        if leg.get("stake") and _is_match_time_text(stake_evidence.get("text")):
+        if (not has_explicit_stake and leg.get("stake") is not None
+                and str(leg.get("stake")).strip() in kickoff_hours):
             leg["stake"] = None
             (leg.get("evidence") or {}).pop("stake", None)
-            leg.setdefault("warnings", []).append(
-                "match time was not treated as stake"
-            )
 
-    item_evidence = result.get("evidence") or {}
-    stake_evidence = item_evidence.get("stake") or {}
-    if result.get("stake") and _is_match_time_text(stake_evidence.get("text")):
-        result["stake"] = None
-        item_evidence.pop("stake", None)
+    # OCR on bookmaker boards reads every market row. Keep only parsed bet
+    # selections; blank/header fragments are not additional wagers.
+    selected_market = re.compile(
+        r"(?i)(?:\b(?:итб|итм|тб|тм)\s*\d|\bф[12]\b|\bфора\b.*[+-]\s*\d|"
+        r"\bп[12]\b|\bпобеда\b|\bне\s+проиграет\b|"
+        r"\bобе(?:\s+команды)?\s+забьют\b|\bтотал\b.*\d)"
+    )
+    result["legs"] = [
+        leg for leg in result.get("legs") or []
+        if selected_market.search(str(leg.get("selection") or leg.get("market") or ""))
+    ]
 
 
 def _decimal(value) -> str | None:
@@ -552,7 +571,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
         # Never infer a selection coefficient from stake and payout.
         if norm(source) == "rvatbukov":
-            _apply_rvatbukov_safety(result)
+            _apply_rvatbukov_safety(result, item["texts"])
 
         result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
         if duplicate_count:
