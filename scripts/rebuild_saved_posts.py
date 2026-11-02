@@ -1178,6 +1178,28 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             encoding="utf-8",
         )
 
+    if norm(source) == "rvatbukov":
+        export_lines = []
+        status_markers = {"WIN": "✅", "LOSS": "❌", "REFUND": "♻️"}
+        for item in bets:
+            for leg in item.get("legs") or []:
+                event = leg.get("event")
+                selection = leg.get("selection")
+                if not event or not selection:
+                    continue
+                line = f"Рвать буков! Анализ • «{event}» • {selection}"
+                if leg.get("odds"):
+                    line += f" • [{leg['odds']}]"
+                marker = status_markers.get(leg.get("reported_status"))
+                if marker:
+                    line += f" • {marker}"
+                export_lines.append(line)
+        export_path = output.with_name("RVATBUKOV_PICKS.txt")
+        export_path.write_text(
+            "\n\n".join(export_lines) + ("\n" if export_lines else ""),
+            encoding="utf-8",
+        )
+
     return {
         "saved_posts_cards": len(posts),
         "saved_messages": saved_message_total,
