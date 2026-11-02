@@ -390,28 +390,43 @@ def ambiguous_posts(posts: list[dict], parsed_path: Path, state: dict, extra_rev
 
 
 def parsed_record_html(record: dict | None) -> str:
-    """Show the parser's current reading beside the full source post for review."""
+    """Show parsed fields and allow explicit corrections for an ambiguous post."""
     if not record:
         return ""
     legs = record.get("legs") or []
     if not legs:
         return '<section class="parsed"><strong>Распознанных ставок нет.</strong></section>'
 
-    rows = []
-    for index, leg in enumerate(legs, 1):
-        event = escape(str(leg.get("event") or leg.get("participant") or "не распознан"))
-        selection = escape(str(leg.get("selection") or "не распознан"))
-        odds = escape(str(leg.get("odds") or "не распознан"))
-        stake = escape(str(leg.get("stake") or "не указана"))
-        status = escape(str(leg.get("reported_status") or record.get("reported_status") or "не указан"))
-        rows.append(
-            f"<li>Матч/участник: {event}; прогноз: {selection}; "
-            f"кэф: {odds}; сумма: {stake}; видимый статус: {status}</li>"
+    labels = {
+        "event": "Матч/участник",
+        "selection": "Рынок и выбор",
+        "odds": "Коэффициент",
+        "stake": "Сумма ставки",
+    }
+    blocks = ['<section class="parsed"><strong>Распознавание сборщика — можно исправить поля:</strong>']
+    for index, leg in enumerate(legs):
+        fields = []
+        for name, label in labels.items():
+            value = escape(str(leg.get(name) or ""), quote=True)
+            fields.append(
+                f'<label>{label}<input class="review-field" data-leg-index="{index}" '
+                f'data-field="{name}" value="{value}" autocomplete="off"></label>'
+            )
+        status = str(leg.get("reported_status") or record.get("reported_status") or "")
+        options = ['<option value="">Статус не указан</option>']
+        for code, label in (("WIN", "WIN"), ("LOSS", "LOSS"), ("REFUND", "REFUND")):
+            selected = " selected" if status == code else ""
+            options.append(f'<option value="{code}"{selected}>{label}</option>')
+        fields.append(
+            f'<label>Явный статус<select class="review-field" data-leg-index="{index}" '
+            f'data-field="reported_status">{"".join(options)}</select></label>'
         )
+        blocks.append(f'<fieldset><legend>Позиция {index + 1}</legend>{"".join(fields)}</fieldset>')
         warnings = [str(value) for value in leg.get("warnings") or []]
         if warnings:
-            rows.append(f'<li class="warning">Проверить: {escape("; ".join(warnings))}</li>')
-    return '<section class="parsed"><strong>Текущее распознавание сборщика:</strong><ul>' + "".join(rows) + "</ul></section>"
+            blocks.append(f'<p class="warning">Проверить: {escape("; ".join(warnings))}</p>')
+    blocks.append("</section>")
+    return "".join(blocks)
 
 
 def make_page(posts: list[dict], state: dict, token: str, source: str = "@solovyev_project") -> bytes:
@@ -424,7 +439,7 @@ figure{margin:12px 0}img,video{max-width:100%;max-height:75vh;display:block;marg
 button{padding:10px 14px;margin:8px 8px 0 0}a{color:#82b7ff}.actions{margin-top:8px}.ocr-print{display:none}
 @media print{body{max-width:none;padding:0;background:white;color:black}.post{break-inside:avoid;page-break-after:always;border:0;border-bottom:1px solid #777;border-radius:0;margin:0;padding:8mm}.actions,.export{display:none}a{color:black;text-decoration:none}img{max-height:58vh}textarea.ocr{display:none}.ocr-print{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:10pt monospace;border:1px solid #aaa;padding:5mm}}
 </style><h1 class="export">Неоднозначные ставки</h1><p class="export">Показаны карточки с неоднозначными ставками и посты, связанные с несопоставленными отчётами. Каждый пост открыт целиком со всеми вложениями.</p><button class="export" onclick="window.open('/print','_blank')">Открыть страницу экспорта PDF</button><p class="export">Осталось карточек: <span id="remaining">__COUNT__</span></p>__CARDS__
-<script>async function saveReview(button,status){const post=button.closest('.post'),ocr={};post.querySelectorAll('textarea.ocr').forEach(x=>ocr[x.dataset.sha]=x.value);try{let r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Gallery-Token':'__TOKEN__'},body:JSON.stringify({key:post.dataset.key,status,ocr_corrections:ocr})});if(!r.ok)throw Error(r.status);post.dataset.status=status;post.querySelector('.status').textContent=status==='correct'?'Проверено':'Нужны изменения';if(status==='correct'){post.remove();document.getElementById('remaining').textContent=document.querySelectorAll('.post').length;}}catch(e){alert('Не удалось сохранить проверку: '+e.message)}}</script></html>"""
+<script>document.querySelectorAll('.review-field').forEach(x=>{x.addEventListener('input',()=>x.dataset.dirty='1');x.addEventListener('change',()=>x.dataset.dirty='1')});async function saveReview(button,status){const post=button.closest('.post'),ocr={},field_corrections={};post.querySelectorAll('textarea.ocr').forEach(x=>ocr[x.dataset.sha]=x.value);post.querySelectorAll('.review-field[data-dirty="1"]').forEach(x=>{const i=x.dataset.legIndex;field_corrections[i]??={};field_corrections[i][x.dataset.field]=x.value.trim()});try{let r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Gallery-Token':'__TOKEN__'},body:JSON.stringify({key:post.dataset.key,status,ocr_corrections:ocr,field_corrections})});if(!r.ok)throw Error(r.status);post.dataset.status=status;post.querySelector('.status').textContent=status==='correct'?'Проверено':'Нужны изменения';if(status==='correct'){post.remove();document.getElementById('remaining').textContent=document.querySelectorAll('.post').length;}}catch(e){alert('Не удалось сохранить проверку: '+e.message)}}</script></html>"""
     cards = [make_post_card(post, review_map.get(post["key"], {}), i, source) for i, post in enumerate(posts, 1)]
     content = "".join(cards) if cards else '<p class="empty">Неоднозначных карточек нет.</p>'
     return page.replace("__COUNT__", str(len(posts))).replace("__CARDS__", content).replace("__TOKEN__", token).encode("utf-8")
@@ -555,8 +570,24 @@ def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_id
                 corrections = value.get("ocr_corrections", {})
                 if not isinstance(corrections, dict) or any(k not in files or not isinstance(v, str) for k, v in corrections.items()):
                     raise ValueError("Некорректные OCR-правки")
+                field_corrections = value.get("field_corrections", {})
+                allowed_fields = {"event", "selection", "odds", "stake", "reported_status"}
+                if not isinstance(field_corrections, dict):
+                    raise ValueError("Некорректные исправления полей")
+                for leg_index, fields in field_corrections.items():
+                    if (not str(leg_index).isdigit() or not isinstance(fields, dict)
+                            or any(name not in allowed_fields or not isinstance(field_value, str)
+                                   for name, field_value in fields.items())):
+                        raise ValueError("Некорректные исправления полей")
+                    if ("reported_status" in fields
+                            and fields["reported_status"] not in {"", "WIN", "LOSS", "REFUND"}):
+                        raise ValueError("Недопустимый статус")
                 reviews = state.setdefault("reviews", {})
-                reviews[key] = {"status": status, "ocr_corrections": corrections}
+                reviews[key] = {
+                    "status": status,
+                    "ocr_corrections": corrections,
+                    "field_corrections": field_corrections,
+                }
                 atomic_json(state_path, state)
                 payload = b"OK"
                 self.send_response(200); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
