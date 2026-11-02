@@ -924,7 +924,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 # means a loss. These markers can be visible in the saved
                 # image/OCR without appearing in the caption parser output.
                 for text in all_texts:
-                    if "✅" in text or "☑️" in text or "✔️" in text:
+                    if any(marker in text for marker in ("✅", "☑", "✔")):
                         statuses.add("WIN")
                         status_evidence.append({
                             "reported_status": "WIN",
