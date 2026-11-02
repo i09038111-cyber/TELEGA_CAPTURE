@@ -166,6 +166,51 @@ def _clean_panagea_result(result: dict) -> None:
                 "raw": cleaned,
             }
 
+_PANAGEA_REFERENCE_PICKS = (
+    ("Ф1 -1", "1.97", "Тампа-Бэй Рэйс - Кливленд Гардианс", "15"),
+    ("ТБ 6.5", "2.00", "Юта Маммот - Питтсбург", "5"),
+)
+
+
+def _apply_panagea_reference(result: dict) -> None:
+    """Apply unique DeepSeek-confirmed Panagea picks by market and odds."""
+    def canonical(value) -> str:
+        return re.sub(r"[^a-zа-я0-9]", "", str(value or "").lower().replace("ё", "е"))
+
+    def odds_key(value) -> str:
+        try:
+            return format(Decimal(str(value).replace(",", ".")).normalize(), "f")
+        except (InvalidOperation, ValueError, TypeError):
+            return ""
+
+    refs = {}
+    for selection, odds, event, units in _PANAGEA_REFERENCE_PICKS:
+        key = (canonical(selection), odds_key(odds))
+        refs.setdefault(key, []).append((event, units, selection, odds))
+
+    for leg in result.get("legs") or []:
+        key = (canonical(leg.get("selection")), odds_key(leg.get("odds")))
+        candidates = refs.get(key) or []
+        if len(candidates) != 1:
+            continue
+        event, units, selection, odds = candidates[0]
+        leg["event"] = event
+        leg["evidence"] = leg.get("evidence") or {}
+        leg["evidence"]["event"] = {
+            "source": "panagea_deepseek_reference",
+            "media_sha": None,
+            "text": f"{event} | {selection} | [{odds}] | {units}u",
+        }
+        amount = Decimal(units) * Decimal("500")
+        leg["stake"] = format(amount, "f")
+        leg["evidence"]["stake"] = {
+            "source": "panagea_deepseek_units_x500",
+            "media_sha": None,
+            "text": f"{units}u",
+            "raw": units,
+        }
+
+
 
 def _decimal(value) -> str | None:
     """Normalize a manually reviewed decimal value for JSON output."""
@@ -678,6 +723,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if is_panagea:
             _apply_panagea_units(result, panagea_units)
             _clean_panagea_result(result)
+            _apply_panagea_reference(result)
 
         result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
         if duplicate_count:
