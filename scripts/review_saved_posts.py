@@ -772,13 +772,15 @@ def main() -> int:
         print(f"Распознано изображений: {sum(1 for p in records for a in p['attachments'] if a.get('mime','').startswith('image/'))}", flush=True)
     parsed_path = args.parsed.expanduser().resolve() if args.parsed else output / "rebuilt.jsonl"
     previous_path = args.previous.expanduser().resolve() if args.previous else (parsed_path if parsed_path.exists() else None)
-    repository_corrections = Path(__file__).resolve().parents[1] / "reviewed-corrections" / f"{args.source.lstrip('@')}.jsonl"
+    corrections_dir = Path(__file__).resolve().parents[1] / "reviewed-corrections"
+    correction_stem = re.sub(r"[^a-z0-9_-]", "", args.source.lstrip("@").casefold())
+    repository_corrections = sorted(corrections_dir.glob(f"{correction_stem}*.jsonl"))
     learned_corrections = learned_corrections_path(output, args.source)
     learned_corrections.parent.mkdir(parents=True, exist_ok=True)
     if not learned_corrections.exists():
         atomic_jsonl(learned_corrections, [])
     corrections = [
-        path for path in [repository_corrections, learned_corrections, *(args.corrections or [])]
+        path for path in [*repository_corrections, learned_corrections, *(args.corrections or [])]
         if path.exists()
     ]
     summary = rebuild_saved_posts(
