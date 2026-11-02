@@ -18,6 +18,45 @@ MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌"}
 REUSABLE_FIELDS = ("event", "selection", "odds", "stake", "event_time_raw")
 
 
+def _is_match_time_text(value: object) -> bool:
+    text = str(value or "")
+    return bool(re.search(
+        r"(?i)\\bв\\s+\\d{1,2}(?::\\d{2})?\\s*[-–—]?\\s*(?:по\\s*)?мск\\b",
+        text,
+    ))
+
+
+def _apply_rvatbukov_safety(result: dict) -> None:
+    """Keep this channel's prices and stakes tied to visible, plausible evidence."""
+    for leg in result.get("legs") or []:
+        odds = str(leg.get("odds") or "").strip().replace(",", ".")
+        odds_evidence = (leg.get("evidence") or {}).get("odds") or {}
+        source = str(odds_evidence.get("source") or "")
+        decimal_part = odds.partition(".")[2]
+        if (source in {"derived_from_displayed_payout_and_stake",
+                       "derived_from_displayed_payout_and_odds"}
+                or (decimal_part.isdigit() and len(decimal_part) > 3)):
+            leg["odds"] = None
+            (leg.get("evidence") or {}).pop("odds", None)
+            leg.setdefault("warnings", []).append(
+                "coefficient needs explicit source confirmation"
+            )
+
+        stake_evidence = (leg.get("evidence") or {}).get("stake") or {}
+        if leg.get("stake") and _is_match_time_text(stake_evidence.get("text")):
+            leg["stake"] = None
+            (leg.get("evidence") or {}).pop("stake", None)
+            leg.setdefault("warnings", []).append(
+                "match time was not treated as stake"
+            )
+
+    item_evidence = result.get("evidence") or {}
+    stake_evidence = item_evidence.get("stake") or {}
+    if result.get("stake") and _is_match_time_text(stake_evidence.get("text")):
+        result["stake"] = None
+        item_evidence.pop("stake", None)
+
+
 def _decimal(value) -> str | None:
     """Normalize a manually reviewed decimal value for JSON output."""
     try:
@@ -512,6 +551,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     ]
 
         # Never infer a selection coefficient from stake and payout.
+        if norm(source) == "rvatbukov":
+            _apply_rvatbukov_safety(result)
 
         result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
         if duplicate_count:
