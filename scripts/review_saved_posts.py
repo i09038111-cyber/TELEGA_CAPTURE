@@ -282,20 +282,29 @@ def cupis_review_diagnostics(record: dict) -> dict:
     leg = legs[0] if legs else {}
     status = leg.get("reported_status") or record.get("reported_status")
     odds = leg.get("odds")
+    event = leg.get("event")
+    selection = leg.get("selection")
     warnings = [str(w) for w in leg.get("warnings") or []]
     status_conflict = any(
         re.search(r"(?i)(?:conflicting.*status|conflicting outcome marker|статус.*конфликт)",
                   warning)
         for warning in warnings
     )
+    settled = status in {"WIN", "REFUND", "LOSS"}
     missing = []
-    if status_conflict:
-        missing.append("конфликт статуса")
     if not odds:
         missing.append("коэффициент")
+    if not settled:
+        if not event:
+            missing.append("матч")
+        if not selection:
+            missing.append("исход")
+    if status_conflict:
+        missing.append("конфликт статуса")
     return {
-        "status": status if status in {"WIN", "REFUND", "LOSS"}
-        else ("конфликт маркеров" if status_conflict else "не указан — ожидает расчёта"),
+        "status": status if settled else ("конфликт маркеров" if status_conflict else "не указан"),
+        "event": event or "не распознан",
+        "selection": selection or "не распознан",
         "odds": odds or "не распознан",
         "missing": missing,
     }
