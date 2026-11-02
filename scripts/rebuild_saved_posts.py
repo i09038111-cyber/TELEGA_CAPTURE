@@ -352,6 +352,10 @@ def apply_reviewed_aliases(records: list[dict], aliases: dict[tuple[str, str], s
         for leg in record.get("legs") or []:
             for field in ("event", "selection"):
                 value = leg.get(field)
+                evidence = (leg.get("evidence") or {}).get(field) or {}
+                if evidence.get("source") in {
+                        "reviewed_correction", "manual_review_field", "previous_reviewed_record"}:
+                    continue
                 replacement = aliases.get((field, norm(value)))
                 if not value or not replacement:
                     continue
