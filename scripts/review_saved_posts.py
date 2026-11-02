@@ -284,6 +284,23 @@ def _status_and_odds_missing(record: dict) -> bool:
     )
 
 
+def cupis_review_diagnostics(record: dict) -> dict:
+    legs = record.get("legs") or []
+    leg = legs[0] if legs else {}
+    status = leg.get("reported_status") or record.get("reported_status")
+    odds = leg.get("odds")
+    missing = []
+    if status not in {"WIN", "REFUND", "LOSS"}:
+        missing.append("статус")
+    if not odds:
+        missing.append("коэффициент")
+    return {
+        "status": status if status in {"WIN", "REFUND", "LOSS"} else "не распознан",
+        "odds": odds or "не распознан",
+        "missing": missing,
+    }
+
+
 def needs_review(record: dict) -> bool:
     legs = record.get("legs") or []
     if is_status_odds_only_source(record):
@@ -336,7 +353,11 @@ def ambiguous_posts(posts: list[dict], parsed_path: Path, state: dict, extra_rev
         already_reviewed = review_map.get(post.get("key"), {}).get("status") == "correct"
         if already_reviewed and not has_unresolved_required_fields(records_by_id.get(message_id)):
             continue
-        result.append(post)
+        entry = dict(post)
+        record = records_by_id.get(message_id)
+        if record and is_status_odds_only_source(record):
+            entry["_review_diagnostics"] = cupis_review_diagnostics(record)
+        result.append(entry)
     return result
 
 
@@ -376,8 +397,18 @@ def make_post_card(post: dict, review: dict, index: int, source: str = "@solovye
             media.append(f'<p>Вложение: {escape(attachment.get("filename", "файл"))}</p>')
     link = f'<a target="_blank" rel="noopener" href="https://t.me/{escape(source_username, quote=True)}/{int(source_id)}">Открыть исходный пост</a>' if source_id else "Источник поста не определён"
     ids = ", ".join(map(str, post.get("saved_message_ids", [])))
+    diagnostic = post.get("_review_diagnostics")
+    diagnostic_html = ""
+    if diagnostic:
+        missing = ", ".join(diagnostic.get("missing") or []) or "нет"
+        diagnostic_html = (
+            '<p class="review-diagnostic">Сборщик видит: статус — '
+            f'{escape(str(diagnostic.get("status") or "не распознан"))}; '
+            f'коэффициент — {escape(str(diagnostic.get("odds") or "не распознан"))}. '
+            f'Не распознано: {escape(missing)}.</p>'
+        )
     return (f'<article class="post" data-key="{escape(post["key"], quote=True)}" data-status="{escape(str(status), quote=True)}"><header><strong>Пост №{index} · {escape(source_name)} · ID {escape(str(source_id or "не указан"))}</strong><span class="status">{label}</span></header>'
-            f'<p class="meta">Дата оригинала: {escape(str(post.get("source_date") or "неизвестна"))} · Дата сохранения: {escape(str(post.get("date") or "неизвестна"))} · ID в Избранном: {escape(ids)}</p>{link}'
+            f'<p class="meta">Дата оригинала: {escape(str(post.get("source_date") or "неизвестна"))} · Дата сохранения: {escape(str(post.get("date") or "неизвестна"))} · ID в Избранном: {escape(ids)}</p>{link}{diagnostic_html}'
             f'<pre class="post-text">{escape(post.get("text") or "[текст поста отсутствует]")}</pre>{"".join(media)}'
             f'<div class="actions"><button onclick="saveReview(this,\'correct\')">Проверено</button><button onclick="saveReview(this,\'changes\')">Нужны изменения</button></div></article>')
 
