@@ -418,7 +418,7 @@ def _tt_elite_selected_odds(path: Path, executable: str, language: str) -> str |
                 if 1.01 <= value <= 100:
                     values.add(f"{value:.3f}".rstrip("0").rstrip("."))
         if len(values) == 1:
-            found.append(next(iter(values))
+            found.append(next(iter(values)))
 
     # If more than one selected cell produces odds, leave the card ambiguous.
     return found[0] if len(found) == 1 else None
