@@ -76,6 +76,67 @@ def _apply_rvatbukov_safety(result: dict, source_texts: list[str]) -> None:
     ]
 
 
+def _strip_panagea_units(text: str) -> str:
+    return re.sub(
+        r"\[\s*\d+(?:[.,]\d+)?\s*(?:юнит(?:а|ов)?|units?)?\s*\]",
+        " ",
+        text,
+        flags=re.IGNORECASE,
+    )
+
+
+def _extract_panagea_units(texts: list[str], blocks: list[dict]) -> list[tuple[str, str]]:
+    found = []
+    pattern = re.compile(
+        r"\[\s*(\d+(?:[.,]\d+)?)\s*(?:юнит(?:а|ов)?|units?)?\s*\]",
+        re.IGNORECASE,
+    )
+    for text in texts:
+        found.extend((m.group(1).replace(",", "."), m.group(0)) for m in pattern.finditer(text))
+    if not found:
+        for block in blocks:
+            text = str(block.get("text") or "")
+            found.extend((m.group(1).replace(",", "."), m.group(0)) for m in pattern.finditer(text))
+    return found
+
+
+def _apply_panagea_units(result: dict, units: list[tuple[str, str]]) -> None:
+    if not units:
+        return
+    legs = result.get("legs") or []
+    try:
+        amounts = [(Decimal(value) * Decimal("500"), raw) for value, raw in units]
+    except (InvalidOperation, ValueError):
+        result.setdefault("warnings", []).append("invalid bracketed Panagea unit amount")
+        return
+
+    if len(amounts) == 1 and len(legs) > 1:
+        amount, raw = amounts[0]
+        result["stake"] = format(amount, "f")
+        result.setdefault("evidence", {})["stake"] = {
+            "source": "panagea_units_x500",
+            "text": raw,
+            "raw": raw,
+        }
+        return
+    if len(amounts) != len(legs):
+        result.setdefault("warnings", []).append(
+            f"ambiguous Panagea unit count: {len(amounts)} unit markers for {len(legs)} selections"
+        )
+        return
+    for leg, (amount, raw) in zip(legs, amounts):
+        stake = format(amount, "f")
+        leg["stake"] = stake
+        leg.setdefault("evidence", {})["stake"] = {
+            "source": "panagea_units_x500",
+            "text": raw,
+            "raw": raw,
+        }
+    if len(legs) == 1:
+        result["stake"] = legs[0]["stake"]
+        result.setdefault("evidence", {})["stake"] = legs[0]["evidence"]["stake"]
+
+
 def _decimal(value) -> str | None:
     """Normalize a manually reviewed decimal value for JSON output."""
     try:
@@ -208,6 +269,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         raise ValueError("saved_posts.json must contain a list")
 
     is_vseprosport = source.lstrip("@").casefold() == "vseprosportvip"
+    is_panagea = norm(source) in {"d2anal", "panageabets"}
     is_cupis = norm(source) == "cupistrade"
     is_infinity = norm(source) == "infinitybets"
     is_status_odds_only = is_cupis or is_infinity
@@ -266,10 +328,20 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             reviewed_legs[int(correction["source_message_id"])].add(int(correction.get("leg_index", 0)))
     results = []
     for message_id, item in sorted(grouped.items()):
+        parse_texts = item["texts"]
+        parse_blocks = list(item["blocks"].values())
+        panagea_units = []
+        if is_panagea:
+            panagea_units = _extract_panagea_units(item["texts"], parse_blocks)
+            parse_texts = [_strip_panagea_units(text) for text in item["texts"]]
+            parse_blocks = [
+                {**block, "text": _strip_panagea_units(str(block.get("text") or ""))}
+                for block in parse_blocks
+            ]
         result = parse_message(
-            {"id": message_id, "message": "\n\n".join(item["texts"])},
+            {"id": message_id, "message": "\n\n".join(parse_texts)},
             source_chat_id=source,
-            ocr_blocks=list(item["blocks"].values()),
+            ocr_blocks=parse_blocks,
         )
         # VseProSport exports visible picks; result markers are outside its requested schema.
         if is_vseprosport and result.get("legs"):
@@ -572,6 +644,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         # Never infer a selection coefficient from stake and payout.
         if norm(source) == "rvatbukov":
             _apply_rvatbukov_safety(result, item["texts"])
+
+        if is_panagea:
+            _apply_panagea_units(result, panagea_units)
 
         result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
         if duplicate_count:
