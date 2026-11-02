@@ -1036,6 +1036,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 compact_leg["event"] = full_event
                 compact_leg["selection"] = full_selection
             result["legs"] = [compact_leg]
+            result["reported_status"] = status if status in MARKERS else "unknown"
+            if status in MARKERS:
+                result["reported_status_marker"] = MARKERS[status]
+            else:
+                result.pop("reported_status_marker", None)
             result["record_type"] = "tip_card"
             result["ticket_structure"] = "single"
             result["ticket_structure_evidence"] = "Status-only channel export: explicit status and coefficient"
