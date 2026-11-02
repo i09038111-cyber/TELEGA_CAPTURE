@@ -506,6 +506,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 "engine": "saved_posts_ocr",
                 "version": "saved-posts-rebuild-v1",
                 "confidence": attachment.get("ocr_confidence"),
+                "highlighted_odds": attachment.get("highlighted_odds"),
             })
             if attachment.get("ocr_alternates"):
                 target["ocr_alternates"].setdefault(digest, []).extend(
@@ -907,6 +908,17 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 ])
             coefficient_values = {value for value, _ in explicit_coefficients}
             coefficient = next(iter(coefficient_values)) if len(coefficient_values) == 1 else None
+            highlighted_odds_values = {
+                str(block.get("highlighted_odds")).replace(",", ".")
+                for block in item["blocks"].values()
+                if block.get("highlighted_odds")
+            }
+            used_highlighted_odds = False
+            if (is_tt_elite and not coefficient and not explicit_coefficients
+                    and len(highlighted_odds_values) == 1):
+                coefficient = next(iter(highlighted_odds_values))
+                coefficient_values = {coefficient}
+                used_highlighted_odds = True
 
             reported_outcomes = result.get("reported_outcomes") or []
             caption_outcomes = [
@@ -1012,12 +1024,20 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         source_match,
                     )
                 compact_leg["evidence"]["odds"] = {
-                    "source": ("infinity_caption_coefficient" if is_infinity else
+                    "source": ("tt_elite_orange_highlighted_cell" if used_highlighted_odds else
+                               "infinity_caption_coefficient" if is_infinity else
                                "tt_elite_screenshot_or_caption_coefficient" if is_tt_elite else
                                "kedikiim_explicit_coefficient" if is_kedikiim else
                                "cupis_explicit_coefficient"),
-                    "media_sha": None,
-                    "text": source_match.group(0) if source_match else f"Кф: {coefficient}",
+                    "media_sha": next(
+                        (digest for digest, block in item["blocks"].items()
+                         if used_highlighted_odds
+                         and str(block.get("highlighted_odds") or "").replace(",", ".") == coefficient),
+                        None,
+                    ),
+                    "text": (f"Оранжевая рамка на скриншоте: {coefficient}"
+                             if used_highlighted_odds else
+                             source_match.group(0) if source_match else f"Кф: {coefficient}"),
                     "raw": coefficient,
                 }
             if status:
