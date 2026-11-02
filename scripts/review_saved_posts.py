@@ -22,6 +22,7 @@ from urllib.parse import unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from telega_capture.config import Config
+from telega_capture.channel_rules import get_channel_rule, normalize_source
 from telethon import TelegramClient, utils
 from rebuild_saved_posts import rebuild as rebuild_saved_posts
 
@@ -456,7 +457,7 @@ def run_ocr(path: Path, source: str = "") -> dict:
                     except ValueError:
                         pass
         highlighted_odds = None
-        if re.sub(r"[^a-zа-я0-9]", "", source.casefold().lstrip("@")) == "tteliteseries":
+        if get_channel_rule(source).get("odds_strategy") == "selected_light_market_cell_right_edge":
             highlighted_odds = _tt_elite_selected_odds(path, executable, language)
         return {
             "ocr_text": result.stdout.strip(),
@@ -481,10 +482,12 @@ def load_jsonl(path: Path) -> list[dict]:
 
 
 def is_status_odds_only_source(record: dict) -> bool:
-    source = re.sub(r"[^a-zа-я0-9]", "", str(
-        record.get("source_label") or record.get("source_chat_id") or ""
-    ).casefold())
-    return source in {"cupistrade", "infinitybets", "tteliteseries"}
+    source = record.get("source_label") or record.get("source_chat_id") or ""
+    rule = get_channel_rule(source)
+    if "status_odds_only" in str(rule.get("result_mode") or ""):
+        return True
+    normalized = normalize_source(source)
+    return normalized in {"cupistrade", "infinitybets"}
 
 
 def _status_and_odds_missing(record: dict) -> bool:
