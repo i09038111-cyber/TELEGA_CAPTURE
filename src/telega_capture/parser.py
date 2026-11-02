@@ -25,7 +25,7 @@ _MARKET_HEADER = re.compile(
     r"индивидуальный\s+тотал(?:\s*[12](?:-го)?)?|специальные\s+ставки)\s*[\^⌃⌄v]*"
 )
 _PAIR = re.compile(
-    r"(?P<left>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() -]{2,}?)\s*(?P<separator>[-–—]|\bvs\.?\b|\bпротив\b)\s*"
+    r"(?P<left>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() -]{2,}?)\s*(?P<separator>[-–—➖]|\bvs\.?\b|\bпротив\b)\s*"
     r"(?P<right>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() -]{2,})",
     re.IGNORECASE,
 )
