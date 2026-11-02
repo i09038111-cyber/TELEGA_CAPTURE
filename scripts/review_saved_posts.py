@@ -328,10 +328,10 @@ async def collect(config_path: Path, output: Path, source: str) -> tuple[list[di
     return records, output
 
 
-def _tt_elite_highlighted_odds(path: Path, executable: str, language: str) -> str | None:
-    """OCR a single coefficient enclosed by TT Elite's orange selection frame."""
+def _tt_elite_selected_odds(path: Path, executable: str, language: str) -> str | None:
+    """Read odds from the light-filled selected market cell in TT Elite screenshots."""
     try:
-        from PIL import Image, ImageOps
+        from PIL import Image, ImageOps, ImageFilter
         image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
     except (ImportError, OSError, ValueError):
         return None
@@ -340,83 +340,67 @@ def _tt_elite_highlighted_odds(path: Path, executable: str, language: str) -> st
     width, height = image.size
     if width < 80 or height < 60:
         return None
-    pixels = image.load()
 
-    def is_orange(x: int, y: int) -> bool:
-        red, green, blue = pixels[x, y]
-        return (red >= 165 and 40 <= green <= 195 and blue <= 135
-                and red >= green * 1.30 and green >= blue * 1.10)
-
-    # Find long orange horizontal frame edges, then verify the two vertical sides.
-    rows = []
-    min_run = max(18, int(width * 0.025))
+    # The selected market cell is light on the app's dark board. Close small
+    # dark letter gaps so each highlighted cell becomes a single OCR region.
+    gray = image.convert("L")
+    mask = gray.point(lambda value: 255 if value >= 195 else 0)
+    mask = mask.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
+    pixels = mask.load()
+    min_run = max(75, int(width * 0.17))
+    row_runs = []
     for y in range(height):
-        runs = []
-        start = None
-        last = None
-        for x in range(width):
-            if is_orange(x, y):
-                if start is None:
-                    start = x
-                last = x
-            elif start is not None and x - last > 2:
-                if last - start + 1 >= min_run:
-                    runs.append((start, last))
-                start = last = None
-        if start is not None and last - start + 1 >= min_run:
-            runs.append((start, last))
-        for x1, x2 in runs:
-            rows.append((y, x1, x2))
+        x = 0
+        while x < width:
+            if pixels[x, y] == 0:
+                x += 1
+                continue
+            x1 = x
+            while x < width and pixels[x, y] != 0:
+                x += 1
+            if x - x1 >= min_run:
+                row_runs.append((y, x1, x - 1))
 
-    boxes = []
-    for index, (y1, x1, x2) in enumerate(rows):
-        edge_width = x2 - x1 + 1
-        next_index = index + 1
-        while next_index < len(rows) and rows[next_index][0] - y1 <= 110:
-            y2, bx1, bx2 = rows[next_index]
-            box_height = y2 - y1
-            next_index += 1
-            if box_height < 9 or abs((bx2 - bx1 + 1) - edge_width) > max(6, edge_width * 0.16):
-                continue
-            left, right = min(x1, bx1), max(x2, bx2)
-            box_width = right - left + 1
-            ratio = box_width / box_height
-            if not 1.2 <= ratio <= 8:
-                continue
-            side_hits = 0
-            samples = max(1, box_height - 2)
-            for sy in range(y1 + 1, y2):
-                if any(is_orange(sx, sy) for sx in range(max(0, left - 2), min(width, left + 3))):
-                    side_hits += 1
-                if any(is_orange(sx, sy) for sx in range(max(0, right - 2), min(width, right + 3))):
-                    side_hits += 1
-            if side_hits / (2 * samples) < 0.35:
-                continue
-            boxes.append((left, y1, right + 1, y2 + 1))
+    # Group near-identical horizontal spans across rows into candidate cells.
+    groups = []
+    for y, x1, x2 in row_runs:
+        match = next((group for group in reversed(groups)
+                      if y - group[-1][0] <= 4
+                      and min(x2, group[0][2]) - max(x1, group[0][1]) + 1
+                          >= 0.55 * min(x2 - x1 + 1, group[0][2] - group[0][1] + 1)),
+                     None)
+        if match is None:
+            groups.append([(y, x1, x2)])
+        else:
+            match.append((y, x1, x2))
 
-    # Merge duplicate boxes caused by multi-pixel border thickness.
-    unique_boxes = []
-    for box in sorted(boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True):
-        x1, y1, x2, y2 = box
-        duplicate = False
-        for prior in unique_boxes:
-            px1, py1, px2, py2 = prior
-            intersection = max(0, min(x2, px2) - max(x1, px1)) * max(0, min(y2, py2) - max(y1, py1))
-            area = (x2 - x1) * (y2 - y1)
-            prior_area = (px2 - px1) * (py2 - py1)
-            if intersection / max(1, min(area, prior_area)) >= 0.65:
-                duplicate = True
-                break
-        if not duplicate:
-            unique_boxes.append(box)
+    cells = []
+    for group in groups:
+        ys = [row[0] for row in group]
+        left = min(row[1] for row in group)
+        right = max(row[2] for row in group) + 1
+        top, bottom = min(ys), max(ys) + 1
+        cell_width, cell_height = right - left, bottom - top
+        if (cell_height < max(16, int(height * 0.018))
+                or not 2.0 <= cell_width / cell_height <= 10.0
+                or cell_width > width * 0.85):
+            continue
+        cells.append((left, top, right, bottom))
 
     found = []
-    for x1, y1, x2, y2 in unique_boxes:
-        inset = max(1, min(4, (x2 - x1) // 20))
-        crop = image.crop((x1 + inset, y1 + inset, x2 - inset, y2 - inset))
-        if crop.width < 12 or crop.height < 8:
+    for left, top, right, bottom in cells:
+        cell_width, cell_height = right - left, bottom - top
+        # Odds sit at the right edge of the selected option; crop that area
+        # so handicap/total numbers on the left are not mistaken for odds.
+        crop = image.crop((
+            left + int(cell_width * 0.62),
+            top + max(1, int(cell_height * 0.12)),
+            right - 1,
+            bottom - 1,
+        ))
+        if crop.width < 10 or crop.height < 8:
             continue
-        crop = crop.resize((crop.width * 4, crop.height * 4))
+        crop = crop.resize((crop.width * 5, crop.height * 5))
         with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
             crop.save(tmp.name)
             result = subprocess.run(
@@ -424,14 +408,20 @@ def _tt_elite_highlighted_odds(path: Path, executable: str, language: str) -> st
                  "-c", "tessedit_char_whitelist=0123456789.,"],
                 capture_output=True, text=True,
             )
-        matches = re.findall(r"(?<!\d)(\d{1,2}[.,]\d{1,3})(?!\d)", result.stdout)
-        values = {match.replace(",", ".") for match in matches}
-        if result.returncode == 0 and len(values) == 1:
-            found.append(next(iter(values)))
+        values = set()
+        if result.returncode == 0:
+            for raw in re.findall(r"(?<!\d)(\d{1,2}[.,]\d{1,3})(?!\d)", result.stdout):
+                try:
+                    value = float(raw.replace(",", "."))
+                except ValueError:
+                    continue
+                if 1.01 <= value <= 100:
+                    values.add(f"{value:.3f}".rstrip("0").rstrip("."))
+        if len(values) == 1:
+            found.append(next(iter(values))
 
-    # Do not select a coefficient if several distinct highlighted cells remain.
+    # If more than one selected cell produces odds, leave the card ambiguous.
     return found[0] if len(found) == 1 else None
-
 
 def run_ocr(path: Path, source: str = "") -> dict:
     executable = shutil.which("tesseract")
@@ -467,7 +457,7 @@ def run_ocr(path: Path, source: str = "") -> dict:
                         pass
         highlighted_odds = None
         if re.sub(r"[^a-zа-я0-9]", "", source.casefold().lstrip("@")) == "tteliteseries":
-            highlighted_odds = _tt_elite_highlighted_odds(path, executable, language)
+            highlighted_odds = _tt_elite_selected_odds(path, executable, language)
         return {
             "ocr_text": result.stdout.strip(),
             "highlighted_odds": highlighted_odds,
