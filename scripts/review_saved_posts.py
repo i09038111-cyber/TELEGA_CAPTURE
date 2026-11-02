@@ -48,16 +48,26 @@ def peer_id(value) -> int | None:
         return None
 
 
-def is_target_message(message, target_id: int) -> bool:
+def is_target_message(message, target_id: int, source_aliases: tuple[str, ...] = ()) -> bool:
     fwd = getattr(message, "fwd_from", None)
     origin_id = peer_id(getattr(fwd, "from_id", None)) if fwd else None
     saved_id = peer_id(getattr(message, "saved_peer_id", None))
     saved_id = saved_id if saved_id is not None else peer_id(getattr(message, "saved_from_peer", None))
+    if target_id in (origin_id, saved_id):
+        return True
+
+    # Some older forwards lack peer IDs. Match their author only against the
+    # requested source, never against a channel name hard-coded for one project.
     author = " ".join(str(x or "") for x in (
         getattr(fwd, "from_name", None) if fwd else None,
         getattr(message, "post_author", None),
     )).casefold()
-    return target_id in (origin_id, saved_id) or "олег соловьев" in author or "solovyev" in author
+    normalized_author = re.sub(r"[^a-zа-я0-9]", "", author)
+    aliases = (
+        re.sub(r"[^a-zа-я0-9]", "", str(alias or "").casefold())
+        for alias in source_aliases
+    )
+    return any(alias and alias in normalized_author for alias in aliases)
 
 
 def media_suffix(path: Path) -> str:
@@ -132,11 +142,12 @@ async def collect(config_path: Path, output: Path, source: str) -> tuple[list[di
         target_id = utils.get_peer_id(target)
         source_username = str(getattr(target, "username", None) or (f"c/{target.id}" if getattr(target, "id", None) else source.lstrip("@")))
         source_name = str(getattr(target, "title", None) or source_username)
+        source_aliases = (source_name, source_username, source)
         groups: list[list] = []
         by_album: dict[tuple, list] = {}
         async for message in client.iter_messages("me", reverse=True):
             saved_message_count += 1
-            if not is_target_message(message, target_id):
+            if not is_target_message(message, target_id, source_aliases):
                 continue
             matched_message_count += 1
             grouped_id = getattr(message, "grouped_id", None)
@@ -370,10 +381,37 @@ def ambiguous_posts(posts: list[dict], parsed_path: Path, state: dict, extra_rev
             continue
         entry = dict(post)
         record = records_by_id.get(message_id)
+        if record:
+            entry["_parsed_record"] = record
         if record and is_status_odds_only_source(record):
             entry["_review_diagnostics"] = cupis_review_diagnostics(record)
         result.append(entry)
     return result
+
+
+def parsed_record_html(record: dict | None) -> str:
+    """Show the parser's current reading beside the full source post for review."""
+    if not record:
+        return ""
+    legs = record.get("legs") or []
+    if not legs:
+        return '<section class="parsed"><strong>Распознанных ставок нет.</strong></section>'
+
+    rows = []
+    for index, leg in enumerate(legs, 1):
+        event = escape(str(leg.get("event") or leg.get("participant") or "не распознан"))
+        selection = escape(str(leg.get("selection") or "не распознан"))
+        odds = escape(str(leg.get("odds") or "не распознан"))
+        stake = escape(str(leg.get("stake") or "не указана"))
+        status = escape(str(leg.get("reported_status") or record.get("reported_status") or "не указан"))
+        rows.append(
+            f"<li>Матч/участник: {event}; прогноз: {selection}; "
+            f"кэф: {odds}; сумма: {stake}; видимый статус: {status}</li>"
+        )
+        warnings = [str(value) for value in leg.get("warnings") or []]
+        if warnings:
+            rows.append(f'<li class="warning">Проверить: {escape("; ".join(warnings))}</li>')
+    return '<section class="parsed"><strong>Текущее распознавание сборщика:</strong><ul>' + "".join(rows) + "</ul></section>"
 
 
 def make_page(posts: list[dict], state: dict, token: str, source: str = "@solovyev_project") -> bytes:
@@ -424,7 +462,7 @@ def make_post_card(post: dict, review: dict, index: int, source: str = "@solovye
         )
     return (f'<article class="post" data-key="{escape(post["key"], quote=True)}" data-status="{escape(str(status), quote=True)}"><header><strong>Пост №{index} · {escape(source_name)} · ID {escape(str(source_id or "не указан"))}</strong><span class="status">{label}</span></header>'
             f'<p class="meta">Дата оригинала: {escape(str(post.get("source_date") or "неизвестна"))} · Дата сохранения: {escape(str(post.get("date") or "неизвестна"))} · ID в Избранном: {escape(ids)}</p>{link}{diagnostic_html}'
-            f'<pre class="post-text">{escape(post.get("text") or "[текст поста отсутствует]")}</pre>{"".join(media)}'
+            f'{parsed_record_html(post.get("_parsed_record"))}<pre class="post-text">{escape(post.get("text") or "[текст поста отсутствует]")}</pre>{"".join(media)}'
             f'<div class="actions"><button onclick="saveReview(this,\'correct\')">Проверено</button><button onclick="saveReview(this,\'changes\')">Нужны изменения</button></div></article>')
 
 
