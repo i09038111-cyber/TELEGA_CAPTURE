@@ -744,6 +744,17 @@ def main() -> int:
         output / "saved_posts.json", parsed_path, previous_path, corrections, args.source,
         output / "review_state.json",
     )
+    review_state = json.loads((output / "review_state.json").read_text(encoding="utf-8"))
+    saved_posts = json.loads((output / "saved_posts.json").read_text(encoding="utf-8"))
+    for review_key, review in (review_state.get("reviews") or {}).items():
+        if review.get("status") == "correct":
+            persist_confirmed_corrections(
+                learned_corrections,
+                parsed_path,
+                saved_posts,
+                review_key,
+                review.get("field_corrections") or {},
+            )
     print(f"Ставок: {summary['bet_records']}; неоднозначных: {summary['records_needing_review']}; не связанных отчётов: {summary['unmatched_outcome_updates']}", flush=True)
     extra_review_ids = set()
     for detail in summary.get("unmatched_outcome_details", []):
