@@ -569,7 +569,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             caption_selection = None
             for text in item["texts"]:
                 match = re.search(
-                    r"(?im)^.*?(?:ставка|прогноз)\\s*[:：]\\s*(.+?)\\s*$", text
+                    r"(?im)^.*?(?:ставка|прогноз)\s*[:：]\s*(.+?)\s*$", text
                 )
                 if match:
                     caption_selection = match.group(1).strip()
@@ -818,11 +818,16 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         status_labels = {"WIN": "✅", "LOSS": "❌", "REFUND": "🔁"}
         for item in bets:
             for leg in item.get("legs") or []:
-                status_label = status_labels.get(
-                    leg.get("reported_status"), "не рассчитана"
-                )
+                status = leg.get("reported_status")
                 odds_label = leg.get("odds") or "не распознан"
-                export_lines.append(f"{status_label} | {odds_label}")
+                if status in status_labels:
+                    export_lines.append(f"{status_labels[status]} | {odds_label}")
+                else:
+                    event_label = leg.get("event") or "матч не распознан"
+                    selection_label = leg.get("selection") or "исход не распознан"
+                    export_lines.append(
+                        f"{event_label} | {selection_label} | {odds_label}"
+                    )
         export_path = output.with_name("CUPIS_TRADE_STATUS_ODDS.txt")
         export_path.write_text(
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
