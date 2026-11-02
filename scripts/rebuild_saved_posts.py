@@ -138,10 +138,10 @@ def _apply_panagea_units(result: dict, units: list[tuple[str, str]]) -> None:
 def _clean_panagea_result(result: dict) -> None:
     """Remove OCR/commentary artifacts specific to Panagea text-list posts."""
     commentary_event = re.compile(
-        r"(?i)\\b(?:как\\s+обычно|бейсбольчик|плей\\s*[-–—]?\\s*офф)\\b"
+        r"(?i)\b(?:как\s+обычно|бейсбольчик|плей\s*[-–—]?\s*офф)\b"
     )
     currency_noise = re.compile(
-        r"(?i)[,;]?\\s*\\d[\\d \\u00a0]*(?:rub|руб(?:лей|ля|ль)?\\b)"
+        r"(?i)[,;]?\s*\d[\d \u00a0]*(?:rub|руб(?:лей|ля|ль)?\b)"
     )
     for leg in result.get("legs") or []:
         event = str(leg.get("event") or "")
@@ -154,9 +154,9 @@ def _clean_panagea_result(result: dict) -> None:
 
         selection = str(leg.get("selection") or "")
         cleaned = currency_noise.sub("", selection)
-        cleaned = re.sub(r"\\s*\\[\\s*\\]\\s*@?\\s*$", "", cleaned)
-        cleaned = re.sub(r"\\s+@\\s*$", "", cleaned)
-        cleaned = re.sub(r"\\s{2,}", " ", cleaned).strip(" ,;|")
+        cleaned = re.sub(r"\s*\[\s*\]\s*@?\s*$", "", cleaned)
+        cleaned = re.sub(r"\s+@\s*$", "", cleaned)
+        cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" ,;|")
         if cleaned and cleaned != selection:
             leg["selection"] = cleaned
             leg.setdefault("evidence", {})["selection"] = {
@@ -165,7 +165,6 @@ def _clean_panagea_result(result: dict) -> None:
                 "text": selection,
                 "raw": cleaned,
             }
-
 
 
 def _decimal(value) -> str | None:
