@@ -783,6 +783,23 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             stream.write(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n")
         stream.flush()
     temp.replace(output)
+
+    if is_cupis:
+        export_lines = []
+        status_labels = {"WIN": "✅", "LOSS": "❌", "REFUND": "🔁"}
+        for item in bets:
+            for leg in item.get("legs") or []:
+                status_label = status_labels.get(
+                    leg.get("reported_status"), "не рассчитана"
+                )
+                odds_label = leg.get("odds") or "не распознан"
+                export_lines.append(f"{status_label} | {odds_label}")
+        export_path = output.with_name("CUPIS_TRADE_STATUS_ODDS.txt")
+        export_path.write_text(
+            "\\n\\n".join(export_lines) + ("\\n" if export_lines else ""),
+            encoding="utf-8",
+        )
+
     return {
         "saved_posts_cards": len(posts),
         "saved_messages": saved_message_total,
