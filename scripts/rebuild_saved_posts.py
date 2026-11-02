@@ -556,6 +556,27 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 {},
             )
 
+            source_legs = result.get("legs") or []
+            candidate_legs = [
+                leg for leg in source_legs
+                if leg.get("event") and leg.get("selection")
+            ]
+            selected_leg = next(
+                (leg for leg in candidate_legs
+                 if coefficient and norm(leg.get("odds")) == norm(coefficient)),
+                candidate_legs[0] if candidate_legs else {},
+            )
+            caption_selection = None
+            for text in item["texts"]:
+                match = re.search(
+                    r"(?im)^.*?(?:ставка|прогноз)\\s*[:：]\\s*(.+?)\\s*$", text
+                )
+                if match:
+                    caption_selection = match.group(1).strip()
+                    break
+            full_event = selected_leg.get("event")
+            full_selection = caption_selection or selected_leg.get("selection")
+
             compact_leg = {
                 "odds": coefficient,
                 "reported_status": status,
@@ -591,6 +612,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 compact_leg["warnings"].append("conflicting explicit CUPIS coefficients")
             if len(statuses) > 1:
                 compact_leg["warnings"].append("conflicting CUPIS status markers")
+            if status not in MARKERS:
+                compact_leg["event"] = full_event
+                compact_leg["selection"] = full_selection
             result["legs"] = [compact_leg]
             result["record_type"] = "tip_card"
             result["ticket_structure"] = "single"
@@ -716,6 +740,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for leg in item["legs"]:
                     if not leg.get("odds"):
                         missing.append("odds")
+                    if leg.get("reported_status") not in MARKERS:
+                        if not leg.get("event"):
+                            missing.append("event")
+                        if not leg.get("selection"):
+                            missing.append("selection")
                 relevant_warnings = any(
                     re.search(r"(?i)(?:odds|коэф|коэффициент|outcome marker|статус|результат)",
                               str(warning))
