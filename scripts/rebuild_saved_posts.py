@@ -1024,7 +1024,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         source_match,
                     )
                 compact_leg["evidence"]["odds"] = {
-                    "source": ("tt_elite_orange_highlighted_cell" if used_highlighted_odds else
+                    "source": ("tt_elite_selected_market_cell" if used_highlighted_odds else
                                "infinity_caption_coefficient" if is_infinity else
                                "tt_elite_screenshot_or_caption_coefficient" if is_tt_elite else
                                "kedikiim_explicit_coefficient" if is_kedikiim else
@@ -1035,7 +1035,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                          and str(block.get("highlighted_odds") or "").replace(",", ".") == coefficient),
                         None,
                     ),
-                    "text": (f"Оранжевая рамка на скриншоте: {coefficient}"
+                    "text": (f"Выбранное светлое поле рынка на скриншоте: {coefficient}"
                              if used_highlighted_odds else
                              source_match.group(0) if source_match else f"Кф: {coefficient}"),
                     "raw": coefficient,
