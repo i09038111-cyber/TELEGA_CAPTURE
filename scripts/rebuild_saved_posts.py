@@ -1054,6 +1054,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         for leg in item.get("legs") or []:
             leg.pop("possible_payout", None)
             (leg.get("evidence") or {}).pop("possible_payout", None)
+        if is_kedikiim:
+            item["legs"] = [
+                leg for leg in item.get("legs") or []
+                if any(leg.get(field) for field in ("event", "selection", "odds", "reported_status"))
+            ]
         if item.get("exclude_from_bet_output"):
             continue
         if item.get("legs") and (
@@ -1086,7 +1091,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 continue
             missing = sorted({field for leg in item["legs"] for field in ("event", "selection", "odds")
                               if not leg.get(field)})
-            if not is_vseprosport:
+            if not is_vseprosport and not is_kedikiim:
                 if item.get("ticket_structure") == "unknown":
                     missing.append("ticket_structure")
                 if item.get("ticket_structure") == "express" and not item.get("stake"):
