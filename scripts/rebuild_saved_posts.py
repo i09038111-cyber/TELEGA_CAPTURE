@@ -460,19 +460,17 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     if not isinstance(posts, list):
         raise ValueError("saved_posts.json must contain a list")
 
-    is_vseprosport = source.lstrip("@").casefold() == "vseprosportvip"
-    is_vplus = norm(source) in {"vplyusealexpigarev", "vplyuse"}
-    is_rvatbukov = norm(source) == "rvatbukov"
-    is_panagea = norm(source) in {"d2anal", "panageabets"}
     channel_rule = get_channel_rule(source)
-    is_cupis = norm(source) == "cupistrade"
-    is_infinity = norm(source) == "infinitybets"
-    is_tt_elite = channel_rule.get("odds_strategy") == "selected_light_market_cell_right_edge"
-    is_kedikiim = norm(source) in {"kedikiim", "kedikiimkm"}
-    is_status_odds_only = (
-        is_cupis or is_infinity
-        or "status_odds_only" in str(channel_rule.get("result_mode") or "")
-    )
+    parser_profile = str(channel_rule.get("parser_profile") or "")
+    is_vseprosport = parser_profile == "vseprosport"
+    is_vplus = parser_profile == "vplus"
+    is_rvatbukov = parser_profile == "rvatbukov"
+    is_panagea = parser_profile == "panagea"
+    is_cupis = parser_profile == "cupis"
+    is_infinity = parser_profile == "infinitybets"
+    is_tt_elite = parser_profile == "tt_elite"
+    is_kedikiim = parser_profile == "kedikiim"
+    is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
     grouped: dict[int, dict] = {}
     review_state_path = review_state_path or posts_path.with_name("review_state.json")
     review_state = {}
@@ -845,7 +843,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     ]
 
         # Never infer a selection coefficient from stake and payout.
-        if norm(source) == "rvatbukov":
+        if is_rvatbukov:
             _apply_rvatbukov_safety(result, item["texts"])
 
         if is_panagea:
@@ -1396,7 +1394,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             encoding="utf-8",
         )
 
-    if norm(source) == "rvatbukov":
+    if is_rvatbukov:
         export_lines = []
         status_markers = {"WIN": "✅", "LOSS": "❌", "REFUND": "♻️"}
         for item in bets:
