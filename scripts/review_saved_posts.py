@@ -522,7 +522,7 @@ def make_print_page(posts: list[dict], state: dict, source: str = "@solovyev_pro
     return html.replace("__COUNT__", str(len(posts))).replace("__CARDS__", "".join(cards)).encode("utf-8")
 
 
-def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_ids: set[int] | None = None, source: str = "@solovyev_project") -> None:
+def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_ids: set[int] | None = None, source: str = "@solovyev_project", corrections_path: list[Path] | None = None) -> None:
     output = output.expanduser().resolve(strict=True)
     all_posts = json.loads((output / "saved_posts.json").read_text(encoding="utf-8"))
     state_path = output / "review_state.json"
@@ -594,6 +594,16 @@ def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_id
                     "field_corrections": field_corrections,
                 }
                 atomic_json(state_path, state)
+                # Rebuild the candidate file immediately so a saved gallery edit
+                # is reflected in the export without another Telegram collection.
+                rebuild_saved_posts(
+                    output / "saved_posts.json",
+                    parsed_path,
+                    parsed_path if parsed_path.exists() else None,
+                    corrections_path or [],
+                    source,
+                    state_path,
+                )
                 payload = b"OK"
                 self.send_response(200); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
             except Exception as exc:
@@ -651,7 +661,7 @@ def main() -> int:
                 referenced_id = reference.get("message_id")
                 if referenced_id is not None:
                     extra_review_ids.add(int(referenced_id))
-    serve(output, parsed_path, args.host, args.port, extra_review_ids, args.source)
+    serve(output, parsed_path, args.host, args.port, extra_review_ids, args.source, corrections)
     return 0
 
 
