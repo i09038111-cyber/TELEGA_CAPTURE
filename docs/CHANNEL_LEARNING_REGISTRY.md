@@ -7,12 +7,12 @@ This file is the source-of-truth index for channel-specific parsing behavior and
 | Channel | Required output | Stored behavior |
 |---|---|---|
 | `@solovyev_project` | Match, selection, odds, stake when present, status when explicit; preserve express parent/legs | Reviewed correction archives are loaded by source prefix, including the audit archive. Outcomes are linked to original bets instead of exported as new bets. |
-| `@rvatbukov` | Match, selection, odds when shown, explicit status | Per-post reviewed corrections are loaded. Ignore OCR board fragments and possible winnings. |
+| `@rvatbukov` | Match, selection, odds when shown, explicit status | Per-post reviewed corrections are loaded. Stake is not required. Ignore OCR board fragments and possible winnings. |
 | `@panageabets` / `@d2anal` | Match, selection, odds, stake | `Nu`/unit amounts convert at 1 unit = 500 RUB; bracketed numbers remain odds. |
 | `@cupistrade` | If settled: status and odds; otherwise: match, selection, odds | Keep unsettled picks complete for later calculation. |
 | `@infinitybets` | Status and odds | Read status markers and odds from the post/caption; no event fields in this channel's export. |
 | `@vseprosportvip` | Match, selection, odds | Export the requested pick fields. |
-| `@vplyuse_alexpigarev` | Match, selection, odds | Keep express parent and legs distinct; do not treat legs as independent singles. |
+| `@vplyuse_alexpigarev` | Match, selection, odds | Export `ОДИНАРЫ` and `ЭКСПРЕССЫ` separately; retain each express parent coefficient and its numbered legs. Stake is not required. |
 | `@kedikiim` | Match, selection, odds, visible status | Stake and ticket structure are not required. Drop empty OCR legs; never reopen a card marked `correct`. |
 
 ## Reviewed correction archives
