@@ -336,7 +336,6 @@ def _tt_elite_highlighted_odds(path: Path, executable: str, language: str) -> st
     except (ImportError, OSError, ValueError):
         return None
 
-    original_size = image.size
     image.thumbnail((1000, 1000))
     width, height = image.size
     if width < 80 or height < 60:
@@ -372,10 +371,11 @@ def _tt_elite_highlighted_odds(path: Path, executable: str, language: str) -> st
     boxes = []
     for index, (y1, x1, x2) in enumerate(rows):
         edge_width = x2 - x1 + 1
-        for y2, bx1, bx2 in rows[index + 1:]:
+        next_index = index + 1
+        while next_index < len(rows) and rows[next_index][0] - y1 <= 110:
+            y2, bx1, bx2 = rows[next_index]
             box_height = y2 - y1
-            if box_height > 110:
-                break
+            next_index += 1
             if box_height < 9 or abs((bx2 - bx1 + 1) - edge_width) > max(6, edge_width * 0.16):
                 continue
             left, right = min(x1, bx1), max(x2, bx2)
@@ -424,7 +424,7 @@ def _tt_elite_highlighted_odds(path: Path, executable: str, language: str) -> st
                  "-c", "tessedit_char_whitelist=0123456789.,"],
                 capture_output=True, text=True,
             )
-        matches = re.findall(r"(?<!\\d)(\\d{1,2}[.,]\\d{1,3})(?!\\d)", result.stdout)
+        matches = re.findall(r"(?<!\d)(\d{1,2}[.,]\d{1,3})(?!\d)", result.stdout)
         values = {match.replace(",", ".") for match in matches}
         if result.returncode == 0 and len(values) == 1:
             found.append(next(iter(values)))
