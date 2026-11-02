@@ -1,0 +1,32 @@
+"""Persistent channel parsing rules shared by collection and rebuild."""
+from __future__ import annotations
+
+from functools import lru_cache
+import json
+from pathlib import Path
+import re
+
+
+def normalize_source(value: object) -> str:
+    return re.sub(r"[^a-z0-9а-я]", "", str(value or "").casefold().lstrip("@"))
+
+
+@lru_cache(maxsize=1)
+def _load_rules() -> dict:
+    path = Path(__file__).resolve().parents[2] / "channel_rules.json"
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"version": 1, "channels": {}}
+    return value if isinstance(value, dict) else {"version": 1, "channels": {}}
+
+
+def get_channel_rule(source: object) -> dict:
+    key = normalize_source(source)
+    channels = _load_rules().get("channels") or {}
+    for name, rule in channels.items():
+        if normalize_source(name) == key and isinstance(rule, dict):
+            return dict(rule)
+        if isinstance(rule, dict) and normalize_source(rule.get("source")) == key:
+            return dict(rule)
+    return {}
