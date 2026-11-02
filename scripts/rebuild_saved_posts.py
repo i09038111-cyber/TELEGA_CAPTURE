@@ -1158,6 +1158,26 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             encoding="utf-8",
         )
 
+    if is_panagea:
+        export_lines = []
+        for item in bets:
+            for leg in item.get("legs") or []:
+                event = leg.get("event")
+                selection = leg.get("selection")
+                odds = leg.get("odds")
+                if not event or not selection or not odds:
+                    continue
+                stake = leg.get("stake") or item.get("stake")
+                line = f"«{event}» • {selection} • [{odds}]"
+                if stake:
+                    line += f" • {stake} ₽"
+                export_lines.append(line)
+        export_path = output.with_name("PANAGEA_BETS.txt")
+        export_path.write_text(
+            "\n\n".join(export_lines) + ("\n" if export_lines else ""),
+            encoding="utf-8",
+        )
+
     return {
         "saved_posts_cards": len(posts),
         "saved_messages": saved_message_total,
