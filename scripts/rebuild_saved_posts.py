@@ -511,44 +511,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         if not warning.startswith("conflicting primary/alternate OCR odds:")
                     ]
 
-        # Settlement receipts give an exact displayed payout and stake. If
-        # the odds text was clipped by OCR, their quotient is the ticket price.
-        for leg in result.get("legs") or []:
-            if leg.get("stake") and leg.get("possible_payout") and leg.get("odds"):
-                try:
-                    observed = Decimal(str(leg["stake"]))
-                    payout = Decimal(str(leg["possible_payout"]))
-                    odds_value = Decimal(str(leg["odds"]))
-                    implied = payout / odds_value
-                    implied = implied.quantize(Decimal("1")) if abs(implied - implied.quantize(Decimal("1"))) < Decimal("0.01") else implied
-                    if (implied > 0 and observed > implied and str(observed).startswith(str(implied))
-                            and len(str(observed)[len(str(implied)):]) <= 2):
-                        leg["stake"] = format(implied, "f")
-                        leg.setdefault("evidence", {})["stake"] = {
-                            "source": "derived_from_displayed_payout_and_odds",
-                            "text": f"{payout} / {odds_value}",
-                            "raw": leg["stake"],
-                        }
-                except (InvalidOperation, ValueError, TypeError):
-                    pass
-            if leg.get("odds") or not leg.get("stake") or not leg.get("possible_payout"):
-                continue
-            try:
-                stake = Decimal(str(leg["stake"]))
-                payout = Decimal(str(leg["possible_payout"]))
-                if stake <= 0 or payout <= 0:
-                    continue
-                odds = payout / stake
-            except (InvalidOperation, ValueError, TypeError):
-                continue
-            leg["odds"] = format(odds.normalize(), "f")
-            leg.setdefault("evidence", {})["odds"] = {
-                "source": "derived_from_displayed_payout_and_stake",
-                "text": f"{payout} / {stake}",
-                "raw": leg["odds"],
-            }
-
-        result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
+        # Never infer a selection coefficient from stake and payout.\n\n        result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
         if duplicate_count:
             result.setdefault("warnings", []).append(
                 f"collapsed {duplicate_count} repeated OCR leg(s) within this source post"
