@@ -588,10 +588,14 @@ def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_id
                             and fields["reported_status"] not in {"", "WIN", "LOSS", "REFUND"}):
                         raise ValueError("Недопустимый статус")
                 reviews = state.setdefault("reviews", {})
+                prior_review = reviews.get(key, {})
+                merged_fields = prior_review.get("field_corrections", {})
+                for leg_index, fields in field_corrections.items():
+                    merged_fields.setdefault(leg_index, {}).update(fields)
                 reviews[key] = {
                     "status": status,
                     "ocr_corrections": corrections,
-                    "field_corrections": field_corrections,
+                    "field_corrections": merged_fields,
                 }
                 atomic_json(state_path, state)
                 # Rebuild the candidate file immediately so a saved gallery edit
