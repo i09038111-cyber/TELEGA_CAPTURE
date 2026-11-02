@@ -968,9 +968,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 leg for leg in source_legs
                 if leg.get("event") and leg.get("selection")
             ]
-            if is_tt_elite and not coefficient:
-                # A manually confirmed coefficient must survive status-only
-                # compaction even when OCR could not recover event/selection.
+            if is_tt_elite:
+                # A manually confirmed coefficient must override OCR and survive
+                # status-only compaction even when event/selection were not read.
                 reviewed_odds = {}
                 for leg in source_legs:
                     value = str(leg.get("odds") or "").strip().replace(",", ".")
@@ -987,6 +987,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 if len(reviewed_odds) == 1:
                     coefficient = next(iter(reviewed_odds.values()))
                     coefficient_values = {coefficient}
+                    used_highlighted_odds = False
             selected_leg = next(
                 (leg for leg in candidate_legs
                  if coefficient and norm(leg.get("odds")) == norm(coefficient)),
