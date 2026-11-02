@@ -242,6 +242,52 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 ]
                 if not leg["warnings"]:
                     leg.pop("warnings", None)
+        # Apply only field edits explicitly changed and saved in the review gallery.
+        status_markers = {"WIN": "✅", "LOSS": "❌", "REFUND": "♻️"}
+        for review_key in sorted(item["review_keys"]):
+            field_corrections = (review_state.get(review_key, {}).get("field_corrections") or {})
+            for raw_index, fields in field_corrections.items():
+                try:
+                    leg_index = int(raw_index)
+                except (TypeError, ValueError):
+                    continue
+                legs = result.get("legs") or []
+                if not isinstance(fields, dict) or not 0 <= leg_index < len(legs):
+                    continue
+                leg = legs[leg_index]
+                for field in ("event", "selection", "odds", "stake", "reported_status"):
+                    if field not in fields:
+                        continue
+                    raw_value = str(fields[field] or "").strip()
+                    if field == "reported_status":
+                        value = raw_value if raw_value in status_markers else "unknown"
+                        leg["reported_status"] = value
+                        if value in status_markers:
+                            leg["reported_status_marker"] = status_markers[value]
+                        else:
+                            leg.pop("reported_status_marker", None)
+                    elif field == "odds" and raw_value:
+                        value = _decimal(raw_value)
+                        if value is None:
+                            leg.setdefault("warnings", []).append("invalid manually reviewed odds")
+                            continue
+                        leg[field] = value
+                    else:
+                        value = raw_value or None
+                        leg[field] = value
+                    leg.setdefault("evidence", {})[field] = {
+                        "source": "manual_review_field",
+                        "media_sha": None,
+                        "text": raw_value,
+                        "raw": raw_value,
+                    }
+        explicit_statuses = {leg.get("reported_status") for leg in result.get("legs") or []}
+        result["reported_status"] = (
+            next(iter(explicit_statuses))
+            if len(explicit_statuses) == 1 and next(iter(explicit_statuses)) in status_markers
+            else "unknown"
+        )
+
         result["source_message_count"] = len(item["saved_ids"])
         result["source_label"] = source
         result["source_message_url"] = f"https://t.me/{source.lstrip('@')}/{message_id}"
