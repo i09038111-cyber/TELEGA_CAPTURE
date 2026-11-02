@@ -295,10 +295,16 @@ def cupis_review_diagnostics(record: dict) -> dict:
     if not odds:
         missing.append("коэффициент")
     if not settled:
-        if not event:
-            missing.append("матч")
-        if not selection:
-            missing.append("исход")
+        source = re.sub(r"[^a-zа-я0-9]", "", str(
+            record.get("source_label") or record.get("source_chat_id") or ""
+        ).casefold())
+        if source == "infinitybets":
+            missing.append("статус")
+        else:
+            if not event:
+                missing.append("матч")
+            if not selection:
+                missing.append("исход")
     if status_conflict:
         missing.append("конфликт статуса")
     return {
