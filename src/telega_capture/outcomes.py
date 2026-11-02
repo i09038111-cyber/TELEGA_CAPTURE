@@ -20,6 +20,7 @@ _RULES: tuple[tuple[str, tuple[re.Pattern[str], ...]], ...] = (
     )),
     ("LOSS", (
         re.compile(r"🚫"),
+        re.compile(r"🔴"),
         re.compile(r"❌"),
         re.compile(r"❎"),
         re.compile(r"\bпроигрыш\b", re.IGNORECASE),
