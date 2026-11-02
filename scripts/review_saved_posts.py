@@ -510,10 +510,18 @@ def parsed_record_html(record: dict | None) -> str:
         "odds": "Коэффициент",
         "stake": "Сумма ставки",
     }
-    heading = (
-        "Ставка не распознана — заполните поля по тексту и скриншоту:"
-        if no_legs else "Распознавание сборщика — можно исправить поля:"
+    settled_status_only = is_status_odds_only_source(record) and any(
+        (leg.get("reported_status") or record.get("reported_status")) in {"WIN", "LOSS", "REFUND"}
+        for leg in legs
     )
+    if settled_status_only:
+        labels = {"odds": "Коэффициент"}
+        heading = "Статус распознан — проверьте только коэффициент:"
+    else:
+        heading = (
+            "Ставка не распознана — заполните поля по тексту и скриншоту:"
+            if no_legs else "Распознавание сборщика — можно исправить поля:"
+        )
     blocks = [f'<section class="parsed"><strong>{heading}</strong>']
     for index, leg in enumerate(legs):
         fields = []
@@ -524,14 +532,15 @@ def parsed_record_html(record: dict | None) -> str:
                 f'data-field="{name}" value="{value}" autocomplete="off"></label>'
             )
         status = str(leg.get("reported_status") or record.get("reported_status") or "")
-        options = ['<option value="">Статус не указан</option>']
-        for code, label in (("WIN", "WIN"), ("LOSS", "LOSS"), ("REFUND", "REFUND")):
-            selected = " selected" if status == code else ""
-            options.append(f'<option value="{code}"{selected}>{label}</option>')
-        fields.append(
-            f'<label>Явный статус<select class="review-field" data-leg-index="{index}" '
-            f'data-field="reported_status">{"".join(options)}</select></label>'
-        )
+        if not settled_status_only:
+            options = ['<option value="">Статус не указан</option>']
+            for code, label in (("WIN", "WIN"), ("LOSS", "LOSS"), ("REFUND", "REFUND")):
+                selected = " selected" if status == code else ""
+                options.append(f'<option value="{code}"{selected}>{label}</option>')
+            fields.append(
+                f'<label>Явный статус<select class="review-field" data-leg-index="{index}" '
+                f'data-field="reported_status">{"".join(options)}</select></label>'
+            )
         blocks.append(f'<fieldset><legend>Позиция {index + 1}</legend>{"".join(fields)}</fieldset>')
         warnings = [str(value) for value in leg.get("warnings") or []]
         if warnings:
