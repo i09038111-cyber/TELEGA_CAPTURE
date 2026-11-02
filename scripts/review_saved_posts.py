@@ -394,8 +394,9 @@ def parsed_record_html(record: dict | None) -> str:
     if not record:
         return ""
     legs = record.get("legs") or []
-    if not legs:
-        return '<section class="parsed"><strong>Распознанных ставок нет.</strong></section>'
+    no_legs = not legs
+    if no_legs:
+        legs = [{}]
 
     labels = {
         "event": "Матч/участник",
@@ -403,7 +404,11 @@ def parsed_record_html(record: dict | None) -> str:
         "odds": "Коэффициент",
         "stake": "Сумма ставки",
     }
-    blocks = ['<section class="parsed"><strong>Распознавание сборщика — можно исправить поля:</strong>']
+    heading = (
+        "Ставка не распознана — заполните поля по тексту и скриншоту:"
+        if no_legs else "Распознавание сборщика — можно исправить поля:"
+    )
+    blocks = [f'<section class="parsed"><strong>{heading}</strong>']
     for index, leg in enumerate(legs):
         fields = []
         for name, label in labels.items():
