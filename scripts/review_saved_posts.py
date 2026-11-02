@@ -274,14 +274,7 @@ def is_status_odds_only_source(record: dict) -> bool:
 
 def _status_and_odds_missing(record: dict) -> bool:
     legs = record.get("legs") or []
-    if not legs:
-        return True
-    return any(
-        not leg.get("odds")
-        or (leg.get("reported_status") or record.get("reported_status"))
-        not in {"WIN", "REFUND", "LOSS"}
-        for leg in legs
-    )
+    return not legs or any(not leg.get("odds") for leg in legs)
 
 
 def cupis_review_diagnostics(record: dict) -> dict:
@@ -289,13 +282,20 @@ def cupis_review_diagnostics(record: dict) -> dict:
     leg = legs[0] if legs else {}
     status = leg.get("reported_status") or record.get("reported_status")
     odds = leg.get("odds")
+    warnings = [str(w) for w in leg.get("warnings") or []]
+    status_conflict = any(
+        re.search(r"(?i)(?:conflicting.*status|conflicting outcome marker|статус.*конфликт)",
+                  warning)
+        for warning in warnings
+    )
     missing = []
-    if status not in {"WIN", "REFUND", "LOSS"}:
-        missing.append("статус")
+    if status_conflict:
+        missing.append("конфликт статуса")
     if not odds:
         missing.append("коэффициент")
     return {
-        "status": status if status in {"WIN", "REFUND", "LOSS"} else "не распознан",
+        "status": status if status in {"WIN", "REFUND", "LOSS"}
+        else ("конфликт маркеров" if status_conflict else "не указан — ожидает расчёта"),
         "odds": odds or "не распознан",
         "missing": missing,
     }
@@ -320,7 +320,7 @@ def has_unresolved_required_fields(record: dict | None) -> bool:
     if not record:
         return True
     if is_status_odds_only_source(record):
-        return _status_and_odds_missing(record)
+        return bool(cupis_review_diagnostics(record).get("missing"))
     if record.get("review_needed_fields"):
         return True
     return any(
