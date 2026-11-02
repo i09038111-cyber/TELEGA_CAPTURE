@@ -8,6 +8,7 @@ from typing import Any
 _RULES: tuple[tuple[str, tuple[re.Pattern[str], ...]], ...] = (
     ("WIN", (
         re.compile(r"✅"),
+        re.compile(r"✔\ufe0f?"),
         re.compile(r"🟩"),
         re.compile(r"\b(?:выигрыш|выйгрыш)\b", re.IGNORECASE),
         re.compile(r"\bпроход\b", re.IGNORECASE),
@@ -16,6 +17,7 @@ _RULES: tuple[tuple[str, tuple[re.Pattern[str], ...]], ...] = (
     )),
     ("REFUND", (
         re.compile(r"♻\ufe0f?"),
+        re.compile(r"🔄"),
         re.compile(r"\bвозврат\b", re.IGNORECASE),
     )),
     ("LOSS", (
