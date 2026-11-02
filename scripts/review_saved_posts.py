@@ -530,6 +530,9 @@ def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_id
     parsed_path = parsed_path.expanduser().resolve(strict=True)
     extra_review_ids = extra_review_ids or set()
     posts = ambiguous_posts(all_posts, parsed_path, state, extra_review_ids)
+    if not posts:
+        print("Неоднозначных карточек: 0; повторная галерея не открывается.", flush=True)
+        return
     files = {a["sha256"]: output / "media" / a["filename"] for p in posts for a in p.get("attachments", [])}
     if any(not p.is_file() or p.resolve().parent != (output / "media").resolve() for p in files.values()):
         raise ValueError("Вложение отсутствует или находится вне папки проекта")
