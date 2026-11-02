@@ -408,7 +408,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_panagea = norm(source) in {"d2anal", "panageabets"}
     is_cupis = norm(source) == "cupistrade"
     is_infinity = norm(source) == "infinitybets"
-    is_status_odds_only = is_cupis or is_infinity
+    is_kedikiim = norm(source) in {"kedikiim", "kedikiimkm"}
+    is_status_odds_only = is_cupis or is_infinity or is_kedikiim
     grouped: dict[int, dict] = {}
     review_state_path = review_state_path or posts_path.with_name("review_state.json")
     review_state = {}
@@ -915,7 +916,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         source_match,
                     )
                 compact_leg["evidence"]["odds"] = {
-                    "source": "infinity_caption_coefficient" if is_infinity else "cupis_explicit_coefficient",
+                    "source": ("infinity_caption_coefficient" if is_infinity else
+                               "kedikiim_explicit_coefficient" if is_kedikiim else
+                               "cupis_explicit_coefficient"),
                     "media_sha": None,
                     "text": source_match.group(0) if source_match else f"Кф: {coefficient}",
                     "raw": coefficient,
@@ -1151,7 +1154,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     export_lines.append(
                         f"{event_label} | {selection_label} | {odds_label}"
                     )
-        export_name = "INFINITY_BETS_STATUS_ODDS.txt" if is_infinity else "CUPIS_TRADE_STATUS_ODDS.txt"
+        export_name = (
+            "INFINITY_BETS_STATUS_ODDS.txt" if is_infinity else
+            "KEDIKIM_STATUS_ODDS.txt" if is_kedikiim else
+            "CUPIS_TRADE_STATUS_ODDS.txt"
+        )
         export_path = output.with_name(export_name)
         export_path.write_text(
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
