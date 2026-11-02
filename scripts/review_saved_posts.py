@@ -319,7 +319,7 @@ def needs_review(record: dict) -> bool:
             for leg in legs
             for warning in leg.get("warnings") or []
         )
-        return _status_and_odds_missing(record) or warnings
+        return bool(cupis_review_diagnostics(record).get("missing")) or warnings
     missing = any(not leg.get(field) for leg in legs for field in ("event", "selection", "odds"))
     warnings = any(leg.get("warnings") for leg in legs)
     return bool(record.get("review_needed") or record.get("review_needed_fields") or missing or warnings)
