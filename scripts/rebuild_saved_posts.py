@@ -314,6 +314,57 @@ def norm(value) -> str:
     return re.sub(r"[^a-zа-я0-9]", "", str(value or "").lower().replace("ё", "е"))
 
 
+def learn_reviewed_aliases(corrections: list[dict], raw_legs_by_id: dict[int, list[dict]]) -> dict[tuple[str, str], str]:
+    """Learn only repeated, unambiguous exact field corrections from reviewed posts."""
+    observations: dict[tuple[str, str], dict[str, dict]] = defaultdict(dict)
+    for correction in corrections:
+        if not correction.get("reviewed") or correction.get("source_message_id") is None:
+            continue
+        message_id = int(correction["source_message_id"])
+        index = int(correction.get("leg_index", 0))
+        raw_legs = raw_legs_by_id.get(message_id) or []
+        if index < 0 or index >= len(raw_legs):
+            continue
+        raw_leg = raw_legs[index]
+        fields = correction.get("fields") or {}
+        for field in ("event", "selection"):
+            raw_value = str(raw_leg.get(field) or "").strip()
+            corrected = str(fields.get(field) or "").strip()
+            raw_key, corrected_key = norm(raw_value), norm(corrected)
+            if not raw_key or not corrected_key or raw_key == corrected_key:
+                continue
+            key = (field, raw_key)
+            item = observations[key].setdefault(corrected_key, {"ids": set(), "value": corrected})
+            item["ids"].add(message_id)
+
+    aliases = {}
+    for (field, raw_key), targets in observations.items():
+        if len(targets) == 1:
+            target = next(iter(targets.values()))
+            if len(target["ids"]) >= 2:
+                aliases[(field, raw_key)] = target["value"]
+    return aliases
+
+
+def apply_reviewed_aliases(records: list[dict], aliases: dict[tuple[str, str], str]) -> int:
+    applied = 0
+    for record in records:
+        for leg in record.get("legs") or []:
+            for field in ("event", "selection"):
+                value = leg.get(field)
+                replacement = aliases.get((field, norm(value)))
+                if not value or not replacement:
+                    continue
+                leg[field] = replacement
+                leg.setdefault("evidence", {})[field] = {
+                    "source": "learned_reviewed_alias",
+                    "text": str(value),
+                    "raw": str(value),
+                }
+                applied += 1
+    return applied
+
+
 def deduplicate_legs(legs: list[dict]) -> tuple[list[dict], int]:
     """Collapse only complete exact repeats; incomplete fragments are not duplicates."""
     result = []
@@ -464,6 +515,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if correction.get("reviewed") and correction.get("source_message_id") is not None:
             reviewed_legs[int(correction["source_message_id"])].add(int(correction.get("leg_index", 0)))
     results = []
+    raw_legs_by_id: dict[int, list[dict]] = {}
     for message_id, item in sorted(grouped.items()):
         parse_texts = item["texts"]
         parse_blocks = list(item["blocks"].values())
@@ -520,6 +572,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 ]
                 if not leg["warnings"]:
                     leg.pop("warnings", None)
+        raw_legs_by_id[message_id] = [dict(leg) for leg in result.get("legs") or []]
         # Apply only field edits explicitly changed and saved in the review gallery.
         status_markers = {"WIN": "✅", "LOSS": "❌", "REFUND": "♻️"}
         for review_key in sorted(item["review_keys"]):
@@ -944,6 +997,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             result["ticket_structure_evidence"] = "Status-only channel export: explicit status and coefficient"
         results.append(result)
 
+    learned_aliases = learn_reviewed_aliases(corrections, raw_legs_by_id)
+    learned_aliases_applied = apply_reviewed_aliases(results, learned_aliases)
+
     by_id = {item["source_message_id"]: item for item in results}
     linked = 0
     unmatched_updates = []
@@ -1250,6 +1306,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         "records_needing_review": sum(item["review_needed"] for item in bets),
         "unresolved_bet_fields": sum(len(item["review_needed_fields"]) for item in bets),
         "output": str(output),
+        "learned_aliases": len(learned_aliases),
+        "learned_aliases_applied": learned_aliases_applied,
     }
 
 
