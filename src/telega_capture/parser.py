@@ -25,7 +25,7 @@ _MARKET_HEADER = re.compile(
     r"индивидуальный\s+тотал(?:\s*[12](?:-го)?)?|специальные\s+ставки)\s*[\^⌃⌄v]*"
 )
 _PAIR = re.compile(
-    r"(?P<left>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() -]{2,}?)\s*(?P<separator>[-–—➖]|\bvs\.?\b|\bпротив\b)\s*"
+    r"(?P<left>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() -]{2,}?)\s*(?P<separator>\s+[-–—]\s+|\bvs\.?\b|\bпротив\b)\s*"
     r"(?P<right>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() -]{2,})",
     re.IGNORECASE,
 )
@@ -243,6 +243,16 @@ def _pair_in_line(line: str) -> str | None:
     line = re.sub(r"(?<!\w)@\s*[A-Za-z0-9_]+", " ", line)
     line = re.sub(r"[®©]", " ", line)
     line = re.sub(r"(?i)(?<![A-Za-z])(?:w|é)(?=\s+[А-Яа-яЁё])", "", line)
+    if "➖" in line:
+        left_raw, right_raw = line.split("➖", 1)
+        left_raw = re.split(r"[•|｜«»]", left_raw)[-1]
+        right_raw = re.split(r"[•|｜«»]", right_raw)[0]
+        left = _clean_team_name(left_raw)
+        right = _clean_team_name(right_raw)
+        if left and right:
+            event = f"{left} - {right}"
+            if _plausible_event_pair(event):
+                return event
     segments = re.split(r"[|｜]", line)
     for segment in reversed(segments):
         segment = re.sub(r"^\s*(?:[@®©]\s*)?(?:\(\s*\d{1,2}\s*\)\s*|\d{1,2}:\d{1,2}\s*)+", "", segment.strip())
