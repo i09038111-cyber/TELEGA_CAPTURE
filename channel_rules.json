@@ -23,7 +23,10 @@
       "feedback_store": "learned-corrections/tteliteseries.jsonl",
       "feedback_policy": "persist_confirmed_fields_and_reapply_by_source_message_id",
       "rule_evidence": "reviewed screenshots and confirmed corrections",
-      "requires_review_when_odds_ambiguous": true
+      "requires_review_when_odds_ambiguous": true,
+      "settled_review_fields": [
+        "odds"
+      ]
     }
   }
 }
