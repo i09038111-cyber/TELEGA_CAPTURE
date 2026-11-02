@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "channels": {
+    "tteliteseries": {
+      "source": "@tt_eliteseries",
+      "result_mode": "status_odds_only_when_status_visible",
+      "status_markers": {
+        "✅": "WIN",
+        "☑": "WIN",
+        "✔": "WIN",
+        "⛔": "LOSS"
+      },
+      "settled_fields": [
+        "reported_status",
+        "odds"
+      ],
+      "unsettled_fields": [
+        "event",
+        "selection",
+        "odds"
+      ],
+      "odds_strategy": "selected_light_market_cell_right_edge",
+      "feedback_store": "learned-corrections/tteliteseries.jsonl",
+      "feedback_policy": "persist_confirmed_fields_and_reapply_by_source_message_id",
+      "rule_evidence": "reviewed screenshots and confirmed corrections",
+      "requires_review_when_odds_ambiguous": true
+    }
+  }
+}
