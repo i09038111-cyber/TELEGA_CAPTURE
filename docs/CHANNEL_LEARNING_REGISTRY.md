@@ -1,0 +1,43 @@
+# TELEGA_CAPTURE channel learning registry
+
+This file is the source-of-truth index for channel-specific parsing behavior and reviewed correction archives. Update it whenever a channel rule or correction archive changes.
+
+## Channel rules
+
+| Channel | Required output | Stored behavior |
+|---|---|---|
+| `@solovyev_project` | Match, selection, odds, stake when present, status when explicit; preserve express parent/legs | Reviewed correction archives are loaded by source prefix, including the audit archive. Outcomes are linked to original bets instead of exported as new bets. |
+| `@rvatbukov` | Match, selection, odds when shown, explicit status | Per-post reviewed corrections are loaded. Ignore OCR board fragments and possible winnings. |
+| `@panageabets` / `@d2anal` | Match, selection, odds, stake | `Nu`/unit amounts convert at 1 unit = 500 RUB; bracketed numbers remain odds. |
+| `@cupistrade` | If settled: status and odds; otherwise: match, selection, odds | Keep unsettled picks complete for later calculation. |
+| `@infinitybets` | Status and odds | Read status markers and odds from the post/caption; no event fields in this channel's export. |
+| `@vseprosportvip` | Match, selection, odds | Export the requested pick fields. |
+| `@vplyuse_alexpigarev` | Match, selection, odds | Keep express parent and legs distinct; do not treat legs as independent singles. |
+| `@kedikiim` | Match, selection, odds, visible status | Stake and ticket structure are not required. Drop empty OCR legs; never reopen a card marked `correct`. |
+
+## Reviewed correction archives
+
+These are versioned in `reviewed-corrections/` and loaded automatically by channel source prefix:
+
+- `solovyev_project.jsonl`: 84 reviewed correction records.
+- `solovyev_project_audit.jsonl`: 52 audit correction records.
+- `rvatbukov.jsonl`: 24 reviewed correction records.
+- `vseprosportvip.jsonl`: 1 reviewed correction record.
+
+The Oleg audit archive is included automatically along with the main archive. Correction records are keyed by original Telegram message ID and leg index; they are not discarded when parser rules change.
+
+## Learning from new reviews
+
+- Clicking “Проверено” persists that channel's confirmed fields in a per-channel `learned-corrections-<source>.jsonl` file under the MTProto output root.
+- The review command backfills verified reviews from sibling channel folders that contain `saved_posts.json`, `review_state.json`, and `rebuilt.jsonl`.
+- The rebuild derives an automatic field alias only when the same exact event/selection correction is confirmed on at least two distinct source posts and points to one target. Conflicting or one-off corrections are not generalized.
+- Explicit reviewed corrections always take precedence over learned aliases.
+- This is auditable rule-based learning, not model fine-tuning. Keep uncertain cases in the review gallery.
+
+## Capture/export conventions
+
+- Read saved posts from Telegram “Избранное” through MTProto.
+- Keep channel datasets separate.
+- Text exports use a blank line between records.
+- Do not export potential winnings.
+- Show the user only unresolved ambiguities.
