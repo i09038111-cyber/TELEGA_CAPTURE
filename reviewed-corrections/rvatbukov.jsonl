@@ -1,3 +1,24 @@
+{"source_message_id":7545,"leg_index":0,"reviewed":true,"fields":{"event":"Голден Стэйт - Атланта","selection":"Ф2 (+2.5)","odds":"1.90","reported_status":"LOSS"}}
+{"source_message_id":7546,"leg_index":0,"reviewed":true,"fields":{"event":"Авангард - Трактор","selection":"Авангард ИТБ 3.5","odds":null,"reported_status":"LOSS"}}
+{"source_message_id":7547,"leg_index":0,"reviewed":true,"fields":{"event":"Сеси - Маккензи","selection":"ТМ 172.5","odds":"1.85","reported_status":"WIN"}}
+{"source_message_id":7548,"leg_index":0,"reviewed":true,"fields":{"event":"Голден Стэйт - Атланта","selection":"П2","odds":"2.11","reported_status":"WIN"}}
+{"source_message_id":7551,"leg_index":0,"reviewed":true,"fields":{"event":"Нью-Йорк Никс - Филадельфия","selection":"Никс ИТБ 118.5","odds":"1.934","reported_status":"LOSS"}}
+{"source_message_id":7552,"leg_index":0,"reviewed":true,"fields":{"event":"Авангард - Нефтехимик","selection":"Авангард ИТБ 3.5","odds":null,"reported_status":"LOSS"}}
+{"source_message_id":7553,"leg_index":0,"reviewed":true,"fields":{"event":"Милуоки - Чикаго","selection":"П1 (лайв)","odds":"1.80","reported_status":"LOSS"}}
+{"source_message_id":7554,"leg_index":0,"reviewed":true,"fields":{"event":"Бостон - Нью-Йорк","selection":"Нью-Йорк ИТБ 109.5","odds":"2.010","reported_status":"unknown"}}
+{"source_message_id":7555,"leg_index":0,"reviewed":true,"fields":{"event":"Юта - Нью-Орлеан","selection":"Нью-Орлеан ИТБ 119.5","odds":"1.95","reported_status":"unknown"}}
+{"source_message_id":7556,"leg_index":0,"reviewed":true,"fields":{"event":"Корабелка - Динамо Метар","selection":"Ф1 (-15.5)","odds":"1.92","reported_status":"WIN"}}
+{"source_message_id":7557,"leg_index":0,"reviewed":true,"fields":{"event":"Фенербахче - Эджзаджибаши","selection":"Фенербахче Ф (-7.5)","odds":null,"reported_status":"LOSS"}}
+{"source_message_id":7558,"leg_index":0,"reviewed":true,"fields":{"event":"Динамо Москва - Авангард","selection":"Авангард ИТБ 2.5","odds":"2.10","reported_status":"unknown"}}
+{"source_message_id":7559,"leg_index":6,"reviewed":true,"fields":{"event":"Динамо Москва - Авангард Омск","selection":"Авангард ИТБ2 (1.5)","odds":"4.50","reported_status":"unknown"}}
+{"source_message_id":7561,"leg_index":1,"reviewed":true,"fields":{"event":"Динамо Москва - Авангард Омск","selection":"Победа с учётом ОТ и буллитов (К2)","odds":"1.90","reported_status":"unknown"}}
+{"source_message_id":7563,"leg_index":0,"reviewed":true,"fields":{"event":"Голден Стэйт - Атланта","selection":"П2","odds":"1.925","reported_status":"LOSS"}}
+{"source_message_id":7564,"leg_index":0,"reviewed":true,"fields":{"event":"Лейкерс - Портленд","selection":"Портленд ИТБ 116.5","odds":"2.02","reported_status":"WIN"}}
+{"source_message_id":7566,"leg_index":0,"reviewed":true,"fields":{"event":"Енисей - Динамо Новосибирск","selection":"Динамо Новосибирск ИТБ 65.5","odds":"1.85","reported_status":"LOSS"}}
+{"source_message_id":7567,"leg_index":0,"reviewed":true,"fields":{"event":"Ак Барс - Авангард","selection":"Авангард ИТБ 2.5","odds":"2.15","reported_status":"WIN"}}
+{"source_message_id":7569,"leg_index":0,"reviewed":true,"fields":{"event":"Скандиччи - Новара","selection":"Новара Ф (+1.5) по партиям","odds":"1.729","reported_status":"WIN"}}
+{"source_message_id":7570,"leg_index":0,"reviewed":true,"fields":{"event":"Дженоа - Ювентус","selection":"Ювентус ИТБ 1.5","odds":"2.23","reported_status":"LOSS"}}
+{"source_message_id":7572,"leg_index":0,"reviewed":true,"fields":{"event":"Прайя - Баруэри","selection":"Ф1 (-2.5) по партиям","odds":"1.757","reported_status":"WIN"}}
 {"source_message_id":7574,"leg_index":0,"reviewed":true,"fields":{"event":"Миннесота - Клипперс","selection":"П1","odds":"1.35","reported_status":"unknown","record_type":"bookmaker_slip"}}
-{"source_message_id":7574,"leg_index":2,"reviewed":true,"fields":{"event":"Голден Стейт - Лейкерс","selection":"Лейкерс ИТБ 117.5","odds":"1.75","stake":null,"reported_status":"LOSS","ticket_total_odds":"2.36","record_type":"bookmaker_slip"}}
+{"source_message_id":7574,"leg_index":2,"reviewed":true,"fields":{"event":"Голден Стэйт - Лейкерс","selection":"Лейкерс ИТБ 117.5","odds":"1.75","stake":null,"reported_status":"LOSS","ticket_total_odds":"2.36","record_type":"bookmaker_slip"}}
 {"source_message_id":7575,"leg_index":0,"reviewed":true,"fields":{"event":"Протон - Динамо Краснодар","selection":"ТБ 181.5","odds":"1.88","reported_status":"LOSS","record_type":"tip_card"}}
