@@ -1071,8 +1071,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             if len(statuses) > 1:
                 compact_leg["warnings"].append("conflicting status markers")
             if status not in MARKERS and not is_infinity:
-                compact_leg["event"] = full_event
-                compact_leg["selection"] = full_selection
+                fallback_fields = channel_rule.get("unsettled_fields") or ["event", "selection"]
+                if "event" in fallback_fields:
+                    compact_leg["event"] = full_event
+                if "selection" in fallback_fields:
+                    compact_leg["selection"] = full_selection
             result["legs"] = [compact_leg]
             result["reported_status"] = status if status in MARKERS else "unknown"
             if status in MARKERS:
