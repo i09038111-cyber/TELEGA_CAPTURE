@@ -444,7 +444,7 @@ figure{margin:12px 0}img,video{max-width:100%;max-height:75vh;display:block;marg
 button{padding:10px 14px;margin:8px 8px 0 0}.parsed{border:1px solid #596779;border-radius:8px;padding:10px;margin:12px 0}.parsed fieldset{border:1px solid #596779;border-radius:8px;margin:10px 0;padding:10px}.parsed label{display:block;margin:8px 0}.parsed input,.parsed select{display:block;width:100%;box-sizing:border-box;padding:9px;margin-top:4px;font:inherit}.warning{color:#ffcc66}a{color:#82b7ff}.actions{margin-top:8px}.ocr-print{display:none}
 @media print{body{max-width:none;padding:0;background:white;color:black}.post{break-inside:avoid;page-break-after:always;border:0;border-bottom:1px solid #777;border-radius:0;margin:0;padding:8mm}.actions,.export{display:none}a{color:black;text-decoration:none}img{max-height:58vh}textarea.ocr{display:none}.ocr-print{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:10pt monospace;border:1px solid #aaa;padding:5mm}}
 </style><h1 class="export">Неоднозначные ставки</h1><p class="export">Показаны карточки с неоднозначными ставками и посты, связанные с несопоставленными отчётами. Каждый пост открыт целиком со всеми вложениями.</p><button class="export" onclick="window.open('/print','_blank')">Открыть страницу экспорта PDF</button><p class="export">Осталось карточек: <span id="remaining">__COUNT__</span></p>__CARDS__
-<script>document.querySelectorAll('.review-field').forEach(x=>{x.addEventListener('input',()=>x.dataset.dirty='1');x.addEventListener('change',()=>x.dataset.dirty='1')});async function saveReview(button,status){const post=button.closest('.post'),ocr={},field_corrections={};post.querySelectorAll('textarea.ocr').forEach(x=>ocr[x.dataset.sha]=x.value);post.querySelectorAll('.review-field[data-dirty="1"]').forEach(x=>{const i=x.dataset.legIndex;field_corrections[i]??={};field_corrections[i][x.dataset.field]=x.value.trim()});try{let r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Gallery-Token':'__TOKEN__'},body:JSON.stringify({key:post.dataset.key,status,ocr_corrections:ocr,field_corrections})});if(!r.ok)throw Error(r.status);post.dataset.status=status;post.querySelector('.status').textContent=status==='correct'?'Проверено':'Нужны изменения';if(status==='correct'){post.remove();document.getElementById('remaining').textContent=document.querySelectorAll('.post').length;}}catch(e){alert('Не удалось сохранить проверку: '+e.message)}}</script></html>"""
+<script>document.querySelectorAll('.review-field').forEach(x=>{x.addEventListener('input',()=>x.dataset.dirty='1');x.addEventListener('change',()=>x.dataset.dirty='1')});async function saveReview(button,status){const post=button.closest('.post'),ocr={},field_corrections={};post.querySelectorAll('textarea.ocr').forEach(x=>ocr[x.dataset.sha]=x.value);post.querySelectorAll('.review-field[data-dirty="1"]').forEach(x=>{const i=x.dataset.legIndex;field_corrections[i]??={};field_corrections[i][x.dataset.field]=x.value.trim()});try{let r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Gallery-Token':'__TOKEN__'},body:JSON.stringify({key:post.dataset.key,status,ocr_corrections:ocr,field_corrections})});if(!r.ok){const detail=await r.text();throw Error(r.status+': '+detail)}post.dataset.status=status;post.querySelector('.status').textContent=status==='correct'?'Проверено':'Нужны изменения';if(status==='correct'){post.remove();document.getElementById('remaining').textContent=document.querySelectorAll('.post').length;}}catch(e){alert('Не удалось сохранить проверку: '+e.message)}}</script></html>"""
     cards = [make_post_card(post, review_map.get(post["key"], {}), i, source) for i, post in enumerate(posts, 1)]
     content = "".join(cards) if cards else '<p class="empty">Неоднозначных карточек нет.</p>'
     return page.replace("__COUNT__", str(len(posts))).replace("__CARDS__", content).replace("__TOKEN__", token).encode("utf-8")
@@ -600,14 +600,21 @@ def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_id
                 atomic_json(state_path, state)
                 # Rebuild the candidate file immediately so a saved gallery edit
                 # is reflected in the export without another Telegram collection.
-                rebuild_saved_posts(
-                    output / "saved_posts.json",
-                    parsed_path,
-                    parsed_path if parsed_path.exists() else None,
-                    corrections_path or [],
-                    source,
-                    state_path,
-                )
+                try:
+                    rebuild_saved_posts(
+                        output / "saved_posts.json",
+                        parsed_path,
+                        parsed_path if parsed_path.exists() else None,
+                        corrections_path or [],
+                        source,
+                        state_path,
+                    )
+                except Exception as exc:
+                    message = f"Проверка сохранена, но пересборка не выполнена: {exc}"
+                    print(message, flush=True)
+                    payload = message.encode("utf-8")
+                    self.send_response(500); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+                    return
                 payload = b"OK"
                 self.send_response(200); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
             except Exception as exc:
