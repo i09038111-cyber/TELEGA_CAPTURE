@@ -135,6 +135,38 @@ def _apply_panagea_units(result: dict, units: list[tuple[str, str]]) -> None:
         result.setdefault("evidence", {})["stake"] = legs[0]["evidence"]["stake"]
 
 
+def _clean_panagea_result(result: dict) -> None:
+    """Remove OCR/commentary artifacts specific to Panagea text-list posts."""
+    commentary_event = re.compile(
+        r"(?i)\\b(?:как\\s+обычно|бейсбольчик|плей\\s*[-–—]?\\s*офф)\\b"
+    )
+    currency_noise = re.compile(
+        r"(?i)[,;]?\\s*\\d[\\d \\u00a0]*(?:rub|руб(?:лей|ля|ль)?\\b)"
+    )
+    for leg in result.get("legs") or []:
+        event = str(leg.get("event") or "")
+        if event and commentary_event.search(event):
+            leg["event"] = None
+            (leg.get("evidence") or {}).pop("event", None)
+            leg.setdefault("warnings", []).append(
+                "possible Panagea commentary misread as event"
+            )
+
+        selection = str(leg.get("selection") or "")
+        cleaned = currency_noise.sub("", selection)
+        cleaned = re.sub(r"\\s*\\[\\s*\\]\\s*@?\\s*$", "", cleaned)
+        cleaned = re.sub(r"\\s+@\\s*$", "", cleaned)
+        cleaned = re.sub(r"\\s{2,}", " ", cleaned).strip(" ,;|")
+        if cleaned and cleaned != selection:
+            leg["selection"] = cleaned
+            leg.setdefault("evidence", {})["selection"] = {
+                "source": "panagea_market_cleanup",
+                "media_sha": None,
+                "text": selection,
+                "raw": cleaned,
+            }
+
+
 
 def _decimal(value) -> str | None:
     """Normalize a manually reviewed decimal value for JSON output."""
@@ -646,6 +678,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
         if is_panagea:
             _apply_panagea_units(result, panagea_units)
+            _clean_panagea_result(result)
 
         result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
         if duplicate_count:
