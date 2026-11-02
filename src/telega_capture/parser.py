@@ -19,6 +19,11 @@ _MARKET = re.compile(
     r"каждая\s+команда\s+забь[её]т|\b(?:больше|меньше)\s*\(|>\s*\d)",
     re.IGNORECASE,
 )
+_MARKET_HEADER = re.compile(
+    r"(?i)(?:исходы|двойные\s+шансы|фора(?:\s*[12])?|"
+    r"тотал(?:\s+команды\s*[-–—]\s*гейм)?|"
+    r"индивидуальный\s+тотал(?:\s*[12](?:-го)?)?|специальные\s+ставки)\s*[\^⌃⌄v]*"
+)
 _PAIR = re.compile(
     r"(?P<left>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() -]{2,}?)\s*(?P<separator>[-–—]|\bvs\.?\b|\bпротив\b)\s*"
     r"(?P<right>[A-Za-zА-Яа-яЁёÀ-ž0-9.'’() -]{2,})",
@@ -279,6 +284,10 @@ def _market_lines(lines: list[str]) -> list[tuple[int, str]]:
     found = []
     for index, raw_line in enumerate(lines):
         line = raw_line.strip()
+        # Bookmaker odds tables contain market-family headings that are not picks.
+        # Do not turn them into duplicate bets next to the channel's text selection.
+        if _MARKET_HEADER.fullmatch(line):
+            continue
         # OCR can mistake a stake/return row for a market because it contains
         # the greater-than glyph, e.g. "1500 >35 900".
         if re.fullmatch(r"\s*\d[\d .,:]*\s*(?:→|->|[-–—]|>)\s*\d[\d .,:]*\s*(?:[A-Za-zА-Яа-я]{1,4})?\s*", line):
