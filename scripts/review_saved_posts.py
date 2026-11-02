@@ -75,6 +75,21 @@ def persist_confirmed_corrections(path: Path, parsed_path: Path, posts: list[dic
             for name, value in fields.items():
                 if name in {"event", "selection", "odds", "stake", "reported_status"}:
                     legs[index][name] = value.strip() or None
+    image_examples = [
+        {
+            "media_sha": attachment.get("sha256"),
+            "ocr_text": attachment.get("ocr_text") or "",
+            "ocr_alternates": [
+                str(alt.get("text") or "")
+                for alt in attachment.get("ocr_alternates") or []
+                if isinstance(alt, dict) and alt.get("text")
+            ],
+            "highlighted_odds": attachment.get("highlighted_odds"),
+        }
+        for attachment in post.get("attachments") or []
+        if str(attachment.get("mime") or "").startswith("image/")
+        and attachment.get("sha256")
+    ]
     existing = load_jsonl(path) if path.exists() else []
     by_index = {
         int(item.get("leg_index", 0)): item
@@ -99,11 +114,17 @@ def persist_confirmed_corrections(path: Path, parsed_path: Path, posts: list[dic
             "leg_index": index,
             "reviewed": True,
             "fields": fields,
+            "learning_evidence": image_examples,
         })
     atomic_jsonl(path, kept)
 
-
 def learned_corrections_path(output: Path, source: str) -> Path:
+    rule = get_channel_rule(source)
+    configured = rule.get("feedback_store")
+    if configured:
+        relative = Path(str(configured))
+        if not relative.is_absolute() and ".." not in relative.parts:
+            return output.parent / relative
     channel = re.sub(r"[^a-z0-9_-]", "", source.lstrip("@").casefold()) or "channel"
     return output.parent / "learned-corrections" / f"{channel}.jsonl"
 
@@ -612,14 +633,20 @@ def parsed_record_html(record: dict | None) -> str:
         "odds": "Коэффициент",
         "stake": "Сумма ставки",
     }
+    source = record.get("source_label") or record.get("source_chat_id") or ""
+    rule = get_channel_rule(source)
     settled_status_only = is_status_odds_only_source(record) and any(
         (leg.get("reported_status") or record.get("reported_status")) in {"WIN", "LOSS", "REFUND"}
         for leg in legs
     )
     if settled_status_only:
-        labels = {"odds": "Коэффициент"}
+        required = rule.get("settled_review_fields") or ["odds"]
+        labels = {name: labels[name] for name in required if name in labels}
         heading = "Статус распознан — проверьте только коэффициент:"
     else:
+        if is_status_odds_only_source(record):
+            required = rule.get("unsettled_fields") or ["event", "selection", "odds"]
+            labels = {name: labels[name] for name in required if name in labels}
         heading = (
             "Ставка не распознана — заполните поля по тексту и скриншоту:"
             if no_legs else "Распознавание сборщика — можно исправить поля:"
