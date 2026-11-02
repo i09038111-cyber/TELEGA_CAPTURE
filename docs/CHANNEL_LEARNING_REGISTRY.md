@@ -11,7 +11,7 @@ This file is the source-of-truth index for channel-specific parsing behavior and
 | `@panageabets` / `@d2anal` | Match, selection, odds, stake | `Nu`/unit amounts convert at 1 unit = 500 RUB; bracketed numbers remain odds. |
 | `@cupistrade` | If settled: status and odds; otherwise: match, selection, odds | Keep unsettled picks complete for later calculation. |
 | `@infinitybets` | Status and odds | Read status markers and odds from the post/caption; no event fields in this channel's export. |
-| `@tt_eliteseries` | If status is visible: status and odds only; otherwise: match, selection and odds | Green `✅` means win; `⛔` means loss. OCR the coefficient inside a single orange selection frame; if it is not unique, retain only the ambiguous coefficient for review. |
+| `@tt_eliteseries` | If status is visible: status and odds only; otherwise: match, selection and odds | Green `✅` means win; `⛔` means loss. Find the selected light-colored market cell on the dark screenshot and OCR its right-side coefficient; if it is not unique, retain only the ambiguous coefficient for review. |
 | `@vseprosportvip` | Match, selection, odds | Export the requested pick fields. |
 | `@vplyuse_alexpigarev` | Match, selection, odds | Export `ОДИНАРЫ` and `ЭКСПРЕССЫ` separately; retain each express parent coefficient and its numbered legs. Stake is not required. |
 | `@kedikiim` | Match, selection, odds, visible status | Stake and ticket structure are not required. Drop empty OCR legs; never reopen a card marked `correct`. |
