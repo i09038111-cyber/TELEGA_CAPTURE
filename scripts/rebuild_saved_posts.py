@@ -796,7 +796,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 export_lines.append(f"{status_label} | {odds_label}")
         export_path = output.with_name("CUPIS_TRADE_STATUS_ODDS.txt")
         export_path.write_text(
-            "\\n\\n".join(export_lines) + ("\\n" if export_lines else ""),
+            "\n\n".join(export_lines) + ("\n" if export_lines else ""),
             encoding="utf-8",
         )
 
