@@ -589,8 +589,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 }
             if len(coefficient_values) > 1:
                 compact_leg["warnings"].append("conflicting explicit CUPIS coefficients")
-            if not status:
-                compact_leg["warnings"].append("missing or conflicting CUPIS status")
+            if len(statuses) > 1:
+                compact_leg["warnings"].append("conflicting CUPIS status markers")
             result["legs"] = [compact_leg]
             result["record_type"] = "tip_card"
             result["ticket_structure"] = "single"
@@ -716,8 +716,6 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for leg in item["legs"]:
                     if not leg.get("odds"):
                         missing.append("odds")
-                    if (leg.get("reported_status") or item.get("reported_status")) not in MARKERS:
-                        missing.append("reported_status")
                 relevant_warnings = any(
                     re.search(r"(?i)(?:odds|коэф|коэффициент|outcome marker|статус|результат)",
                               str(warning))
@@ -725,6 +723,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     for warning in leg.get("warnings") or []
                 )
                 item["review_needed"] = bool(missing or relevant_warnings)
+                if any("conflicting CUPIS status markers" in (leg.get("warnings") or [])
+                       for leg in item["legs"]):
+                    missing.append("reported_status")
                 item["review_needed_fields"] = sorted(set(missing))
                 bets.append(item)
                 continue
