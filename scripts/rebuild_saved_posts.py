@@ -511,7 +511,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         if not warning.startswith("conflicting primary/alternate OCR odds:")
                     ]
 
-        # Never infer a selection coefficient from stake and payout.\n\n        result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
+        # Never infer a selection coefficient from stake and payout.
+
+        result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
         if duplicate_count:
             result.setdefault("warnings", []).append(
                 f"collapsed {duplicate_count} repeated OCR leg(s) within this source post"
