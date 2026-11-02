@@ -460,6 +460,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         raise ValueError("saved_posts.json must contain a list")
 
     is_vseprosport = source.lstrip("@").casefold() == "vseprosportvip"
+    is_vplus = norm(source) in {"vplyusealexpigarev", "vplyuse"}
+    is_rvatbukov = norm(source) == "rvatbukov"
     is_panagea = norm(source) in {"d2anal", "panageabets"}
     is_cupis = norm(source) == "cupistrade"
     is_infinity = norm(source) == "infinitybets"
@@ -1151,9 +1153,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 continue
             missing = sorted({field for leg in item["legs"] for field in ("event", "selection", "odds")
                               if not leg.get(field)})
-            if not is_vseprosport and not is_kedikiim:
-                if item.get("ticket_structure") == "unknown":
-                    missing.append("ticket_structure")
+            if not (is_vseprosport or is_kedikiim) and item.get("ticket_structure") == "unknown":
+                missing.append("ticket_structure")
+            if not (is_vseprosport or is_kedikiim or is_vplus or is_rvatbukov):
                 if item.get("ticket_structure") == "express" and not item.get("stake"):
                     missing.append("stake")
                 if item.get("ticket_structure") == "independent_singles" and any(
@@ -1227,6 +1229,44 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         export_path = output.with_name(export_name)
         export_path.write_text(
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
+            encoding="utf-8",
+        )
+
+    if is_vplus:
+        single_lines = []
+        express_blocks = []
+        express_number = 0
+        for item in bets:
+            legs = item.get("legs") or []
+            if not legs:
+                continue
+            if item.get("ticket_structure") == "express":
+                formatted_legs = [
+                    f"Плечо {index}: {leg.get('event')} | {leg.get('selection')} | {leg.get('odds')}"
+                    for index, leg in enumerate(legs, 1)
+                    if leg.get("event") and leg.get("selection") and leg.get("odds")
+                ]
+                if len(formatted_legs) != len(legs):
+                    continue
+                express_number += 1
+                total_odds = item.get("total_odds") or "не указан"
+                express_blocks.append(
+                    f"ЭКСПРЕСС {express_number} — общий коэффициент купона: {total_odds}\n\n"
+                    + "\n".join(formatted_legs)
+                )
+            else:
+                for leg in legs:
+                    if leg.get("event") and leg.get("selection") and leg.get("odds"):
+                        single_lines.append(
+                            f"{leg['event']} | {leg['selection']} | {leg['odds']}"
+                        )
+        sections = []
+        if single_lines:
+            sections.append("ОДИНАРЫ\n\n" + "\n\n".join(single_lines))
+        if express_blocks:
+            sections.append("ЭКСПРЕССЫ\n\n" + "\n\n".join(express_blocks))
+        output.with_name("VPLYUSE_ALEXPIGAREV_PICKS.txt").write_text(
+            "\n\n".join(sections) + ("\n" if sections else ""),
             encoding="utf-8",
         )
 
