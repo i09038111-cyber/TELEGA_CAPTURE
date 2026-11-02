@@ -465,8 +465,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_panagea = norm(source) in {"d2anal", "panageabets"}
     is_cupis = norm(source) == "cupistrade"
     is_infinity = norm(source) == "infinitybets"
+    is_tt_elite = norm(source) == "tteliteseries"
     is_kedikiim = norm(source) in {"kedikiim", "kedikiimkm"}
-    is_status_odds_only = is_cupis or is_infinity
+    is_status_odds_only = is_cupis or is_infinity or is_tt_elite
     grouped: dict[int, dict] = {}
     review_state_path = review_state_path or posts_path.with_name("review_state.json")
     review_state = {}
@@ -1223,6 +1224,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     )
         export_name = (
             "INFINITY_BETS_STATUS_ODDS.txt" if is_infinity else
+            "TT_ELITE_STATUS_ODDS.txt" if is_tt_elite else
             "KEDIKIM_STATUS_ODDS.txt" if is_kedikiim else
             "CUPIS_TRADE_STATUS_ODDS.txt"
         )
