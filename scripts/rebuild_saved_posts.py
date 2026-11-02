@@ -21,7 +21,7 @@ REUSABLE_FIELDS = ("event", "selection", "odds", "stake", "event_time_raw")
 def _is_match_time_text(value: object) -> bool:
     text = str(value or "")
     return bool(re.search(
-        r"(?i)\\bв\\s+\\d{1,2}(?::\\d{2})?\\s*[-–—]?\\s*(?:по\\s*)?мск\\b",
+        r"(?i)\bв\s+\d{1,2}(?::\d{2})?\s*[-–—]?\s*(?:по\s*)?мск\b",
         text,
     ))
 
