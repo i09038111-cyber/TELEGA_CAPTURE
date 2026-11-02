@@ -29,6 +29,8 @@ The Oleg audit archive is included automatically along with the main archive. Co
 
 ## Learning from new reviews
 
+- TT Elite's 2026-11-02 verified export is archived at `training-examples/tt_eliteseries_2026-11-02.jsonl`: 26 status/odds examples (15 wins, 11 losses). It is an output-format reference only; it has no source message IDs or image hashes and is not used to assign odds to posts.
+
 - Clicking “Проверено” persists that channel's confirmed fields in a per-channel `learned-corrections-<source>.jsonl` file under the MTProto output root.
 - The review command backfills verified reviews from sibling channel folders that contain `saved_posts.json`, `review_state.json`, and `rebuilt.jsonl`.
 - The rebuild derives an automatic field alias only when the same exact event/selection correction is confirmed on at least two distinct source posts and points to one target. Conflicting or one-off corrections are not generalized.
