@@ -140,6 +140,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
     is_vseprosport = source.lstrip("@").casefold() == "vseprosportvip"
     is_cupis = norm(source) == "cupistrade"
+    is_infinity = norm(source) == "infinitybets"
+    is_status_odds_only = is_cupis or is_infinity
     grouped: dict[int, dict] = {}
     review_state_path = review_state_path or posts_path.with_name("review_state.json")
     review_state = {}
@@ -506,9 +508,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         elif structure == "unknown":
             result.setdefault("warnings", []).append("coupon structure is unresolved")
 
-        if is_cupis:
-            # CUPIS posts contribute only their own marked status and explicit
-            # coefficient. Bookmaker-market OCR is not a prediction coefficient.
+        if is_status_odds_only:
+            # These sources export only their marked status and coefficient.
+            # Bookmaker-market OCR is not a prediction coefficient.
             all_texts = list(item["texts"]) + [
                 str(block.get("text") or "") for block in item["blocks"].values()
             ]
@@ -527,6 +529,15 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             # The channel post carries the publisher's coefficient. OCR on the
             # attached bookmaker screen can contain unrelated market prices.
             explicit_coefficients = find_explicit_coefficients(item["texts"])
+            if is_infinity:
+                caption_coefficients = []
+                for text in item["texts"]:
+                    caption_coefficients.extend(
+                        (match.group(1).replace(",", "."), match.group(0))
+                        for match in re.finditer(r"(?i)\bза\s*(\d+[.,]\d{2,3})\b", text)
+                    )
+                if caption_coefficients:
+                    explicit_coefficients = caption_coefficients
             if not explicit_coefficients:
                 explicit_coefficients = find_explicit_coefficients([
                     str(block.get("text") or "") for block in item["blocks"].values()
@@ -545,7 +556,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for outcome in status_evidence
                 if outcome.get("reported_status") in MARKERS
             }
-            # CUPIS uses repeating/return arrows for refunded picks.
+            # Repeating/return arrows denote a refunded pick.
             caption = "\n".join(item["texts"])
             if re.search(r"(?:🔁|🔄|↩️?|↪️?)", caption):
                 statuses.add("REFUND")
@@ -594,8 +605,15 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                      if match.group(1).replace(",", ".") == coefficient),
                     None,
                 )
+                if is_infinity:
+                    source_match = next(
+                        (match for text in item["texts"]
+                         for match in re.finditer(r"(?i)\bза\s*(\d+[.,]\d{2,3})\b", text)
+                         if match.group(1).replace(",", ".") == coefficient),
+                        source_match,
+                    )
                 compact_leg["evidence"]["odds"] = {
-                    "source": "cupis_explicit_coefficient",
+                    "source": "infinity_caption_coefficient" if is_infinity else "cupis_explicit_coefficient",
                     "media_sha": None,
                     "text": source_match.group(0) if source_match else f"Кф: {coefficient}",
                     "raw": coefficient,
@@ -609,16 +627,16 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     "markers": status_item.get("evidence") or [],
                 }
             if len(coefficient_values) > 1:
-                compact_leg["warnings"].append("conflicting explicit CUPIS coefficients")
+                compact_leg["warnings"].append("conflicting explicit status-only channel coefficients")
             if len(statuses) > 1:
-                compact_leg["warnings"].append("conflicting CUPIS status markers")
-            if status not in MARKERS:
+                compact_leg["warnings"].append("conflicting status markers")
+            if status not in MARKERS and not is_infinity:
                 compact_leg["event"] = full_event
                 compact_leg["selection"] = full_selection
             result["legs"] = [compact_leg]
             result["record_type"] = "tip_card"
             result["ticket_structure"] = "single"
-            result["ticket_structure_evidence"] = "CUPIS exports only explicit status and coefficient"
+            result["ticket_structure_evidence"] = "Status-only channel export: explicit status and coefficient"
         results.append(result)
 
     by_id = {item["source_message_id"]: item for item in results}
@@ -734,17 +752,20 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if item.get("exclude_from_bet_output"):
             continue
         if item.get("legs") and (
-                is_cupis or is_vseprosport or item.get("record_type") not in ("recap", "outcome_recap")):
-            if is_cupis:
+                is_status_odds_only or is_vseprosport or item.get("record_type") not in ("recap", "outcome_recap")):
+            if is_status_odds_only:
                 missing = []
                 for leg in item["legs"]:
                     if not leg.get("odds"):
                         missing.append("odds")
                     if leg.get("reported_status") not in MARKERS:
-                        if not leg.get("event"):
-                            missing.append("event")
-                        if not leg.get("selection"):
-                            missing.append("selection")
+                        if is_infinity:
+                            missing.append("reported_status")
+                        else:
+                            if not leg.get("event"):
+                                missing.append("event")
+                            if not leg.get("selection"):
+                                missing.append("selection")
                 relevant_warnings = any(
                     re.search(r"(?i)(?:odds|коэф|коэффициент|outcome marker|статус|результат)",
                               str(warning))
@@ -752,8 +773,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     for warning in leg.get("warnings") or []
                 )
                 item["review_needed"] = bool(missing or relevant_warnings)
-                if any("conflicting CUPIS status markers" in (leg.get("warnings") or [])
-                       for leg in item["legs"]):
+                if any("conflicting status markers" in warning.casefold()
+                       for leg in item["legs"] for warning in (leg.get("warnings") or [])):
                     missing.append("reported_status")
                 item["review_needed_fields"] = sorted(set(missing))
                 bets.append(item)
@@ -813,7 +834,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         stream.flush()
     temp.replace(output)
 
-    if is_cupis:
+    if is_status_odds_only:
         export_lines = []
         status_labels = {"WIN": "✅", "LOSS": "❌", "REFUND": "🔁"}
         for item in bets:
@@ -828,7 +849,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     export_lines.append(
                         f"{event_label} | {selection_label} | {odds_label}"
                     )
-        export_path = output.with_name("CUPIS_TRADE_STATUS_ODDS.txt")
+        export_name = "INFINITY_BETS_STATUS_ODDS.txt" if is_infinity else "CUPIS_TRADE_STATUS_ODDS.txt"
+        export_path = output.with_name(export_name)
         export_path.write_text(
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
             encoding="utf-8",
