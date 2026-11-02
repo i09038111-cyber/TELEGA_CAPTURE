@@ -77,8 +77,9 @@ def _apply_rvatbukov_safety(result: dict, source_texts: list[str]) -> None:
 
 
 def _strip_panagea_units(text: str) -> str:
+    # Bracketed numbers are coefficients; only remove unit annotations.
     return re.sub(
-        r"\[\s*\d+(?:[.,]\d+)?\s*(?:юнит(?:а|ов)?|units?)?\s*\]",
+        r"\b\d+(?:[.,]\d+)?\s*u\b",
         " ",
         text,
         flags=re.IGNORECASE,
@@ -87,10 +88,7 @@ def _strip_panagea_units(text: str) -> str:
 
 def _extract_panagea_units(texts: list[str], blocks: list[dict]) -> list[tuple[str, str]]:
     found = []
-    pattern = re.compile(
-        r"\[\s*(\d+(?:[.,]\d+)?)\s*(?:юнит(?:а|ов)?|units?)?\s*\]",
-        re.IGNORECASE,
-    )
+    pattern = re.compile(r"\b(\d+(?:[.,]\d+)?)\s*u\b", re.IGNORECASE)
     for text in texts:
         found.extend((m.group(1).replace(",", "."), m.group(0)) for m in pattern.finditer(text))
     if not found:
@@ -107,7 +105,7 @@ def _apply_panagea_units(result: dict, units: list[tuple[str, str]]) -> None:
     try:
         amounts = [(Decimal(value) * Decimal("500"), raw) for value, raw in units]
     except (InvalidOperation, ValueError):
-        result.setdefault("warnings", []).append("invalid bracketed Panagea unit amount")
+        result.setdefault("warnings", []).append("invalid Panagea unit amount")
         return
 
     if len(amounts) == 1 and len(legs) > 1:
@@ -135,6 +133,7 @@ def _apply_panagea_units(result: dict, units: list[tuple[str, str]]) -> None:
     if len(legs) == 1:
         result["stake"] = legs[0]["stake"]
         result.setdefault("evidence", {})["stake"] = legs[0]["evidence"]["stake"]
+
 
 
 def _decimal(value) -> str | None:
