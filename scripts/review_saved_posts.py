@@ -41,6 +41,72 @@ def atomic_json(path: Path, value) -> None:
         Path(name).unlink(missing_ok=True)
 
 
+def atomic_jsonl(path: Path, records: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=".learned-corrections-", dir=path.parent)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            for record in records:
+                stream.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def persist_confirmed_corrections(path: Path, parsed_path: Path, posts: list[dict],
+                                  key: str, field_corrections: dict) -> None:
+    post = next((item for item in posts if item.get("key") == key), None)
+    if not post or post.get("source_message_id") is None:
+        return
+    message_id = int(post["source_message_id"])
+    parsed = next((item for item in load_jsonl(parsed_path)
+                   if item.get("source_message_id") is not None
+                   and int(item["source_message_id"]) == message_id), None)
+    if not parsed:
+        return
+    legs = [dict(leg) for leg in parsed.get("legs") or []]
+    for raw_index, fields in field_corrections.items():
+        index = int(raw_index)
+        if 0 <= index < len(legs):
+            for name, value in fields.items():
+                if name in {"event", "selection", "odds", "stake", "reported_status"}:
+                    legs[index][name] = value.strip() or None
+    existing = load_jsonl(path) if path.exists() else []
+    by_index = {
+        int(item.get("leg_index", 0)): item
+        for item in existing
+        if item.get("source_message_id") is not None
+        and int(item["source_message_id"]) == message_id
+    }
+    kept = [
+        item for item in existing
+        if item.get("source_message_id") is None
+        or int(item["source_message_id"]) != message_id
+    ]
+    for index, leg in enumerate(legs):
+        prior = by_index.get(index, {})
+        fields = dict(prior.get("fields") or {})
+        for name in ("event", "selection", "odds", "stake", "reported_status"):
+            value = leg.get(name)
+            if value not in (None, "", "unknown"):
+                fields[name] = str(value)
+        kept.append({
+            "source_message_id": message_id,
+            "leg_index": index,
+            "reviewed": True,
+            "fields": fields,
+        })
+    atomic_jsonl(path, kept)
+
+
+def learned_corrections_path(output: Path, source: str) -> Path:
+    channel = re.sub(r"[^a-z0-9_-]", "", source.lstrip("@").casefold()) or "channel"
+    return output / f"learned-corrections-{channel}.jsonl"
+
+
 def peer_id(value) -> int | None:
     try:
         return utils.get_peer_id(value) if value else None
@@ -601,6 +667,14 @@ def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_id
                     "field_corrections": merged_fields,
                 }
                 atomic_json(state_path, state)
+                if status == "correct":
+                    persist_confirmed_corrections(
+                        learned_corrections_path(output, source),
+                        parsed_path,
+                        all_posts,
+                        key,
+                        field_corrections,
+                    )
                 # Rebuild the candidate file immediately so a saved gallery edit
                 # is reflected in the export without another Telegram collection.
                 try:
@@ -659,7 +733,13 @@ def main() -> int:
     parsed_path = args.parsed.expanduser().resolve() if args.parsed else output / "rebuilt.jsonl"
     previous_path = args.previous.expanduser().resolve() if args.previous else (parsed_path if parsed_path.exists() else None)
     repository_corrections = Path(__file__).resolve().parents[1] / "reviewed-corrections" / f"{args.source.lstrip('@')}.jsonl"
-    corrections = [path for path in [repository_corrections, *(args.corrections or [])] if path.exists()]
+    learned_corrections = learned_corrections_path(output, args.source)
+    if not learned_corrections.exists():
+        atomic_jsonl(learned_corrections, [])
+    corrections = [
+        path for path in [repository_corrections, learned_corrections, *(args.corrections or [])]
+        if path.exists()
+    ]
     summary = rebuild_saved_posts(
         output / "saved_posts.json", parsed_path, previous_path, corrections, args.source,
         output / "review_state.json",
