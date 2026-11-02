@@ -48,7 +48,7 @@ def atomic_jsonl(path: Path, records: list[dict]) -> None:
         os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             for record in records:
-                stream.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\\n")
+                stream.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(name, path)
