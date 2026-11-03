@@ -796,13 +796,15 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 # A reviewed correction can add a leg the OCR parser missed.
                 # Requiring its full identity prevents incomplete guesses from
                 # silently becoming bet records.
-                if (correction.get("reviewed") and fields.get("event")
-                        and fields.get("selection") and fields.get("odds")):
+                if (correction.get("reviewed") and (
+                        (fields.get("event") and fields.get("selection") and fields.get("odds"))
+                        or (is_status_odds_only and fields.get("odds"))
+                )):
                     while len(legs) <= index:
                         legs.append({})
-                    legs[index] = {
-                        "event": fields["event"],
-                        "selection": fields["selection"],
+                    leg = {
+                        "event": fields.get("event"),
+                        "selection": fields.get("selection"),
                         "odds": str(fields["odds"]),
                         "evidence": {
                             "source": "reviewed_correction",
@@ -812,8 +814,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                             "media_sha": (correction.get("evidence") or {}).get("media_sha"),
                         },
                     }
+                    if fields.get("reported_status"):
+                        leg["reported_status"] = fields["reported_status"]
+                    legs[index] = leg
                     result["legs"] = legs
-                    result["record_type"] = "bookmaker_slip"
+                    if not is_status_odds_only:
+                        result["record_type"] = "bookmaker_slip"
                 else:
                     result.setdefault("warnings", []).append(
                         f"correction leg index {index} not found"
