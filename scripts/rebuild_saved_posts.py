@@ -1905,7 +1905,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         f"Пост #{item.get('source_message_id')}, плечо {single['leg_index']} — "
                         f"{single.get('event') or 'матч не указан'} — "
                         f"{single.get('selection') or 'исход не указан'} @ "
-                        f"{single.get('odds') or 'кэф не указан'} — сумма не указана — {status}"
+                        f"{single.get('odds') or 'кэф не указан'} — {status}"
                     )
             else:
                 for leg in legs:
@@ -1914,8 +1914,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         f"Пост #{item.get('source_message_id')} — "
                         f"{leg.get('event') or 'матч не указан'} — "
                         f"{leg.get('selection') or 'исход не указан'} @ "
-                        f"{leg.get('odds') or 'кэф не указан'} — "
-                        f"сумма {item.get('stake') or leg.get('stake') or 'не указана'} — {status}"
+                        f"{leg.get('odds') or 'кэф не указан'} — {status}"
                     )
         export_lines = ["ОДИНАРЫ (включая плечи экспрессов)", *single_lines, "", "ЭКСПРЕССЫ", *express_blocks]
         output.with_name("NA_STEP_AHEAD_PICKS.txt").write_text(
