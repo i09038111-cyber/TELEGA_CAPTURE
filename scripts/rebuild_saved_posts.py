@@ -148,7 +148,8 @@ def _apply_midasbet_examples(result: dict, source_message_id: int) -> None:
         result.setdefault("training", {})["source"] = "midasbet_reviewed_training_example"
 
 
-def _apply_winstreak(result: dict, texts: list[str], source_message_id: int) -> None:
+def _apply_winstreak(result: dict, texts: list[str], source_message_id: int,
+                     ocr_blocks: list[dict] | None = None) -> None:
     """Parse WinStreak's single free-pick result posts and reuse reviewed examples."""
     path = Path(__file__).resolve().parents[1] / "training-examples" / "winstreak_2026-11-03.jsonl"
     examples = []
@@ -177,6 +178,32 @@ def _apply_winstreak(result: dict, texts: list[str], source_message_id: int) -> 
         event = re.sub(r"[\U0001F1E6-\U0001F1FF\uFE0F]+", "", lines[match_index]).strip()
         selection = next((line for line in lines[match_index + 1:] if line), "")
         odds_match = re.search(r"(?i)\bКФ\s*([0-9]+[.,][0-9]{1,3})", full_text)
+        odds = odds_match.group(1).replace(",", ".") if odds_match else None
+        odds_source = "winstreak_caption_KF" if odds else None
+        ticket_media_sha = None
+        if odds is None:
+            ticket_prices = []
+            for block in ocr_blocks or []:
+                ocr_text = str(block.get("text") or "")
+                if not re.search(r"(?i)\bОдинар\b", ocr_text):
+                    continue
+                nonempty = [line.strip() for line in ocr_text.splitlines() if line.strip()]
+                if not nonempty or re.search(r"(?i)\bвозврат\b", ocr_text):
+                    continue
+                price_match = re.search(r"(?<!\d)(\d{1,2}[.,]\d{1,3})\s*$", nonempty[-1])
+                if not price_match:
+                    continue
+                price = price_match.group(1).replace(",", ".")
+                try:
+                    if Decimal(price) > Decimal("1.00"):
+                        ticket_prices.append((price, block.get("media_sha")))
+                except InvalidOperation:
+                    continue
+            distinct_prices = {price for price, _ in ticket_prices}
+            if len(distinct_prices) == 1:
+                odds = next(iter(distinct_prices))
+                odds_source = "winstreak_unique_ticket_price"
+                ticket_media_sha = next(media_sha for price, media_sha in ticket_prices if price == odds)
         if re.search(r"(?i)ПРОСАДКА ПО БЕСПЛАТКЕ", full_text):
             status, marker = "LOSS", "🔴"
         elif re.search(r"(?i)ВОЗВРАТ БЕСПЛАТНОГО ПРОГНОЗА", full_text):
@@ -186,9 +213,9 @@ def _apply_winstreak(result: dict, texts: list[str], source_message_id: int) -> 
         else:
             status, marker = None, None
         rows = [{
-            "event": event, "selection": selection,
-            "odds": odds_match.group(1).replace(",", ".") if odds_match else None,
+            "event": event, "selection": selection, "odds": odds,
             "reported_status": status, "status_marker": marker,
+            "odds_evidence_source": odds_source, "media_sha256": ticket_media_sha,
         }]
         training_source = "winstreak_caption_pattern"
 
@@ -202,12 +229,15 @@ def _apply_winstreak(result: dict, texts: list[str], source_message_id: int) -> 
             status = None
         marker = item.get("status_marker") if status else None
         evidence = {
-            "source": "winstreak_reviewed_training_example" if examples else "winstreak_caption_pattern",
-            "media_sha": None,
-            "text": f'{event or ""} | {selection or ""} | {odds or ""} | {status or "unknown"}',
+            "source": item.get("odds_evidence_source") or training_source,
+            "media_sha": item.get("media_sha256"),
+            "text": item.get("caption_evidence") or "{} | {} | {} | {}".format(
+                event or "", selection or "", odds or "", status or "unknown"
+            ),
+            "ocr_text": item.get("ocr_text"),
             "source_message_id": int(source_message_id),
         }
-        warnings = ["odds not stated in post"] if odds is None else []
+        warnings = ["odds not stated in post or uniquely readable ticket"] if odds is None else []
         legs.append({
             "event": event, "participant": None, "competition": None,
             "market": selection, "selection": selection, "odds": odds,
@@ -884,7 +914,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if is_antigol:
             _apply_antigol_daily_report(result, item["texts"], message_id)
         if is_winstreak:
-            _apply_winstreak(result, item["texts"], message_id)
+            _apply_winstreak(result, item["texts"], message_id, parse_blocks)
         # VseProSport exports visible picks; result markers are outside its requested schema.
         if is_vseprosport and result.get("legs"):
             cleaned_legs = []

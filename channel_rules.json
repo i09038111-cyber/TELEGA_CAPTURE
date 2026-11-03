@@ -331,7 +331,7 @@
       ],
       "stake_required": false,
       "selection_source": "single selection line immediately after matchup; when an attached bookmaker ticket exists, its market is authoritative if caption wording conflicts",
-      "odds_strategy": "explicit_caption_KF_then_unique_ticket_odds",
+      "odds_strategy": "caption_KF_then_unique_trailing_ticket_OCR_price",
       "status_markers": {
         "✅": "WIN",
         "🔴": "LOSS",
@@ -341,11 +341,13 @@
         "ignore_consecutive_win_streak_counters",
         "ignore_promotions_and_contact",
         "ignore_ticket_return_1_00_as_original_odds",
-        "ignore_possible_winnings"
+        "ignore_possible_winnings",
+        "never_use_ticket_settlement_1_00_as_original_odds"
       ],
       "feedback_store": "training-examples/winstreak_2026-11-03.jsonl",
-      "training_examples": "training-examples/winstreak_2026-11-03.jsonl",
-      "rule_evidence": "Manually reviewed 12 saved WinStreak posts and attached images. One pick per post; no coefficient is inferred when absent."
+      "training_examples": "12 manually reviewed records with source dates, media SHA-256, OCR evidence, and discrepancy notes",
+      "rule_evidence": "Manually reviewed 12 saved WinStreak posts and attached images. In post 14085 the ticket's 1X market overrides simplified caption wording. Three posts contain no coefficient or readable ticket; leave odds null. Refund ticket 1.00 is settlement return, not original odds.",
+      "selection_policy": "prefer attached ticket market over simplified caption wording; use ticket to resolve team-only caption picks"
     }
   }
 }
