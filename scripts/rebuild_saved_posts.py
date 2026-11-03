@@ -386,6 +386,69 @@ def _apply_antigol_daily_report(result: dict, texts: list[str], source_message_i
     result["training"] = {"source": training_source}
 
 
+
+def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: list[dict]) -> None:
+    """Reuse manually reviewed Na Shag Vperedi ticket examples by Telegram message ID."""
+    path = Path(__file__).resolve().parents[1] / "training-examples" / "na_step_ahead_2026-11-03.jsonl"
+    examples = []
+    try:
+        with path.open(encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    item = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if int(item.get("source_message_id", -1)) == int(source_message_id):
+                    examples.append(item)
+    except (OSError, TypeError, ValueError):
+        return
+    if not examples:
+        return
+    example = examples[0]
+    block_by_sha = {str(block.get("media_sha")): block for block in blocks if block.get("media_sha")}
+    source_sha = (example.get("media_sha256") or [None])[0]
+    legs = []
+    for row in example.get("legs") or []:
+        status = row.get("reported_status")
+        if status not in {"WIN", "LOSS", "REFUND"}:
+            status = None
+        evidence = {
+            "source": "na_step_ahead_reviewed_training_example",
+            "source_message_id": int(source_message_id),
+            "media_sha": source_sha,
+            "text": f'{row.get("event") or ""} | {row.get("selection") or ""} | {row.get("odds") or ""}',
+        }
+        if source_sha in block_by_sha:
+            evidence["ocr_text"] = block_by_sha[source_sha].get("text")
+        leg = {
+            "event": row.get("event"), "participant": None, "competition": None,
+            "market": row.get("selection"), "selection": row.get("selection"),
+            "odds": _decimal(row.get("odds")), "live": False,
+            "event_time_raw": None, "score_raw": None,
+            "reported_status": status, "reported_status_marker": row.get("status_marker") if status else None,
+            "stake": _decimal(example.get("stake")) if len(example.get("legs") or []) == 1 else None,
+            "evidence": {key: dict(evidence) for key in ("event", "market", "odds")},
+            "warnings": [],
+        }
+        if status:
+            leg["evidence"]["reported_status"] = dict(evidence)
+        if example.get("stake") and len(example.get("legs") or []) == 1:
+            leg["evidence"]["stake"] = {**evidence, "source": "saved_ticket_ocr", "text": str(example["stake"])}
+        legs.append(leg)
+    if not legs:
+        return
+    result["legs"] = legs
+    result["ticket_structure"] = example.get("ticket_structure") or ("single" if len(legs) == 1 else "express")
+    result["record_type"] = "tip_card" if len(legs) == 1 else "bookmaker_slip"
+    result["stake"] = _decimal(example.get("stake"))
+    result["total_odds"] = _decimal(example.get("total_odds"))
+    result["reported_status"] = example.get("reported_status") or "unknown"
+    result["reported_status_marker"] = example.get("raw_status_markers")
+    result["review_needed_fields"] = list(example.get("review_needed_fields") or [])
+    result["review_needed"] = bool(result["review_needed_fields"])
+    result.setdefault("training", {})["source"] = "na_step_ahead_reviewed_training_example"
+
+
 def _is_match_time_text(value: object) -> bool:
     text = str(value or "")
     return bool(re.search(
@@ -839,6 +902,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_midasbet = parser_profile == "midasbet_esports"
     is_antigol = parser_profile == "antigol_daily_report"
     is_winstreak = parser_profile == "winstreak_results"
+    is_na_step_ahead = parser_profile == "na_step_ahead"
     is_kedikiim = parser_profile == "kedikiim"
     is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
     grouped: dict[int, dict] = {}
@@ -922,6 +986,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_antigol_daily_report(result, item["texts"], message_id)
         if is_winstreak:
             _apply_winstreak(result, item["texts"], message_id, parse_blocks)
+        if is_na_step_ahead:
+            _apply_na_step_ahead_examples(result, message_id, parse_blocks)
         # VseProSport exports visible picks; result markers are outside its requested schema.
         if is_vseprosport and result.get("legs"):
             cleaned_legs = []
@@ -1010,11 +1076,21 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if result.get("legs") and result.get("record_type") in {"unknown", "commentary"}:
             result["record_type"] = "tip_card" if len(result["legs"]) == 1 else "text_list"
         explicit_statuses = {leg.get("reported_status") for leg in result.get("legs") or []}
-        result["reported_status"] = (
+        computed_status = (
             next(iter(explicit_statuses))
             if len(explicit_statuses) == 1 and next(iter(explicit_statuses)) in status_markers
             else "unknown"
         )
+        if is_na_step_ahead and result.get("reported_status") in status_markers.values():
+            # A lone source marker can settle the express parent while its legs remain unknown.
+            has_reviewed_status = any(
+                isinstance(fields, dict) and "reported_status" in fields
+                for review_key in item["review_keys"]
+                for fields in (review_state.get(review_key, {}).get("field_corrections") or {}).values()
+            )
+            if not has_reviewed_status:
+                computed_status = result["reported_status"]
+        result["reported_status"] = computed_status
 
         result["source_message_count"] = len(item["saved_ids"])
         result["source_label"] = source
