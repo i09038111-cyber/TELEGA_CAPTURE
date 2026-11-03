@@ -588,27 +588,30 @@ def _selected_price_by_cell_contrast(path: Path, tsv_text: str) -> str | None:
         if not 1.01 <= value <= 100 or confidence < 20 or token_width < 4 or token_height < 4:
             continue
 
-        # Sample the cell background around the OCR word, excluding the glyphs.
-        x0, y0 = max(0, left - 6), max(0, top - 5)
-        x1, y1 = min(width, left + token_width + 6), min(height, top + token_height + 5)
-        excluded = (left - 1, top - 1, left + token_width + 1, top + token_height + 1)
-        luminance = []
-        saturation = []
+        # Inspect the ring around the OCR token. Selected odds sit inside a filled
+        # dark, yellow, or orange cell; exclude the digits themselves so their ink
+        # does not masquerade as a dark selection.
+        pad_x = max(6, min(18, int(token_height * 0.75)))
+        pad_y = max(4, min(12, int(token_height * 0.40)))
+        x0, y0 = max(0, left - pad_x), max(0, top - pad_y)
+        x1 = min(width, left + token_width + pad_x)
+        y1 = min(height, top + token_height + pad_y)
+        excluded = (left - 2, top - 2, left + token_width + 2, top + token_height + 2)
+        ring_pixels = selected_fill_pixels = 0
         for y in range(y0, y1):
             for x in range(x0, x1):
                 if excluded[0] <= x < excluded[2] and excluded[1] <= y < excluded[3]:
                     continue
                 red, green, blue = pixels[x, y]
-                luminance.append(0.2126 * red + 0.7152 * green + 0.0722 * blue)
                 maximum, minimum = max(red, green, blue), min(red, green, blue)
-                saturation.append((maximum - minimum) / maximum if maximum else 0.0)
-        if not luminance:
+                saturation = (maximum - minimum) / maximum if maximum else 0.0
+                luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+                if luminance <= 95 or (saturation >= 0.35 and maximum >= 115):
+                    selected_fill_pixels += 1
+                ring_pixels += 1
+        if not ring_pixels:
             continue
-        luminance.sort()
-        saturation.sort()
-        median_lum = luminance[len(luminance) // 2]
-        median_sat = saturation[len(saturation) // 2]
-        score = 255 - median_lum + 100 * median_sat
+        score = selected_fill_pixels / ring_pixels
         key = f"{value:.3f}".rstrip("0").rstrip(".")
         scores[key] = max(scores.get(key, 0.0), score)
 
@@ -616,8 +619,8 @@ def _selected_price_by_cell_contrast(path: Path, tsv_text: str) -> str | None:
         return None
     ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
     if len(ranked) == 1:
-        return ranked[0][0]
-    if ranked[0][1] >= 90 and ranked[0][1] - ranked[1][1] >= 25:
+        return ranked[0][0] if ranked[0][1] >= 0.55 else None
+    if ranked[0][1] >= 0.55 and ranked[0][1] - ranked[1][1] >= 0.18:
         return ranked[0][0]
     return None
 
