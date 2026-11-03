@@ -64,8 +64,8 @@ def _apply_midasbet_status_odds(result: dict, texts: list[str]) -> None:
     if not nonempty:
         return
     terminal = nonempty[-1]
-    marker_matches = list(re.finditer(r"✅|⛔\ufe0f?|❌", terminal))
-    residue = re.sub(r"(?:✅|⛔\ufe0f?|❌|\ufe0f|\s)+", "", terminal)
+    marker_matches = list(re.finditer(r"✅|⛔\ufe0f?|❌|🚫|🛑", terminal))
+    residue = re.sub(r"(?:✅|⛔\ufe0f?|❌|🚫|🛑|\ufe0f|\s)+", "", terminal)
     if marker_matches and not residue and len(marker_matches) <= len(legs):
         for leg, match in zip(legs, marker_matches):
             marker = match.group(0)
@@ -75,6 +75,12 @@ def _apply_midasbet_status_odds(result: dict, texts: list[str]) -> None:
                 "source": "midasbet_terminal_status_sequence", "media_sha": None,
                 "text": terminal, "raw": marker,
             }
+            leg["warnings"] = [
+                warning for warning in leg.get("warnings") or []
+                if warning != "conflicting outcome markers on one line"
+            ]
+            if not leg["warnings"]:
+                leg.pop("warnings", None)
         for leg in legs[len(marker_matches):]:
             leg["reported_status"] = None
             leg.pop("reported_status_marker", None)
