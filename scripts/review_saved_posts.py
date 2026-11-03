@@ -435,6 +435,67 @@ def _orange_box_selected_odds(path: Path, executable: str, language: str) -> str
     return next(iter(prices)) if len(prices) == 1 else None
 
 
+def _selected_price_by_cell_contrast(path: Path, tsv_text: str) -> str | None:
+    """Choose the coefficient printed inside the uniquely selected bookmaker cell."""
+    try:
+        from PIL import Image, ImageOps
+        image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    except (ImportError, OSError, ValueError):
+        return None
+
+    width, height = image.size
+    pixels = image.load()
+    scores: dict[str, float] = {}
+    for row in tsv_text.splitlines()[1:]:
+        cols = row.split("\t")
+        if len(cols) < 12:
+            continue
+        raw = cols[11].strip().replace(",", ".")
+        if not re.fullmatch(r"\d{1,2}\.\d{1,3}", raw):
+            continue
+        try:
+            value = float(raw)
+            confidence = float(cols[10])
+            left, top, token_width, token_height = map(int, cols[6:10])
+        except (ValueError, TypeError):
+            continue
+        if not 1.01 <= value <= 100 or confidence < 20 or token_width < 4 or token_height < 4:
+            continue
+
+        # Sample the cell background around the OCR word, excluding the glyphs.
+        x0, y0 = max(0, left - 6), max(0, top - 5)
+        x1, y1 = min(width, left + token_width + 6), min(height, top + token_height + 5)
+        excluded = (left - 1, top - 1, left + token_width + 1, top + token_height + 1)
+        luminance = []
+        saturation = []
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                if excluded[0] <= x < excluded[2] and excluded[1] <= y < excluded[3]:
+                    continue
+                red, green, blue = pixels[x, y]
+                luminance.append(0.2126 * red + 0.7152 * green + 0.0722 * blue)
+                maximum, minimum = max(red, green, blue), min(red, green, blue)
+                saturation.append((maximum - minimum) / maximum if maximum else 0.0)
+        if not luminance:
+            continue
+        luminance.sort()
+        saturation.sort()
+        median_lum = luminance[len(luminance) // 2]
+        median_sat = saturation[len(saturation) // 2]
+        score = 255 - median_lum + 100 * median_sat
+        key = f"{value:.3f}".rstrip("0").rstrip(".")
+        scores[key] = max(scores.get(key, 0.0), score)
+
+    if not scores:
+        return None
+    ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+    if len(ranked) == 1:
+        return ranked[0][0]
+    if ranked[0][1] >= 90 and ranked[0][1] - ranked[1][1] >= 25:
+        return ranked[0][0]
+    return None
+
+
 def _tt_elite_selected_odds(path: Path, executable: str, language: str) -> str | None:
     """Read odds from the light-filled selected market cell in TT Elite screenshots."""
     try:
@@ -568,6 +629,8 @@ def run_ocr(path: Path, source: str = "") -> dict:
             highlighted_odds = _tt_elite_selected_odds(path, executable, language)
         elif odds_strategy == "orange_box_selected_odds":
             highlighted_odds = _orange_box_selected_odds(path, executable, language)
+        elif odds_strategy == "selected_price_by_cell_contrast":
+            highlighted_odds = _selected_price_by_cell_contrast(path, tsv.stdout)
         return {
             "ocr_text": result.stdout.strip(),
             "highlighted_odds": highlighted_odds,
@@ -619,6 +682,12 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
                 value = _orange_box_selected_odds(image_path, executable, language)
             elif strategy == "selected_light_market_cell_right_edge":
                 value = _tt_elite_selected_odds(image_path, executable, language)
+            elif strategy == "selected_price_by_cell_contrast":
+                tsv = subprocess.run(
+                    [executable, str(image_path), "stdout", "-l", language, "tsv"],
+                    capture_output=True, text=True,
+                )
+                value = _selected_price_by_cell_contrast(image_path, tsv.stdout) if tsv.returncode == 0 else None
             else:
                 continue
             attachment["highlighted_odds"] = value
