@@ -261,7 +261,9 @@
         "selection",
         "odds"
       ],
-      "ticket_structure_required": false
+      "ticket_structure_required": false,
+      "last_user_confirmation": "2026-11-03: user confirmed 0 ambiguous cards after rebuild; for multi-pick posts, assign terminal status markers left-to-right to picks in source order.",
+      "export_file": "exports/MIDAS_BET_2026-11-03.txt"
     }
   }
 }
