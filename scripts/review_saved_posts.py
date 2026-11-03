@@ -1095,6 +1095,21 @@ def cupis_review_diagnostics(record: dict) -> dict:
     leg = legs[0] if legs else {}
     status = leg.get("reported_status") or record.get("reported_status")
     odds = leg.get("odds")
+    source = record.get("source_label") or record.get("source_chat_id") or ""
+    if (get_channel_rule(source).get("parser_profile") == "antigol_daily_report"
+            and leg.get("source_bet_id") is not None):
+        missing = []
+        if status not in {"WIN", "LOSS", "REFUND"}:
+            missing.append("статус")
+        if not odds:
+            missing.append("коэффициент")
+        return {
+            "status": status if status in {"WIN", "LOSS", "REFUND"} else "не указан",
+            "event": None,
+            "selection": None,
+            "odds": odds or "не распознан",
+            "missing": missing,
+        }
     event = leg.get("event")
     selection = leg.get("selection")
     warnings = [str(w) for w in leg.get("warnings") or []]
@@ -1131,15 +1146,20 @@ def cupis_review_diagnostics(record: dict) -> dict:
 
 def _status_odds_missing_fields(record: dict) -> list[str]:
     missing = []
+    source = record.get("source_label") or record.get("source_chat_id") or ""
+    profile = get_channel_rule(source).get("parser_profile")
     for leg in record.get("legs") or []:
         status = leg.get("reported_status") or record.get("reported_status")
         if not leg.get("odds"):
             missing.append("odds")
         if status not in {"WIN", "LOSS", "REFUND"}:
-            if not leg.get("event"):
-                missing.append("event")
-            if not leg.get("selection"):
-                missing.append("selection")
+            if profile == "antigol_daily_report" and leg.get("source_bet_id") is not None:
+                missing.append("reported_status")
+            else:
+                if not leg.get("event"):
+                    missing.append("event")
+                if not leg.get("selection"):
+                    missing.append("selection")
         for warning in leg.get("warnings") or []:
             if re.search(r"(?i)(?:odds|коэф|коэффициент|outcome marker|статус|результат)", str(warning)):
                 missing.append("warning")
@@ -1230,7 +1250,15 @@ def parsed_record_html(record: dict | None) -> str:
         heading = "Статус распознан — проверьте только коэффициент:"
     else:
         if is_status_odds_only_source(record):
-            required = rule.get("unsettled_fields") or ["event", "selection", "odds"]
+            antigol_report = (
+                rule.get("parser_profile") == "antigol_daily_report"
+                and any(leg.get("source_bet_id") is not None for leg in legs)
+            )
+            required = (
+                rule.get("unsettled_report_fields") or ["odds"]
+                if antigol_report else
+                rule.get("unsettled_fields") or ["event", "selection", "odds"]
+            )
             labels = {name: labels[name] for name in required if name in labels}
         heading = (
             "Ставка не распознана — заполните поля по тексту и скриншоту:"

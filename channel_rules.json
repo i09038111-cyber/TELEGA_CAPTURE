@@ -264,6 +264,54 @@
       "ticket_structure_required": false,
       "last_user_confirmation": "2026-11-03: user confirmed 0 ambiguous cards after rebuild; for multi-pick posts, assign terminal status markers left-to-right to picks in source order.",
       "export_file": "exports/MIDAS_BET_2026-11-03.txt"
+    },
+    "antigol": {
+      "source": "@anti_gol",
+      "aliases": [
+        "АнтиГол",
+        "АнтиGол"
+      ],
+      "parser_profile": "antigol_daily_report",
+      "result_mode": "status_odds_only_when_status_visible",
+      "fields": [
+        "report_date",
+        "category",
+        "source_bet_id",
+        "reported_status",
+        "odds"
+      ],
+      "status_markers": {
+        "✅": "WIN",
+        "💥": "LOSS",
+        "♻️": "REFUND"
+      },
+      "settled_fields": [
+        "reported_status",
+        "odds"
+      ],
+      "settled_review_fields": [
+        "odds"
+      ],
+      "unsettled_fields": [
+        "event",
+        "selection",
+        "odds"
+      ],
+      "unsettled_report_fields": [
+        "odds"
+      ],
+      "stake_required": false,
+      "report_header_pattern": "Отчет за день [<category>]: DD.MM.YYYY",
+      "report_row_pattern": "#[bet_id] [result marker] ... (<trailing coefficient>)",
+      "report_status_alignment": "Use the marker on each numbered row; validate row totals against the summary counts.",
+      "odds_policy": "Use only the trailing parenthesized decimal coefficient on each numbered result row.",
+      "ignore_report_aggregates": true,
+      "ignore_profit_amounts": true,
+      "event_policy": "Daily recap posts contain no match names or selections; do not infer them from the category.",
+      "training_examples": "training-examples/antigol_2026-11-03.jsonl",
+      "feedback_policy": "Reuse exact reviewed row fields for matching source_message_id; otherwise parse numbered report rows and require review for missing status or odds.",
+      "rule_evidence": "Reviewed 35 text-only saved posts from @anti_gol covering 2026-10-19 through 2026-10-31. Parsed 199 numbered results (94 WIN, 105 LOSS, 0 REFUND); every post's row totals matched its aggregate summary. The reports provide date, strategy category, bet ID, status and odds, but not event or selection.",
+      "export_file": "exports/ANTI_GOL_STATUS_ODDS.txt"
     }
   }
 }

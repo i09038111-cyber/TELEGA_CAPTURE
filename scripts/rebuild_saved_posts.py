@@ -148,6 +148,132 @@ def _apply_midasbet_examples(result: dict, source_message_id: int) -> None:
         result.setdefault("training", {})["source"] = "midasbet_reviewed_training_example"
 
 
+def _apply_antigol_daily_report(result: dict, texts: list[str], source_message_id: int) -> None:
+    """Parse AntiGol daily result lines without inventing match or selection fields."""
+    full_text = "\n\n".join(text for text in texts if text)
+    header = re.search(
+        r"(?im)^\s*Отчет за день\s*\[([^\]\r\n]+)\]\s*[:：]\s*(\d{2})\.(\d{2})\.(\d{4})\s*$",
+        full_text,
+    )
+    if not header:
+        return
+    category, day, month, year = header.groups()
+    report_date = f"{year}-{month}-{day}"
+    marker_status = {"✅": "WIN", "💥": "LOSS", "♻️": "REFUND"}
+    examples_path = Path(__file__).resolve().parents[1] / "training-examples" / "antigol_2026-11-03.jsonl"
+    examples = []
+    try:
+        with examples_path.open(encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    item = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if int(item.get("source_message_id", -1)) == int(source_message_id):
+                    examples.append(item)
+    except (OSError, TypeError, ValueError):
+        examples = []
+
+    legs = []
+    if examples:
+        rows = [
+            (
+                item.get("source_bet_id"),
+                item.get("reported_status"),
+                item.get("status_marker"),
+                _decimal(item.get("odds")),
+                item.get("category") or category,
+                item.get("report_date") or report_date,
+            )
+            for item in examples
+        ]
+        training_source = "antigol_reviewed_training_example"
+    else:
+        row_pattern = re.compile(
+            r"(?m)^\s*#(?P<bet_id>\d+)\s*(?P<marker>✅{1,3}|💥{1,3}|♻️)?"
+            r"(?P<body>.*?)\((?P<odds>\d+[.,]\d{1,3})\)\s*$"
+        )
+        rows = []
+        for match in row_pattern.finditer(full_text):
+            marker = match.group("marker")
+            rows.append((
+                match.group("bet_id"),
+                marker_status.get(marker[0]) if marker else None,
+                marker,
+                match.group("odds").replace(",", "."),
+                category,
+                report_date,
+            ))
+        training_source = "antigol_daily_report_row"
+
+    for bet_id, status, marker, odds, row_category, row_date in rows:
+        if status not in {"WIN", "LOSS", "REFUND"}:
+            status = None
+        odds = _decimal(odds)
+        raw_marker = str(marker or "")
+        leg = {
+            "event": None,
+            "participant": None,
+            "competition": None,
+            "market": None,
+            "selection": None,
+            "odds": odds,
+            "live": False,
+            "event_time_raw": None,
+            "score_raw": None,
+            "reported_status": status,
+            "reported_status_marker": raw_marker or None,
+            "stake": None,
+            "source_bet_id": str(bet_id) if bet_id is not None else None,
+            "category": str(row_category),
+            "report_date": str(row_date),
+            "evidence": {
+                "source_bet_id": {
+                    "source": training_source,
+                    "media_sha": None,
+                    "text": f"#{bet_id}",
+                    "raw": str(bet_id),
+                },
+                "odds": {
+                    "source": training_source,
+                    "media_sha": None,
+                    "text": f"({odds})" if odds else "",
+                    "raw": str(odds or ""),
+                },
+                "reported_status": {
+                    "source": training_source,
+                    "media_sha": None,
+                    "text": raw_marker,
+                    "raw": raw_marker,
+                },
+            },
+            "warnings": [],
+        }
+        legs.append(leg)
+
+    summary = re.search(
+        r"(?m)^\s*(\d+)\s*✅\s*/\s*(\d+)\s*💥\s*/\s*(\d+)\s*♻️\s*$",
+        full_text,
+    )
+    if summary and legs:
+        expected = tuple(map(int, summary.groups()))
+        actual = (
+            sum(leg.get("reported_status") == "WIN" for leg in legs),
+            sum(leg.get("reported_status") == "LOSS" for leg in legs),
+            sum(leg.get("reported_status") == "REFUND" for leg in legs),
+        )
+        if expected != actual:
+            for leg in legs:
+                leg["warnings"].append("daily report status totals conflict with row markers")
+
+    result["legs"] = legs
+    result["record_type"] = "outcome_recap"
+    result["ticket_structure"] = "daily_report"
+    result["report_date"] = report_date
+    result["report_category"] = category
+    result["training"] = {"source": training_source}
+
+
 def _is_match_time_text(value: object) -> bool:
     text = str(value or "")
     return bool(re.search(
@@ -599,6 +725,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_infinity = parser_profile == "infinitybets"
     is_tt_elite = parser_profile == "tt_elite"
     is_midasbet = parser_profile == "midasbet_esports"
+    is_antigol = parser_profile == "antigol_daily_report"
     is_kedikiim = parser_profile == "kedikiim"
     is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
     grouped: dict[int, dict] = {}
@@ -678,6 +805,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if is_midasbet:
             _apply_midasbet_status_odds(result, item["texts"])
             _apply_midasbet_examples(result, message_id)
+        if is_antigol:
+            _apply_antigol_daily_report(result, item["texts"], message_id)
         # VseProSport exports visible picks; result markers are outside its requested schema.
         if is_vseprosport and result.get("legs"):
             cleaned_legs = []
@@ -1016,7 +1145,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         elif structure == "unknown":
             result.setdefault("warnings", []).append("coupon structure is unresolved")
 
-        if is_status_odds_only and not is_midasbet:
+        if is_status_odds_only and not is_midasbet and not is_antigol:
             # These sources export only their marked status and coefficient.
             # Bookmaker-market OCR is not a prediction coefficient.
             all_texts = list(item["texts"]) + [
@@ -1370,6 +1499,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     if leg.get("reported_status") not in MARKERS:
                         if is_infinity:
                             missing.append("reported_status")
+                        elif is_antigol and leg.get("source_bet_id") is not None:
+                            missing.append("reported_status")
                         else:
                             if not leg.get("event"):
                                 missing.append("event")
@@ -1445,13 +1576,19 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
     if is_status_odds_only:
         export_lines = []
-        status_labels = {"WIN": "✅", "LOSS": "❌", "REFUND": "🔁"}
+        status_labels = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
         for item in bets:
             for leg in item.get("legs") or []:
                 status = leg.get("reported_status")
                 odds_label = leg.get("odds") or "не распознан"
-                if status in status_labels:
-                    export_lines.append(f"{status_labels[status]} | {odds_label}")
+                if is_antigol and leg.get("source_bet_id") is not None:
+                    export_lines.append(
+                        f"{leg.get('report_date') or item.get('report_date') or 'дата не указана'} | "
+                        f"{leg.get('category') or item.get('report_category') or 'раздел не указан'} | "
+                        f"#{leg.get('source_bet_id')} | {status_labels.get(status, 'статус не указан')} | {odds_label}"
+                    )
+                elif status in status_labels:
+                    export_lines.append(f"{status} | {odds_label}")
                 else:
                     event_label = leg.get("event") or "матч не распознан"
                     selection_label = leg.get("selection") or "исход не распознан"
@@ -1459,6 +1596,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         f"{event_label} | {selection_label} | {odds_label}"
                     )
         export_name = (
+            "ANTI_GOL_STATUS_ODDS.txt" if is_antigol else
             "INFINITY_BETS_STATUS_ODDS.txt" if is_infinity else
             "TT_ELITE_STATUS_ODDS.txt" if is_tt_elite else
             "KEDIKIM_STATUS_ODDS.txt" if is_kedikiim else
