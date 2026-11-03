@@ -400,7 +400,7 @@ def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_
     )
     if manually_reviewed:
         return
-    lines = [line.strip() for line in "\\n".join(texts).splitlines() if line.strip()]
+    lines = [line.strip() for line in "\n".join(texts).splitlines() if line.strip()]
     if not lines:
         return
     terminal = lines[-1]
