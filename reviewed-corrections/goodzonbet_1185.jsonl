@@ -23,3 +23,5 @@
 {"source_message_id":1267,"leg_index":0,"fields":{"odds":"1.85"},"reviewed":true,"evidence":{"text":"User-provided Goodzon Bet screenshot: Selected dark Over 1.5 odds cell; LOSS marker."}}
 {"source_message_id":1278,"leg_index":0,"fields":{"odds":"1.80"},"reviewed":true,"evidence":{"text":"User-provided Goodzon Bet screenshot: Selected dark first-half Over 1.5 odds cell; WIN marker."}}
 {"source_message_id":1279,"leg_index":0,"fields":{"odds":"1.90"},"reviewed":true,"evidence":{"text":"User-provided Goodzon Bet screenshot: Selected dark Under 18.5 odds cell; WIN marker."}}
+
+{"source_message_id":1210,"leg_index":0,"fields":{"odds":"1.87"},"reviewed":true,"evidence":{"text":"User reviewed Goodzon Bet card and confirmed selected bookmaker cell odds 1.87; LOSS marker visible."}}
