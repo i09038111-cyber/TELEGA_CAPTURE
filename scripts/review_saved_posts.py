@@ -303,6 +303,9 @@ async def collect(config_path: Path, output: Path, source: str) -> tuple[list[di
             original_id = getattr(fwd, "channel_post", None) if fwd else None
             key_seed = f"{source}:{original_id or ''}:" + ",".join(str(m.id) for m in group)
             post_key = sha256(key_seed.encode()).hexdigest()[:20]
+            post_caption = "\n\n".join(
+                (m.message or "").strip() for m in group if (m.message or "").strip()
+            )
             attachments = []
             for message in group:
                 if not message.media:
@@ -322,7 +325,7 @@ async def collect(config_path: Path, output: Path, source: str) -> tuple[list[di
                     temp_path.replace(final)
                 attachment = {"sha256": digest, "filename": final.name, "mime": mime}
                 if mime.startswith("image/"):
-                    attachment.update(run_ocr(final, source))
+                    attachment.update(run_ocr(final, source, post_caption))
                 attachments.append(attachment)
             records.append({
                 "key": post_key,
@@ -332,7 +335,7 @@ async def collect(config_path: Path, output: Path, source: str) -> tuple[list[di
                 "source_message_id": original_id,
                 "source_date": fwd.date.isoformat() if fwd and getattr(fwd, "date", None) else None,
                 "date": first.date.isoformat() if first.date else None,
-                "text": "\n\n".join((m.message or "").strip() for m in group if (m.message or "").strip()),
+                "text": post_caption,
                 "attachments": attachments,
             })
             if index == 1 or index % 10 == 0 or index == total:
@@ -433,6 +436,129 @@ def _orange_box_selected_odds(path: Path, executable: str, language: str) -> str
                 prices.add(f"{value:.3f}".rstrip("0").rstrip("."))
 
     return next(iter(prices)) if len(prices) == 1 else None
+
+
+def _caption_team_total_price(tsv_text: str, caption: str) -> str | None:
+    """Match a Goodzon team-total caption to its line and price cells in bookmaker OCR."""
+    caption_norm = re.sub(r"[^a-zа-я0-9.,]+", " ", caption.casefold()).strip()
+    line_match = re.search(
+        r"(?i)\\b(?:итб|итм|тб|тм|больше|меньше|over|under|б|м)\\s*(\\d{1,2}[.,]\\d{1,2})",
+        caption,
+    )
+    if not line_match or not re.search(r"(?i)\\b(?:итб|итм|ит\\s+)", caption):
+        return None
+    cue = line_match.group(0).casefold()
+    is_over = bool(re.search(r"(?i)\\b(?:итб|тб|больше|over|б)\\b", cue))
+    is_under = bool(re.search(r"(?i)\\b(?:итм|тм|меньше|under|м)\\b", cue))
+    if is_over == is_under:
+        return None
+    try:
+        target_line = float(line_match.group(1).replace(",", "."))
+    except ValueError:
+        return None
+
+    tokens = []
+    for row in tsv_text.splitlines()[1:]:
+        cols = row.split("\\t")
+        if len(cols) < 12:
+            continue
+        raw = cols[11].strip()
+        try:
+            left, top, width, height = map(int, cols[6:10])
+            confidence = float(cols[10])
+        except (ValueError, TypeError):
+            continue
+        if confidence < 15 or not raw:
+            continue
+        tokens.append({
+            "text": raw.casefold().strip(" .,:;"),
+            "left": left, "top": top, "width": width, "height": height,
+        })
+    if not tokens:
+        return None
+
+    # The caption uses «Аякс», while bookmaker screenshots spell the team «Ajax».
+    aliases = {"аякс": "ajax", "ajax": "ajax"}
+    wanted_aliases = {
+        normalized for name, normalized in aliases.items()
+        if name in caption_norm
+    }
+    team_headers = []
+    for token in tokens:
+        if token["text"] != "team":
+            continue
+        nearby_totals = [
+            other for other in tokens
+            if "total" in other["text"]
+            and abs(other["top"] - token["top"]) <= max(30, token["height"])
+            and other["left"] >= token["left"]
+        ]
+        if not nearby_totals:
+            continue
+        totals = min(nearby_totals, key=lambda other: abs(other["top"] - token["top"]))
+        team_headers.append({
+            "left": token["left"],
+            "top": min(token["top"], totals["top"]),
+        })
+    team_headers.sort(key=lambda header: header["left"])
+    if not team_headers:
+        return None
+
+    matched_headers = []
+    for index, header in enumerate(team_headers):
+        section_end = (
+            team_headers[index + 1]["left"]
+            if index + 1 < len(team_headers)
+            else max(token["left"] + token["width"] for token in tokens)
+        )
+        has_caption_team = any(
+            any(alias in token["text"] for alias in wanted_aliases)
+            and header["left"] - 10 <= token["left"] < section_end
+            and header["top"] <= token["top"] <= header["top"] + 65
+            for token in tokens
+        )
+        if has_caption_team or (not wanted_aliases and len(team_headers) == 1):
+            matched_headers.append((header, section_end))
+    if len(matched_headers) != 1:
+        return None
+
+    header, section_end = matched_headers[0]
+    line_tokens = []
+    for token in tokens:
+        raw = token["text"].replace(",", ".")
+        if not re.fullmatch(r"\\d{1,2}\\.\\d{1,2}", raw):
+            continue
+        try:
+            value = float(raw)
+        except ValueError:
+            continue
+        if (abs(value - target_line) < 0.001
+                and header["left"] <= token["left"] < section_end
+                and token["top"] > header["top"] + 10):
+            line_tokens.append(token)
+    if len(line_tokens) != 1:
+        return None
+
+    line = line_tokens[0]
+    center_y = line["top"] + line["height"] / 2
+    odds = []
+    for token in tokens:
+        raw = token["text"].replace(",", ".")
+        if not re.fullmatch(r"\\d{1,2}\\.\\d{2,3}", raw):
+            continue
+        try:
+            value = float(raw)
+        except ValueError:
+            continue
+        if (1.01 <= value <= 100
+                and line["left"] + line["width"] < token["left"] < section_end
+                and abs(token["top"] + token["height"] / 2 - center_y)
+                    <= max(12, line["height"])):
+            odds.append(token)
+    odds.sort(key=lambda token: token["left"])
+    if len(odds) != 2:
+        return None
+    return odds[0 if is_over else 1]["text"].replace(",", ".")
 
 
 def _selected_price_by_cell_contrast(path: Path, tsv_text: str) -> str | None:
@@ -591,7 +717,7 @@ def _tt_elite_selected_odds(path: Path, executable: str, language: str) -> str |
     # If more than one selected cell produces odds, leave the card ambiguous.
     return found[0] if len(found) == 1 else None
 
-def run_ocr(path: Path, source: str = "") -> dict:
+def run_ocr(path: Path, source: str = "", caption_text: str = "") -> dict:
     executable = shutil.which("tesseract")
     if not executable:
         return {"ocr_text": "", "ocr_confidence": None, "ocr_note": "Tesseract в Termux не найден"}
@@ -630,9 +756,9 @@ def run_ocr(path: Path, source: str = "") -> dict:
         elif odds_strategy == "orange_box_selected_odds":
             highlighted_odds = _orange_box_selected_odds(path, executable, language)
         elif odds_strategy == "selected_price_by_cell_contrast":
-            # Some Goodzon screenshots mark the picked odds with an orange outline.
-            # Use it when it isolates exactly one price; otherwise fall back to cell contrast.
-            highlighted_odds = _orange_box_selected_odds(path, executable, language)
+            highlighted_odds = _caption_team_total_price(tsv.stdout, caption_text)
+            if not highlighted_odds:
+                highlighted_odds = _orange_box_selected_odds(path, executable, language)
             if not highlighted_odds:
                 highlighted_odds = _selected_price_by_cell_contrast(path, tsv.stdout)
         return {
@@ -687,14 +813,17 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
             elif strategy == "selected_light_market_cell_right_edge":
                 value = _tt_elite_selected_odds(image_path, executable, language)
             elif strategy == "selected_price_by_cell_contrast":
-                # Prefer a unique outlined price when the source screenshot has one.
-                value = _orange_box_selected_odds(image_path, executable, language)
+                tsv = subprocess.run(
+                    [executable, str(image_path), "stdout", "-l", language, "tsv"],
+                    capture_output=True, text=True,
+                )
+                value = _caption_team_total_price(
+                    tsv.stdout, str(post.get("text") or "")
+                ) if tsv.returncode == 0 else None
                 if not value:
-                    tsv = subprocess.run(
-                        [executable, str(image_path), "stdout", "-l", language, "tsv"],
-                        capture_output=True, text=True,
-                    )
-                    value = _selected_price_by_cell_contrast(image_path, tsv.stdout) if tsv.returncode == 0 else None
+                    value = _orange_box_selected_odds(image_path, executable, language)
+                if not value and tsv.returncode == 0:
+                    value = _selected_price_by_cell_contrast(image_path, tsv.stdout)
             else:
                 continue
             attachment["highlighted_odds"] = value
