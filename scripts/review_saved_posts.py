@@ -939,7 +939,7 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
     for post in posts if isinstance(posts, list) else []:
         caption = str(post.get("text") or "")
         caption_has_odds = bool(re.search(
-            r"(?i)\\b(?:за|кф|кэф|коэффициент)\\s*[:：]?\\s*\\d+[.,]\\d{1,3}\\b",
+            r"(?i)\b(?:за|кф|кэф|коэффициент)\s*[:：]?\s*\d+[.,]\d{1,3}\b",
             caption,
         ))
         for attachment in post.get("attachments") or []:
