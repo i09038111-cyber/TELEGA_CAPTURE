@@ -917,7 +917,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 if block.get("highlighted_odds")
             }
             used_highlighted_odds = False
-            if (is_tt_elite and not coefficient and not explicit_coefficients
+            if (channel_rule.get("odds_strategy") and not coefficient and not explicit_coefficients
                     and len(highlighted_odds_values) == 1):
                 coefficient = next(iter(highlighted_odds_values))
                 coefficient_values = {coefficient}
@@ -1051,7 +1051,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                          and str(block.get("highlighted_odds") or "").replace(",", ".") == coefficient),
                         None,
                     ),
-                    "text": (f"Выбранное светлое поле рынка на скриншоте: {coefficient}"
+                    "text": ((f"Выбранное светлое поле рынка на скриншоте: {coefficient}" if is_tt_elite else
+                              f"Выделенное значение коэффициента на скриншоте: {coefficient}")
                              if used_highlighted_odds else
                              f"Единственный коэффициент в OCR скриншота: {coefficient}"
                              if channel_rule.get("screenshot_odds") else
