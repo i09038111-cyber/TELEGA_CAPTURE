@@ -902,7 +902,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     caption_prices.extend(
                         (match.group(1).replace(",", "."), match.group(0))
                         for match in re.finditer(
-                            r"(?i)\\bза\\s*(\\d+[.,]\\d{1,3})\\b", text
+                            r"(?i)\bза\s*(\d+[.,]\d{1,3})\b", text
                         )
                     )
                 if caption_prices:
