@@ -937,9 +937,15 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
         return 0
     jobs = []
     for post in posts if isinstance(posts, list) else []:
+        caption = str(post.get("text") or "")
+        caption_has_odds = bool(re.search(
+            r"(?i)\\b(?:за|кф|кэф|коэффициент)\\s*[:：]?\\s*\\d+[.,]\\d{1,3}\\b",
+            caption,
+        ))
         for attachment in post.get("attachments") or []:
             if (not str(attachment.get("mime") or "").startswith("image/")
-                    or attachment.get("highlighted_odds")):
+                    or attachment.get("highlighted_odds")
+                    or caption_has_odds):
                 continue
             filename = attachment.get("filename")
             if not filename:
