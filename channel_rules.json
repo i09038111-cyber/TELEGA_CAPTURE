@@ -374,7 +374,7 @@
         "✅": "WIN"
       },
       "ticket_policy": "One saved post with one ticket image is one ticket; preserve independent single tickets for the same match. An express is one parent ticket with separately ordered legs.",
-      "status_alignment": "A lone result marker on an express settles only the parent; do not assign it to every leg. If a marker sequence has the same count as express legs, map only when source context confirms the coupon is settled; retain review when the image says in play.",
+      "status_alignment": "Map terminal result markers on an express from left to right onto the first corresponding legs. If markers equal the number of legs, map all of them. A single marker applies to the first leg. Never copy a parent-only status onto every leg; derive parent express LOSS when any leg is LOSS, WIN only when all legs are WIN, and otherwise leave parent unknown.",
       "odds_policy": "Use the selected accepted price shown on the ticket. When a changed price is shown, choose the highlighted/green accepted price, not the prior value.",
       "filters": [
         "exclude_possible_winnings",
@@ -385,7 +385,7 @@
       ],
       "training_examples": "training-examples/na_step_ahead_2026-11-03.jsonl",
       "feedback_policy": "Reuse exact manually reviewed ticket fields by source_message_id. Preserve parent status independently from leg statuses; keep unresolved in-play marker alignment in gallery review.",
-      "rule_evidence": "Manually reviewed 21 saved posts dated 2026-10-19. Captured 34 selections. Explicit parent result ❌ applies only to an express parent when it is a lone marker; in posts 12742 and 12753 the ❌✅❌ sequence remains unresolved because the ticket screenshots are in play.",
+      "rule_evidence": "Manually reviewed 21 saved posts dated 2026-10-19. Captured 34 selections. Explicit parent result ❌ applies only to an express parent when it is a lone marker; in posts 12742 and 12753 the ❌✅❌ sequence remains unresolved because the ticket screenshots are in play. User confirmed on 2026-11-03 that express markers are ordered and also apply to legs exported as individual singles.",
       "export_file": "exports/NA_STEP_AHEAD_PICKS.txt",
       "express_legs_as_singles": true,
       "express_leg_stake_policy": "Create one additional single-selection record for every express leg. Do not copy the combined express stake to a child single; use a leg stake only when the source explicitly states a separate amount.",
