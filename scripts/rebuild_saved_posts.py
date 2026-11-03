@@ -387,6 +387,58 @@ def _apply_antigol_daily_report(result: dict, texts: list[str], source_message_i
 
 
 
+def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_message_id: int,
+                                           review_keys: set[str], review_state: dict) -> None:
+    """Align result-only markers to express legs from left to right."""
+    legs = result.get("legs") or []
+    if result.get("ticket_structure") != "express" or not legs:
+        return
+    manually_reviewed = any(
+        isinstance(fields, dict) and "reported_status" in fields
+        for key in review_keys
+        for fields in (review_state.get(key, {}).get("field_corrections") or {}).values()
+    )
+    if manually_reviewed:
+        return
+    lines = [line.strip() for line in "\\n".join(texts).splitlines() if line.strip()]
+    if not lines:
+        return
+    terminal = lines[-1]
+    marker_pattern = re.compile(r"✅|❌|⛔️?|♻️")
+    matches = list(marker_pattern.finditer(terminal))
+    residue = marker_pattern.sub("", terminal).replace("️", "").strip()
+    if not matches or residue or len(matches) > len(legs):
+        return
+    status_by_marker = {"✅": "WIN", "❌": "LOSS", "⛔": "LOSS", "⛔️": "LOSS", "♻️": "REFUND"}
+    marker_sequence = [match.group(0) for match in matches]
+    for index, marker in enumerate(marker_sequence):
+        leg = legs[index]
+        status = status_by_marker.get(marker)
+        if not status:
+            continue
+        leg["reported_status"] = status
+        leg["reported_status_marker"] = marker
+        leg.setdefault("evidence", {})["reported_status"] = {
+            "source": "na_step_ahead_ordered_status_sequence",
+            "source_message_id": int(source_message_id),
+            "media_sha": None,
+            "text": terminal,
+            "raw": marker,
+        }
+    statuses = [leg.get("reported_status") for leg in legs]
+    if "LOSS" in statuses:
+        result["reported_status"] = "LOSS"
+    elif all(status == "WIN" for status in statuses):
+        result["reported_status"] = "WIN"
+    elif all(status == "REFUND" for status in statuses):
+        result["reported_status"] = "REFUND"
+    else:
+        result["reported_status"] = "unknown"
+    result["reported_status_marker"] = "".join(marker_sequence)
+    result["review_needed_fields"] = []
+    result["review_needed"] = False
+
+
 def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: list[dict]) -> None:
     """Reuse manually reviewed Na Shag Vperedi ticket examples by Telegram message ID."""
     path = Path(__file__).resolve().parents[1] / "training-examples" / "na_step_ahead_2026-11-03.jsonl"
@@ -1559,6 +1611,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             result["ticket_structure"] = "single"
             result["ticket_structure_evidence"] = "Status-only channel export: explicit status and coefficient"
         if is_na_step_ahead:
+            _apply_na_step_ahead_status_sequence(
+                result, item["texts"], message_id, item["review_keys"], review_state
+            )
             # This channel's stake amounts are intentionally excluded from all outputs.
             result["stake"] = None
             (result.get("evidence") or {}).pop("stake", None)
