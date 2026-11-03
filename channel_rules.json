@@ -327,6 +327,7 @@
         "event",
         "selection",
         "odds",
+        "stake",
         "reported_status"
       ],
       "stake_required": false,
@@ -345,9 +346,10 @@
         "never_use_ticket_settlement_1_00_as_original_odds"
       ],
       "feedback_store": "training-examples/winstreak_2026-11-03.jsonl",
-      "training_examples": "12 manually reviewed records with source dates, media SHA-256, OCR evidence, and discrepancy notes",
+      "training_examples": "12 reviewed records with source media/OCR evidence; gallery confirmed stake 1000 for posts 14146, 14320, 14369.",
       "rule_evidence": "Manually reviewed 12 saved WinStreak posts and attached images. In post 14085 the ticket's 1X market overrides simplified caption wording. Three posts contain no coefficient or readable ticket; leave odds null. Refund ticket 1.00 is settlement return, not original odds.",
-      "selection_policy": "prefer attached ticket market over simplified caption wording; use ticket to resolve team-only caption picks"
+      "selection_policy": "prefer attached ticket market over simplified caption wording; use ticket to resolve team-only caption picks",
+      "stake_policy": "Apply manually confirmed stake only by exact source message ID. Do not infer stake from promotion statistics or bookmaker ticket stake."
     }
   }
 }
