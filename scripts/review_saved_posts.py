@@ -630,7 +630,11 @@ def run_ocr(path: Path, source: str = "") -> dict:
         elif odds_strategy == "orange_box_selected_odds":
             highlighted_odds = _orange_box_selected_odds(path, executable, language)
         elif odds_strategy == "selected_price_by_cell_contrast":
-            highlighted_odds = _selected_price_by_cell_contrast(path, tsv.stdout)
+            # Some Goodzon screenshots mark the picked odds with an orange outline.
+            # Use it when it isolates exactly one price; otherwise fall back to cell contrast.
+            highlighted_odds = _orange_box_selected_odds(path, executable, language)
+            if not highlighted_odds:
+                highlighted_odds = _selected_price_by_cell_contrast(path, tsv.stdout)
         return {
             "ocr_text": result.stdout.strip(),
             "highlighted_odds": highlighted_odds,
@@ -683,11 +687,14 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
             elif strategy == "selected_light_market_cell_right_edge":
                 value = _tt_elite_selected_odds(image_path, executable, language)
             elif strategy == "selected_price_by_cell_contrast":
-                tsv = subprocess.run(
-                    [executable, str(image_path), "stdout", "-l", language, "tsv"],
-                    capture_output=True, text=True,
-                )
-                value = _selected_price_by_cell_contrast(image_path, tsv.stdout) if tsv.returncode == 0 else None
+                # Prefer a unique outlined price when the source screenshot has one.
+                value = _orange_box_selected_odds(image_path, executable, language)
+                if not value:
+                    tsv = subprocess.run(
+                        [executable, str(image_path), "stdout", "-l", language, "tsv"],
+                        capture_output=True, text=True,
+                    )
+                    value = _selected_price_by_cell_contrast(image_path, tsv.stdout) if tsv.returncode == 0 else None
             else:
                 continue
             attachment["highlighted_odds"] = value
