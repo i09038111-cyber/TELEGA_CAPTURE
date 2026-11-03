@@ -669,7 +669,7 @@ def _selected_price_from_filled_cells(
 def _goodzon_selected_price(
     path: Path, executable: str, language: str, caption: str = ""
 ) -> str | None:
-    """Upscale small bookmaker screenshots before reading the selected odds cell."""
+    """Read only the selected odds from a Goodzon bookmaker screenshot."""
     try:
         from PIL import Image, ImageEnhance, ImageOps
         image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
@@ -684,49 +684,44 @@ def _goodzon_selected_price(
         image = image.resize((width * scale, height * scale), resampling)
 
     temp_path = None
+    enhanced_path = None
     try:
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
             temp_path = Path(tmp.name)
         image.save(temp_path)
+
         ocr = subprocess.run(
             [executable, str(temp_path), "stdout", "-l", language, "--psm", "6", "tsv"],
             capture_output=True, text=True,
         )
-        if ocr.returncode:
-            return None
-        value = _caption_team_total_price(ocr.stdout, caption)
-        if not value and re.search(
-            r"(?i)\b(?:итб|итм|ит\s+)",
-            caption,
-        ):
-            # Small selected cells often lose one of two adjacent prices under
-            # PSM 6. A contrast pass with sparse-layout PSM 3 recovers the row.
-            enhanced_path = None
-            try:
-                enhanced = ImageEnhance.Contrast(image).enhance(1.8)
-                with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
-                    enhanced_path = Path(tmp.name)
-                enhanced.save(enhanced_path)
-                enhanced_ocr = subprocess.run(
-                    [executable, str(enhanced_path), "stdout", "-l", language,
-                     "--psm", "3", "tsv"],
-                    capture_output=True, text=True,
-                )
-                if enhanced_ocr.returncode == 0:
-                    value = _caption_team_total_price(enhanced_ocr.stdout, caption)
-                    if not value:
-                        # The selected odds cell itself (dark/yellow/orange fill)
-                        # is enough to identify the price; no post caption needed.
-                        value = _selected_price_by_cell_contrast(
-                            enhanced_path, enhanced_ocr.stdout
-                        )
-            finally:
-                if enhanced_path:
-                    enhanced_path.unlink(missing_ok=True)
+        value = None
+        if ocr.returncode == 0:
+            value = _caption_team_total_price(ocr.stdout, caption)
+            if not value:
+                value = _selected_price_by_cell_contrast(temp_path, ocr.stdout)
+            if not value:
+                value = _selected_price_from_filled_cells(temp_path, executable, language)
+
         if not value:
-            value = _selected_price_from_filled_cells(temp_path, executable, language)
-        if not value:
-            value = _selected_price_by_cell_contrast(temp_path, ocr.stdout)
+            # PSM 3 recovers small odds cells missed by the block-layout OCR.
+            # The selected fill is enough to choose the coefficient even if
+            # the team/market text in the post is absent or garbled.
+            enhanced = ImageEnhance.Contrast(image).enhance(1.8)
+            with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+                enhanced_path = Path(tmp.name)
+            enhanced.save(enhanced_path)
+            enhanced_ocr = subprocess.run(
+                [executable, str(enhanced_path), "stdout", "-l", language,
+                 "--psm", "3", "tsv"],
+                capture_output=True, text=True,
+            )
+            if enhanced_ocr.returncode == 0:
+                value = _caption_team_total_price(enhanced_ocr.stdout, caption)
+                if not value:
+                    value = _selected_price_by_cell_contrast(
+                        temp_path, enhanced_ocr.stdout
+                    )
+
         if not value:
             value = _orange_box_selected_odds(path, executable, language)
         return value
@@ -735,10 +730,10 @@ def _goodzon_selected_price(
     finally:
         if temp_path:
             temp_path.unlink(missing_ok=True)
-
-
+        if enhanced_path:
+            enhanced_path.unlink(missing_ok=True)
 def _selected_price_by_cell_contrast(path: Path, tsv_text: str) -> str | None:
-    """Choose the coefficient printed inside the uniquely selected bookmaker cell."""
+    """Choose an odds token only when its surrounding cell is visibly selected."""
     try:
         from PIL import Image, ImageOps
         image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
@@ -749,11 +744,11 @@ def _selected_price_by_cell_contrast(path: Path, tsv_text: str) -> str | None:
     pixels = image.load()
     scores: dict[str, float] = {}
     for row in tsv_text.splitlines()[1:]:
-        cols = row.split("\t")
+        cols = row.split("\\t")
         if len(cols) < 12:
             continue
         raw = cols[11].strip().replace(",", ".")
-        if not re.fullmatch(r"\d{1,2}\.\d{1,3}", raw):
+        if not re.fullmatch(r"\\d{1,2}\\.\\d{1,3}", raw):
             continue
         try:
             value = float(raw)
@@ -764,9 +759,11 @@ def _selected_price_by_cell_contrast(path: Path, tsv_text: str) -> str | None:
         if not 1.01 <= value <= 100 or confidence < 20 or token_width < 4 or token_height < 4:
             continue
 
-        # Sample the cell background around the OCR word, excluding the glyphs.
-        x0, y0 = max(0, left - 6), max(0, top - 5)
-        x1, y1 = min(width, left + token_width + 6), min(height, top + token_height + 5)
+        # Sample the cell fill around the odds, excluding the printed digits.
+        margin_x = max(5, min(12, token_width // 3))
+        margin_y = max(4, min(10, token_height // 4))
+        x0, y0 = max(0, left - margin_x), max(0, top - margin_y)
+        x1, y1 = min(width, left + token_width + margin_x), min(height, top + token_height + margin_y)
         excluded = (left - 1, top - 1, left + token_width + 1, top + token_height + 1)
         luminance = []
         saturation = []
@@ -784,20 +781,20 @@ def _selected_price_by_cell_contrast(path: Path, tsv_text: str) -> str | None:
         saturation.sort()
         median_lum = luminance[len(luminance) // 2]
         median_sat = saturation[len(saturation) // 2]
-        score = 255 - median_lum + 100 * median_sat
         key = f"{value:.3f}".rstrip("0").rstrip(".")
+        score = 255 - median_lum + 100 * median_sat
         scores[key] = max(scores.get(key, 0.0), score)
 
     if not scores:
         return None
     ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
-    if len(ranked) == 1:
-        return ranked[0][0]
-    if ranked[0][1] >= 90 and ranked[0][1] - ranked[1][1] >= 25:
+    # A lone OCR number is not enough: require evidence of a dark or vivid
+    # selected fill. With several prices, require a clearly stronger cell.
+    if ranked[0][1] < 90:
+        return None
+    if len(ranked) == 1 or ranked[0][1] - ranked[1][1] >= 25:
         return ranked[0][0]
     return None
-
-
 def _tt_elite_selected_odds(path: Path, executable: str, language: str) -> str | None:
     """Read odds from the light-filled selected market cell in TT Elite screenshots."""
     try:
@@ -979,9 +976,15 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
             caption,
         ))
         for attachment in post.get("attachments") or []:
-            if (not str(attachment.get("mime") or "").startswith("image/")
-                    or attachment.get("highlighted_odds")
-                    or caption_has_odds):
+            if not str(attachment.get("mime") or "").startswith("image/") or caption_has_odds:
+                continue
+            # Re-run once with the current Goodzon visual-reader version; this
+            # refreshes cached misses and values from older, weaker heuristics.
+            if (strategy == "selected_price_by_cell_contrast"
+                    and attachment.get("highlighted_odds_version") == 3):
+                continue
+            if (strategy != "selected_price_by_cell_contrast"
+                    and attachment.get("highlighted_odds")):
                 continue
             filename = attachment.get("filename")
             if not filename:
@@ -1004,6 +1007,8 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
         else:
             continue
         attachment["highlighted_odds"] = value
+        if strategy == "selected_price_by_cell_contrast":
+            attachment["highlighted_odds_version"] = 3
         updated += 1
         if index == 1 or index % 5 == 0 or index == total:
             print(f"Проверка коэффициентов на изображениях: {index}/{total}", flush=True)
