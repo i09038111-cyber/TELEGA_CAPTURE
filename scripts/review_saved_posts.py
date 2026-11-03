@@ -561,6 +561,105 @@ def _caption_team_total_price(tsv_text: str, caption: str) -> str | None:
     return odds[0 if is_over else 1]["text"].replace(",", ".")
 
 
+def _selected_price_from_filled_cells(
+    path: Path, executable: str, language: str
+) -> str | None:
+    """Find compact dark/vivid odds cells, then OCR only the number inside each cell."""
+    try:
+        from PIL import Image, ImageFilter, ImageOps
+        image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    except (ImportError, OSError, ValueError):
+        return None
+
+    width, height = image.size
+    if width < 80 or height < 40:
+        return None
+    hsv_pixels = image.convert("HSV").load()
+    mask = bytearray(width * height)
+    for y in range(height):
+        row = y * width
+        for x in range(width):
+            _, saturation, value = hsv_pixels[x, y]
+            if value <= 145 or (saturation >= 70 and value >= 90):
+                mask[row + x] = 255
+
+    mask_image = Image.new("L", (width, height))
+    mask_image.frombytes(bytes(mask))
+    mask_image = mask_image.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
+    mask_pixels = mask_image.load()
+    min_run = max(28, int(width * 0.015))
+    row_runs = []
+    for y in range(height):
+        x = 0
+        while x < width:
+            if mask_pixels[x, y] == 0:
+                x += 1
+                continue
+            left = x
+            while x < width and mask_pixels[x, y] != 0:
+                x += 1
+            if x - left >= min_run:
+                row_runs.append((y, left, x - 1))
+
+    groups = []
+    for y, left, right in row_runs:
+        match = next(
+            (group for group in reversed(groups)
+             if y - group[-1][0] <= 4
+             and min(right, group[0][2]) - max(left, group[0][1]) + 1
+                 >= 0.55 * min(right - left + 1, group[0][2] - group[0][1] + 1)),
+            None,
+        )
+        if match is None:
+            groups.append([(y, left, right)])
+        else:
+            match.append((y, left, right))
+
+    boxes = []
+    for group in groups:
+        top = min(run[0] for run in group)
+        bottom = max(run[0] for run in group) + 1
+        left = min(run[1] for run in group)
+        right = max(run[2] for run in group) + 1
+        box_width, box_height = right - left, bottom - top
+        if (box_width > width * 0.35 or box_height > height * 0.14
+                or box_height < max(8, int(height * 0.01))
+                or not 1.3 <= box_width / box_height <= 12):
+            continue
+        boxes.append((left, top, right, bottom))
+
+    found = []
+    for left, top, right, bottom in boxes:
+        crop = image.crop((
+            max(0, left - 2), max(0, top - 2),
+            min(width, right + 2), min(height, bottom + 2),
+        ))
+        crop = crop.resize((crop.width * 5, crop.height * 5))
+        attempts = [crop]
+        if sum(crop.convert("L").getdata()) / max(1, crop.width * crop.height) < 145:
+            attempts.append(ImageOps.invert(crop))
+        values = set()
+        for attempt in attempts:
+            with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
+                attempt.save(tmp.name)
+                result = subprocess.run(
+                    [executable, tmp.name, "stdout", "-l", language, "--psm", "7",
+                     "-c", "tessedit_char_whitelist=0123456789.,"],
+                    capture_output=True, text=True,
+                )
+            if result.returncode == 0:
+                for raw in re.findall(r"(?<!\d)(\d{1,2}[.,]\d{1,3})(?!\d)", result.stdout):
+                    try:
+                        value = float(raw.replace(",", "."))
+                    except ValueError:
+                        continue
+                    if 1.01 <= value <= 100:
+                        values.add(f"{value:.3f}".rstrip("0").rstrip("."))
+        if len(values) == 1:
+            found.append(next(iter(values)))
+    return found[0] if len(found) == 1 else None
+
+
 def _goodzon_selected_price(
     path: Path, executable: str, language: str, caption: str = ""
 ) -> str | None:
@@ -590,6 +689,8 @@ def _goodzon_selected_price(
         if ocr.returncode:
             return None
         value = _caption_team_total_price(ocr.stdout, caption)
+        if not value:
+            value = _selected_price_from_filled_cells(temp_path, executable, language)
         if not value:
             value = _selected_price_by_cell_contrast(temp_path, ocr.stdout)
         if not value:
