@@ -19,6 +19,67 @@ MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌"}
 REUSABLE_FIELDS = ("event", "selection", "odds", "stake", "event_time_raw")
 
 
+def _apply_midasbet_status_odds(result: dict, texts: list[str]) -> None:
+    """Apply MIDAS caption conventions without treating intermediate score marks as settlements."""
+    legs = result.get("legs") or []
+    if not legs:
+        return
+    full_text = "\n".join(texts)
+
+    # Explicit coefficient labels outrank market thresholds such as 59.5 in "ТМ 59.5".
+    labeled = list(re.finditer(r"(?i)\bкоэффициент\s*[:：-]?\s*(\d+[.,]\d{1,3})\b", full_text))
+    if len(legs) == 1 and len(labeled) == 1:
+        match = labeled[0]
+        leg = legs[0]
+        leg["odds"] = match.group(1).replace(",", ".")
+        leg.setdefault("evidence", {})["odds"] = {
+            "source": "midasbet_explicit_coefficient", "media_sha": None,
+            "text": match.group(0), "raw": match.group(1),
+        }
+    elif len(labeled) == len(legs):
+        for leg, match in zip(legs, labeled):
+            leg["odds"] = match.group(1).replace(",", ".")
+            leg.setdefault("evidence", {})["odds"] = {
+                "source": "midasbet_explicit_coefficient", "media_sha": None,
+                "text": match.group(0), "raw": match.group(1),
+            }
+
+    # Narrative picks state the price as "за 1.90".
+    price_lines = []
+    for line in full_text.splitlines():
+        if re.search(r"(?i)(?:тотал|итб|итм|тб|тм|фора|побед|поб\s*[12]|\b[12]\s*\()", line):
+            match = re.search(r"(?i)\bза\s+(\d+[.,]\d{1,3})\b", line)
+            if match:
+                price_lines.append(match)
+    if len(price_lines) == len(legs):
+        for leg, match in zip(legs, price_lines):
+            leg["odds"] = match.group(1).replace(",", ".")
+            leg.setdefault("evidence", {})["odds"] = {
+                "source": "midasbet_caption_price", "media_sha": None,
+                "text": match.group(0), "raw": match.group(1),
+            }
+
+    # Only a final line made solely of result icons is the post-level settlement sequence.
+    nonempty = [line.strip() for line in full_text.splitlines() if line.strip()]
+    if not nonempty:
+        return
+    terminal = nonempty[-1]
+    marker_matches = list(re.finditer(r"✅|⛔\ufe0f?|❌", terminal))
+    residue = re.sub(r"(?:✅|⛔\ufe0f?|❌|\ufe0f|\s)+", "", terminal)
+    if marker_matches and not residue and len(marker_matches) <= len(legs):
+        for leg, match in zip(legs, marker_matches):
+            marker = match.group(0)
+            leg["reported_status"] = "WIN" if marker == "✅" else "LOSS"
+            leg["reported_status_marker"] = marker
+            leg.setdefault("evidence", {})["reported_status"] = {
+                "source": "midasbet_terminal_status_sequence", "media_sha": None,
+                "text": terminal, "raw": marker,
+            }
+        for leg in legs[len(marker_matches):]:
+            leg["reported_status"] = None
+            leg.pop("reported_status_marker", None)
+
+
 def _is_match_time_text(value: object) -> bool:
     text = str(value or "")
     return bool(re.search(
@@ -469,6 +530,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_cupis = parser_profile == "cupis"
     is_infinity = parser_profile == "infinitybets"
     is_tt_elite = parser_profile == "tt_elite"
+    is_midasbet = parser_profile == "midasbet_esports"
     is_kedikiim = parser_profile == "kedikiim"
     is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
     grouped: dict[int, dict] = {}
@@ -543,6 +605,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             source_chat_id=source,
             ocr_blocks=parse_blocks,
         )
+        if is_midasbet:
+            _apply_midasbet_status_odds(result, item["texts"])
         # VseProSport exports visible picks; result markers are outside its requested schema.
         if is_vseprosport and result.get("legs"):
             cleaned_legs = []
