@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
@@ -1476,6 +1477,8 @@ def main() -> int:
     parser.add_argument("--previous", type=Path, help="Предыдущий JSONL, чтобы сохранить ранее подтверждённые поля")
     parser.add_argument("--corrections", type=Path, action="append", help="Файл правок JSONL; можно указать несколько раз")
     parser.add_argument("--serve-only", action="store_true", help="Перезапустить просмотр сохранённого набора без подключения к Telegram")
+    parser.add_argument("--collect-only", action="store_true", help="Собрать и пересобрать сохранённые посты без запуска галереи")
+    parser.add_argument("--bundle", type=Path, help="Сохранить собранные посты и изображения в ZIP")
     args = parser.parse_args()
     output = args.output.expanduser().resolve()
     parsed_path = args.parsed.expanduser().resolve() if args.parsed else output / "rebuilt.jsonl"
@@ -1516,6 +1519,26 @@ def main() -> int:
                 referenced_id = reference.get("message_id")
                 if referenced_id is not None:
                     extra_review_ids.add(int(referenced_id))
+    if args.bundle:
+        bundle_path = args.bundle.expanduser().resolve()
+        bundle_path.parent.mkdir(parents=True, exist_ok=True)
+        included = set()
+        with zipfile.ZipFile(bundle_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for path in (output / "saved_posts.json", parsed_path, output / "review_state.json"):
+                if path.is_file() and path not in included:
+                    archive.write(path, path.relative_to(output) if path.is_relative_to(output) else Path("parsed") / path.name)
+                    included.add(path)
+            media_dir = output / "media"
+            if media_dir.is_dir():
+                for path in media_dir.rglob("*"):
+                    if path.is_file() and path not in included:
+                        archive.write(path, path.relative_to(output))
+                        included.add(path)
+        print(f"Архив сбора: {bundle_path}; файлов: {len(included)}", flush=True)
+
+    if args.collect_only:
+        return 0
+
     serve(output, parsed_path, args.host, args.port, extra_review_ids, args.source, corrections)
     return 0
 
