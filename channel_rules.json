@@ -212,12 +212,10 @@
         "mid as bet"
       ],
       "parser_profile": "midasbet_esports",
-      "result_mode": "full_bet_records",
+      "result_mode": "status_odds_only_when_status_visible",
       "fields": [
-        "event",
-        "selection",
-        "odds",
-        "reported_status"
+        "reported_status",
+        "odds"
       ],
       "stake_required": false,
       "status_markers": {
@@ -250,7 +248,20 @@
       "feedback_store": "training-examples/midasbet_2026-11-03.jsonl",
       "training_examples": "training-examples/midasbet_2026-11-03.jsonl",
       "feedback_policy": "persist manually parsed event, selection, odds, status, source message id, and ambiguity notes per pick",
-      "rule_evidence": "User provided all MIDAS BET saved posts; manually reviewed 31 posts and the attached final graphic. Clear post-level statuses were mapped in pick order; non-terminal scoreboard markers were not propagated."
+      "rule_evidence": "User provided all MIDAS BET saved posts; manually reviewed 31 posts and the attached final graphic. Clear post-level statuses were mapped in pick order; non-terminal scoreboard markers were not propagated.",
+      "settled_fields": [
+        "reported_status",
+        "odds"
+      ],
+      "settled_review_fields": [
+        "odds"
+      ],
+      "unsettled_fields": [
+        "event",
+        "selection",
+        "odds"
+      ],
+      "ticket_structure_required": false
     }
   }
 }
