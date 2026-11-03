@@ -1714,7 +1714,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                               if not leg.get(field)})
             if not (is_vseprosport or is_kedikiim) and item.get("ticket_structure") == "unknown":
                 missing.append("ticket_structure")
-            if not (is_vseprosport or is_kedikiim or is_vplus or is_rvatbukov):
+            if channel_rule.get("stake_required", True) and not (is_vseprosport or is_kedikiim or is_vplus or is_rvatbukov):
                 if item.get("ticket_structure") == "express" and not item.get("stake"):
                     missing.append("stake")
                 if item.get("ticket_structure") == "independent_singles" and any(
@@ -1742,6 +1742,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             # Message-level amount warnings often concern combined possible
             # payouts, which are not required to export a bet. Only missing
             # core fields or leg-local conflicts block a candidate.
+            if is_na_step_ahead:
+                missing.extend(item.get("review_needed_fields") or [])
             leg_warnings = any(
                 warning
                 for leg in item["legs"]
