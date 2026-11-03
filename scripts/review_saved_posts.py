@@ -666,7 +666,7 @@ def _selected_price_from_filled_cells(
                     )
                     if result.returncode:
                         continue
-                    for raw in re.findall(r"(?<!\\d)(\\d{1,2}[.,]\\d{1,3})(?!\\d)", result.stdout):
+                    for raw in re.findall(r"(?<!\d)(\d{1,2}[.,]\d{1,3})(?!\d)", result.stdout):
                         try:
                             value = float(raw.replace(",", "."))
                         except ValueError:
