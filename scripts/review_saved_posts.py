@@ -1129,16 +1129,27 @@ def cupis_review_diagnostics(record: dict) -> dict:
     }
 
 
+def _status_odds_missing_fields(record: dict) -> list[str]:
+    missing = []
+    for leg in record.get("legs") or []:
+        status = leg.get("reported_status") or record.get("reported_status")
+        if not leg.get("odds"):
+            missing.append("odds")
+        if status not in {"WIN", "LOSS", "REFUND"}:
+            if not leg.get("event"):
+                missing.append("event")
+            if not leg.get("selection"):
+                missing.append("selection")
+        for warning in leg.get("warnings") or []:
+            if re.search(r"(?i)(?:odds|коэф|коэффициент|outcome marker|статус|результат)", str(warning)):
+                missing.append("warning")
+    return missing
+
+
 def needs_review(record: dict) -> bool:
     legs = record.get("legs") or []
     if is_status_odds_only_source(record):
-        warnings = any(
-            re.search(r"(?i)(?:odds|коэф|коэффициент|outcome marker|статус|результат)",
-                      str(warning))
-            for leg in legs
-            for warning in leg.get("warnings") or []
-        )
-        return bool(cupis_review_diagnostics(record).get("missing")) or warnings
+        return bool(_status_odds_missing_fields(record))
     missing = any(not leg.get(field) for leg in legs for field in ("event", "selection", "odds"))
     warnings = any(leg.get("warnings") for leg in legs)
     return bool(record.get("review_needed") or record.get("review_needed_fields") or missing or warnings)
@@ -1148,7 +1159,7 @@ def has_unresolved_required_fields(record: dict | None) -> bool:
     if not record:
         return True
     if is_status_odds_only_source(record):
-        return bool(cupis_review_diagnostics(record).get("missing"))
+        return bool(_status_odds_missing_fields(record))
     if record.get("review_needed_fields"):
         return True
     return any(
