@@ -566,7 +566,7 @@ def _selected_price_from_filled_cells(
 ) -> str | None:
     """Find compact dark/vivid odds cells, then OCR only the number inside each cell."""
     try:
-        from PIL import Image, ImageFilter, ImageOps, ImageStat
+        from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageStat
         image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
     except (ImportError, OSError, ValueError):
         return None
@@ -574,17 +574,13 @@ def _selected_price_from_filled_cells(
     width, height = image.size
     if width < 80 or height < 40:
         return None
-    hsv_pixels = image.convert("HSV").load()
-    mask = bytearray(width * height)
-    for y in range(height):
-        row = y * width
-        for x in range(width):
-            _, saturation, value = hsv_pixels[x, y]
-            if value <= 145 or (saturation >= 70 and value >= 90):
-                mask[row + x] = 255
-
-    mask_image = Image.new("L", (width, height))
-    mask_image.frombytes(bytes(mask))
+    hsv = image.convert("HSV")
+    _, saturation, value = hsv.split()
+    dark = value.point(lambda pixel: 255 if pixel <= 145 else 0)
+    vivid_sat = saturation.point(lambda pixel: 255 if pixel >= 70 else 0)
+    vivid_value = value.point(lambda pixel: 255 if pixel >= 90 else 0)
+    vivid = ImageChops.darker(vivid_sat, vivid_value)
+    mask_image = ImageChops.lighter(dark, vivid)
     mask_image = mask_image.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
     mask_pixels = mask_image.load()
     min_run = max(28, int(width * 0.015))
@@ -626,35 +622,37 @@ def _selected_price_from_filled_cells(
                 or box_height < max(8, int(height * 0.01))
                 or not 1.3 <= box_width / box_height <= 12):
             continue
-        boxes.append((left, top, right, bottom))
+        density = ImageStat.Stat(mask_image.crop((left, top, right, bottom))).mean[0] / 255
+        if density >= 0.45:
+            boxes.append((density, left, top, right, bottom))
+    boxes.sort(reverse=True)
+    boxes = boxes[:12]
 
     found = []
-    for left, top, right, bottom in boxes:
+    for _, left, top, right, bottom in boxes:
         crop = image.crop((
             max(0, left - 2), max(0, top - 2),
             min(width, right + 2), min(height, bottom + 2),
         ))
         crop = crop.resize((crop.width * 5, crop.height * 5))
-        attempts = [crop]
         if ImageStat.Stat(crop.convert("L")).mean[0] < 145:
-            attempts.append(ImageOps.invert(crop))
+            crop = ImageOps.invert(crop)
         values = set()
-        for attempt in attempts:
-            with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
-                attempt.save(tmp.name)
-                result = subprocess.run(
-                    [executable, tmp.name, "stdout", "-l", language, "--psm", "7",
-                     "-c", "tessedit_char_whitelist=0123456789.,"],
-                    capture_output=True, text=True,
-                )
-            if result.returncode == 0:
-                for raw in re.findall(r"(?<!\d)(\d{1,2}[.,]\d{1,3})(?!\d)", result.stdout):
-                    try:
-                        value = float(raw.replace(",", "."))
-                    except ValueError:
-                        continue
-                    if 1.01 <= value <= 100:
-                        values.add(f"{value:.3f}".rstrip("0").rstrip("."))
+        with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
+            crop.save(tmp.name)
+            result = subprocess.run(
+                [executable, tmp.name, "stdout", "-l", language, "--psm", "7",
+                 "-c", "tessedit_char_whitelist=0123456789.,"],
+                capture_output=True, text=True,
+            )
+        if result.returncode == 0:
+            for raw in re.findall(r"(?<!\d)(\d{1,2}[.,]\d{1,3})(?!\d)", result.stdout):
+                try:
+                    value = float(raw.replace(",", "."))
+                except ValueError:
+                    continue
+                if 1.01 <= value <= 100:
+                    values.add(f"{value:.3f}".rstrip("0").rstrip("."))
         if len(values) == 1:
             found.append(next(iter(values)))
     return found[0] if len(found) == 1 else None
@@ -937,29 +935,39 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
         posts = json.loads(posts_path.read_text(encoding="utf-8"))
     except (OSError, ValueError, json.JSONDecodeError):
         return 0
-    updated = 0
+    jobs = []
     for post in posts if isinstance(posts, list) else []:
         for attachment in post.get("attachments") or []:
-            if not str(attachment.get("mime") or "").startswith("image/"):
+            if (not str(attachment.get("mime") or "").startswith("image/")
+                    or attachment.get("highlighted_odds")):
                 continue
             filename = attachment.get("filename")
             if not filename:
                 continue
             image_path = output / "media" / str(filename)
-            if not image_path.is_file():
-                continue
-            if strategy == "orange_box_selected_odds":
-                value = _orange_box_selected_odds(image_path, executable, language)
-            elif strategy == "selected_light_market_cell_right_edge":
-                value = _tt_elite_selected_odds(image_path, executable, language)
-            elif strategy == "selected_price_by_cell_contrast":
-                value = _goodzon_selected_price(
-                    image_path, executable, language, str(post.get("text") or "")
-                )
-            else:
-                continue
-            attachment["highlighted_odds"] = value
-            updated += 1
+            if image_path.is_file():
+                jobs.append((post, attachment, image_path))
+
+    updated = 0
+    total = len(jobs)
+    for index, (post, attachment, image_path) in enumerate(jobs, 1):
+        if strategy == "orange_box_selected_odds":
+            value = _orange_box_selected_odds(image_path, executable, language)
+        elif strategy == "selected_light_market_cell_right_edge":
+            value = _tt_elite_selected_odds(image_path, executable, language)
+        elif strategy == "selected_price_by_cell_contrast":
+            value = _goodzon_selected_price(
+                image_path, executable, language, str(post.get("text") or "")
+            )
+        else:
+            continue
+        attachment["highlighted_odds"] = value
+        updated += 1
+        if index == 1 or index % 5 == 0 or index == total:
+            print(f"Проверка коэффициентов на изображениях: {index}/{total}", flush=True)
+            atomic_json(posts_path, posts)
+    if total == 0:
+        print("Новых изображений для проверки коэффициентов нет.", flush=True)
     atomic_json(posts_path, posts)
     return updated
 
