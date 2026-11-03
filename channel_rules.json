@@ -165,6 +165,37 @@
       "stake_required": false,
       "ignore_empty_ocr_legs": true,
       "never_reopen_corrected_cards": true
+    },
+    "goodzonbet": {
+      "source": "Goodzon Bet",
+      "aliases": [
+        "GoodzonBet"
+      ],
+      "parser_profile": "goodzonbet",
+      "result_mode": "status_odds_only_when_status_visible",
+      "fields": [
+        "reported_status",
+        "odds"
+      ],
+      "status_markers": {
+        "✅": "WIN",
+        "⛔": "LOSS",
+        "❌": "LOSS",
+        "🔁": "REFUND"
+      },
+      "settled_fields": [
+        "reported_status",
+        "odds"
+      ],
+      "settled_review_fields": [
+        "odds"
+      ],
+      "unsettled_fields": [
+        "odds"
+      ],
+      "stake_required": false,
+      "screenshot_odds": true,
+      "rule_evidence": "User-provided Goodzon Bet screenshots; odds appear in attached bookmaker screenshots, and each post has an explicit result marker."
     }
   }
 }
