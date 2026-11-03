@@ -350,6 +350,64 @@ async def collect(config_path: Path, output: Path, source: str) -> tuple[list[di
     return records, output
 
 
+def _orange_box_selected_odds(path: Path, executable: str, language: str) -> str | None:
+    """Read the coefficient inside a single orange outlined selection in an image."""
+    try:
+        from PIL import Image, ImageOps
+        image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    except (ImportError, OSError, ValueError):
+        return None
+
+    image.thumbnail((1400, 1400))
+    width, height = image.size
+    if width < 60 or height < 40:
+        return None
+
+    # The supplied Goodzon Bet examples mark the chosen price with an orange
+    # outline. Use its bounds as the OCR region; if the screenshot has several
+    # orange regions, the broad crop will fail closed instead of guessing.
+    orange = []
+    pixels = image.load()
+    for y in range(height):
+        for x in range(width):
+            red, green, blue = pixels[x, y]
+            if red >= 190 and 45 <= green <= 185 and blue <= 125 and red > green * 1.2 and red > blue * 1.35:
+                orange.append((x, y))
+    if not orange:
+        return None
+    left = min(point[0] for point in orange)
+    top = min(point[1] for point in orange)
+    right = max(point[0] for point in orange) + 1
+    bottom = max(point[1] for point in orange) + 1
+    box_width, box_height = right - left, bottom - top
+    if (box_width < 24 or box_height < 12 or box_width > width * 0.75
+            or box_height > height * 0.18 or not 0.8 <= box_width / box_height <= 9):
+        return None
+
+    crop = image.crop((left + 2, top + 2, right - 2, bottom - 2))
+    if crop.width < 8 or crop.height < 6:
+        return None
+    crop = crop.resize((crop.width * 6, crop.height * 6))
+    with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
+        crop.save(tmp.name)
+        result = subprocess.run(
+            [executable, tmp.name, "stdout", "-l", language, "--psm", "7",
+             "-c", "tessedit_char_whitelist=0123456789.,"],
+            capture_output=True, text=True,
+        )
+    if result.returncode:
+        return None
+    values = set()
+    for raw in re.findall(r"(?<!\\d)(\\d{1,2}[.,]\\d{1,3})(?!\\d)", result.stdout):
+        try:
+            value = float(raw.replace(",", "."))
+        except ValueError:
+            continue
+        if 1.01 <= value <= 100:
+            values.add(f"{value:.3f}".rstrip("0").rstrip("."))
+    return next(iter(values)) if len(values) == 1 else None
+
+
 def _tt_elite_selected_odds(path: Path, executable: str, language: str) -> str | None:
     """Read odds from the light-filled selected market cell in TT Elite screenshots."""
     try:
@@ -478,8 +536,11 @@ def run_ocr(path: Path, source: str = "") -> dict:
                     except ValueError:
                         pass
         highlighted_odds = None
-        if get_channel_rule(source).get("odds_strategy") == "selected_light_market_cell_right_edge":
+        odds_strategy = get_channel_rule(source).get("odds_strategy")
+        if odds_strategy == "selected_light_market_cell_right_edge":
             highlighted_odds = _tt_elite_selected_odds(path, executable, language)
+        elif odds_strategy == "orange_box_selected_odds":
+            highlighted_odds = _orange_box_selected_odds(path, executable, language)
         return {
             "ocr_text": result.stdout.strip(),
             "highlighted_odds": highlighted_odds,
