@@ -204,6 +204,53 @@
       "feedback_store": "learned-corrections/goodzonbet.jsonl",
       "feedback_policy": "persist_confirmed_status_odds_and_image_ocr_evidence_by_source_message_id",
       "training_examples": "training-examples/goodzonbet_2026-11-03.jsonl"
+    },
+    "midasbet": {
+      "source": "MIDAS BET | Dota 2 & CS2",
+      "aliases": [
+        "MIDAS BET",
+        "mid as bet"
+      ],
+      "parser_profile": "midasbet_esports",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "event",
+        "selection",
+        "odds",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "status_markers": {
+        "✅": "WIN",
+        "⛔": "LOSS",
+        "⛔️": "LOSS",
+        "❌": "LOSS"
+      },
+      "status_alignment": "map terminal post-level status markers to extracted picks in source order; if markers are fewer than picks, leave remaining picks unknown",
+      "status_scope": "only treat final post-level result markers as pick settlement; ignore checkmarks attached to intermediate score or map-result lines",
+      "odds_strategy": "explicit_caption_coefficient_then_trailing_caption_odds_then_single_unambiguous_price",
+      "odds_priority": [
+        "Коэффициент <decimal>",
+        "за <decimal>",
+        "trailing decimal on explicit pick line",
+        "unique bookmaker price"
+      ],
+      "threshold_policy": "market thresholds such as 18.5, 24.5, 53.5, 59.5 are never odds when the post also contains an explicit coefficient or a separate price",
+      "event_policy": "derive teams from explicit matchup/title; allow a uniquely identifiable matchup from the pick and immediate context; do not extract teams from analysis prose as a separate event",
+      "esports_markets": [
+        "map winner",
+        "map total kills",
+        "team total kills",
+        "map handicap",
+        "series winner",
+        "map handicap"
+      ],
+      "unit_policy": "stake units are optional; retain only explicitly stated units and do not convert to currency without a channel-specific unit value",
+      "ignore_empty_posts": true,
+      "feedback_store": "training-examples/midasbet_2026-11-03.jsonl",
+      "training_examples": "training-examples/midasbet_2026-11-03.jsonl",
+      "feedback_policy": "persist manually parsed event, selection, odds, status, source message id, and ambiguity notes per pick",
+      "rule_evidence": "User provided all MIDAS BET saved posts; manually reviewed 31 posts and the attached final graphic. Clear post-level statuses were mapped in pick order; non-terminal scoreboard markers were not propagated."
     }
   }
 }
