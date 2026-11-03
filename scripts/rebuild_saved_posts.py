@@ -148,6 +148,81 @@ def _apply_midasbet_examples(result: dict, source_message_id: int) -> None:
         result.setdefault("training", {})["source"] = "midasbet_reviewed_training_example"
 
 
+def _apply_winstreak(result: dict, texts: list[str], source_message_id: int) -> None:
+    """Parse WinStreak's single free-pick result posts and reuse reviewed examples."""
+    path = Path(__file__).resolve().parents[1] / "training-examples" / "winstreak_2026-11-03.jsonl"
+    examples = []
+    try:
+        with path.open(encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    item = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if int(item.get("source_message_id", -1)) == int(source_message_id):
+                    examples.append(item)
+    except (OSError, TypeError, ValueError):
+        examples = []
+
+    full_text = "\n".join(texts)
+    if examples:
+        rows = examples
+        training_source = "winstreak_reviewed_training_example"
+    else:
+        lines = [re.sub(r"^[\s\u200b\ufeff🍀]+", "", line).strip() for line in full_text.splitlines()]
+        match_index = next((i for i, line in enumerate(lines)
+                            if re.search(r"\s[—–-]\s", line) and len(line) < 100), None)
+        if match_index is None:
+            return
+        event = re.sub(r"[\U0001F1E6-\U0001F1FF\uFE0F]+", "", lines[match_index]).strip()
+        selection = next((line for line in lines[match_index + 1:] if line), "")
+        odds_match = re.search(r"(?i)\bКФ\s*([0-9]+[.,][0-9]{1,3})", full_text)
+        if re.search(r"(?i)ПРОСАДКА ПО БЕСПЛАТКЕ", full_text):
+            status, marker = "LOSS", "🔴"
+        elif re.search(r"(?i)ВОЗВРАТ БЕСПЛАТНОГО ПРОГНОЗА", full_text):
+            status, marker = "REFUND", "🔙"
+        elif re.search(r"(?i)ПОБЕДА БЕСПЛАТНОГО ПРОГНОЗА", full_text):
+            status, marker = "WIN", "✅"
+        else:
+            status, marker = None, None
+        rows = [{
+            "event": event, "selection": selection,
+            "odds": odds_match.group(1).replace(",", ".") if odds_match else None,
+            "reported_status": status, "status_marker": marker,
+        }]
+        training_source = "winstreak_caption_pattern"
+
+    legs = []
+    for item in rows:
+        event = str(item.get("event") or "").strip() or None
+        selection = str(item.get("selection") or "").strip() or None
+        odds = _decimal(item.get("odds"))
+        status = item.get("reported_status")
+        if status not in {"WIN", "LOSS", "REFUND"}:
+            status = None
+        marker = item.get("status_marker") if status else None
+        evidence = {
+            "source": "winstreak_reviewed_training_example" if examples else "winstreak_caption_pattern",
+            "media_sha": None,
+            "text": f'{event or ""} | {selection or ""} | {odds or ""} | {status or "unknown"}',
+            "source_message_id": int(source_message_id),
+        }
+        warnings = ["odds not stated in post"] if odds is None else []
+        legs.append({
+            "event": event, "participant": None, "competition": None,
+            "market": selection, "selection": selection, "odds": odds,
+            "live": False, "event_time_raw": None, "score_raw": None,
+            "reported_status": status, "reported_status_marker": marker,
+            "stake": None,
+            "evidence": {key: evidence for key in ("event", "market", "odds", "reported_status")},
+            "warnings": warnings,
+        })
+    if legs:
+        result["legs"] = legs
+        result["evidence"] = result.get("evidence") or {}
+        result.setdefault("training", {})["source"] = training_source
+
+
 def _apply_antigol_daily_report(result: dict, texts: list[str], source_message_id: int) -> None:
     """Parse AntiGol daily result lines without inventing match or selection fields."""
     full_text = "\n\n".join(text for text in texts if text)
@@ -726,6 +801,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_tt_elite = parser_profile == "tt_elite"
     is_midasbet = parser_profile == "midasbet_esports"
     is_antigol = parser_profile == "antigol_daily_report"
+    is_winstreak = parser_profile == "winstreak_results"
     is_kedikiim = parser_profile == "kedikiim"
     is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
     grouped: dict[int, dict] = {}
@@ -807,6 +883,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_midasbet_examples(result, message_id)
         if is_antigol:
             _apply_antigol_daily_report(result, item["texts"], message_id)
+        if is_winstreak:
+            _apply_winstreak(result, item["texts"], message_id)
         # VseProSport exports visible picks; result markers are outside its requested schema.
         if is_vseprosport and result.get("legs"):
             cleaned_legs = []

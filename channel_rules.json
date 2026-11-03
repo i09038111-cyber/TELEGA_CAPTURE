@@ -312,6 +312,40 @@
       "feedback_policy": "Reuse exact reviewed row fields for matching source_message_id; otherwise parse numbered report rows and require review for missing status or odds.",
       "rule_evidence": "Reviewed 35 text-only saved posts from @anti_gol covering 2026-10-19 through 2026-10-31. Parsed 199 numbered results (94 WIN, 105 LOSS, 0 REFUND); every post's row totals matched its aggregate summary. The reports provide date, strategy category, bet ID, status and odds, but not event or selection.",
       "export_file": "exports/ANTI_GOL_STATUS_ODDS.txt"
+    },
+    "winstreak": {
+      "source": "⚽️WinStreak | Ставки на футбол",
+      "aliases": [
+        "WinStreak",
+        "WinStreak | Ставки на футбол",
+        "c/1759600109"
+      ],
+      "peer_id": 1759600109,
+      "parser_profile": "winstreak_results",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "event",
+        "selection",
+        "odds",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "selection_source": "single selection line immediately after matchup; when an attached bookmaker ticket exists, its market is authoritative if caption wording conflicts",
+      "odds_strategy": "explicit_caption_KF_then_unique_ticket_odds",
+      "status_markers": {
+        "✅": "WIN",
+        "🔴": "LOSS",
+        "🔙": "REFUND"
+      },
+      "filters": [
+        "ignore_consecutive_win_streak_counters",
+        "ignore_promotions_and_contact",
+        "ignore_ticket_return_1_00_as_original_odds",
+        "ignore_possible_winnings"
+      ],
+      "feedback_store": "training-examples/winstreak_2026-11-03.jsonl",
+      "training_examples": "training-examples/winstreak_2026-11-03.jsonl",
+      "rule_evidence": "Manually reviewed 12 saved WinStreak posts and attached images. One pick per post; no coefficient is inferred when absent."
     }
   }
 }
