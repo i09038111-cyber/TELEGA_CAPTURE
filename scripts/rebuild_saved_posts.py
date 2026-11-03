@@ -658,6 +658,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     results = []
     raw_legs_by_id: dict[int, list[dict]] = {}
     for message_id, item in sorted(grouped.items()):
+        if channel_rule.get("ignore_empty_posts") and not any(str(text).strip() for text in item["texts"]) and not item["blocks"]:
+            continue
         parse_texts = item["texts"]
         parse_blocks = list(item["blocks"].values())
         panagea_units = []
