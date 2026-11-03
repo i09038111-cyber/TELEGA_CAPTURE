@@ -1558,6 +1558,25 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             result["record_type"] = "tip_card"
             result["ticket_structure"] = "single"
             result["ticket_structure_evidence"] = "Status-only channel export: explicit status and coefficient"
+        if is_na_step_ahead and result.get("ticket_structure") == "express":
+            # Keep each express leg available as its own single selection without
+            # copying the combined express stake or parent-only settlement.
+            result["express_leg_singles"] = [
+                {
+                    "record_type": "tip_card",
+                    "ticket_structure": "single",
+                    "origin": "express_leg",
+                    "parent_source_message_id": message_id,
+                    "leg_index": index,
+                    "event": leg.get("event"),
+                    "selection": leg.get("selection"),
+                    "odds": leg.get("odds"),
+                    "stake": leg.get("stake"),
+                    "reported_status": leg.get("reported_status") or "unknown",
+                    "reported_status_marker": leg.get("reported_status_marker"),
+                }
+                for index, leg in enumerate(result.get("legs") or [], 1)
+            ]
         results.append(result)
 
     learned_aliases = learn_reviewed_aliases(corrections, raw_legs_by_id)
@@ -1801,6 +1820,45 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             encoding="utf-8",
         )
 
+    if is_na_step_ahead:
+        single_lines = []
+        express_blocks = []
+        status_names = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
+        for item in bets:
+            legs = item.get("legs") or []
+            if item.get("ticket_structure") == "express":
+                express_lines = [
+                    f"  Плечо {index}: {leg.get('event') or 'матч не указан'} — "
+                    f"{leg.get('selection') or 'исход не указан'} @ {leg.get('odds') or 'кэф не указан'}"
+                    for index, leg in enumerate(legs, 1)
+                ]
+                express_blocks.append(
+                    f"Экспресс #{item.get('source_message_id')} — общий кэф {item.get('total_odds') or 'не указан'}"
+                    + ("\\n" + "\\n".join(express_lines) if express_lines else "")
+                )
+                for single in item.get("express_leg_singles") or []:
+                    status = status_names.get(single.get("reported_status"), "статус не указан")
+                    single_lines.append(
+                        f"Пост #{item.get('source_message_id')}, плечо {single['leg_index']} — "
+                        f"{single.get('event') or 'матч не указан'} — "
+                        f"{single.get('selection') or 'исход не указан'} @ "
+                        f"{single.get('odds') or 'кэф не указан'} — сумма не указана — {status}"
+                    )
+            else:
+                for leg in legs:
+                    status = status_names.get(leg.get('reported_status'), "статус не указан")
+                    single_lines.append(
+                        f"Пост #{item.get('source_message_id')} — "
+                        f"{leg.get('event') or 'матч не указан'} — "
+                        f"{leg.get('selection') or 'исход не указан'} @ "
+                        f"{leg.get('odds') or 'кэф не указан'} — "
+                        f"сумма {item.get('stake') or leg.get('stake') or 'не указана'} — {status}"
+                    )
+        export_lines = ["ОДИНАРЫ (включая плечи экспрессов)", *single_lines, "", "ЭКСПРЕССЫ", *express_blocks]
+        output.with_name("NA_STEP_AHEAD_PICKS.txt").write_text(
+            "\\n\\n".join(export_lines).rstrip() + "\\n", encoding="utf-8"
+        )
+
     if is_vplus:
         single_lines = []
         express_blocks = []
@@ -1909,6 +1967,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         "unique_ocr_images": len(image_hashes),
         "bet_records": len(bets),
         "bet_legs": sum(len(item["legs"]) for item in bets),
+        "express_leg_single_records": sum(len(item.get("express_leg_singles") or []) for item in bets),
         "linked_outcome_updates": linked,
         "cross_post_settlements": cross_linked,
         "unmatched_outcome_updates": len(unmatched_updates),
