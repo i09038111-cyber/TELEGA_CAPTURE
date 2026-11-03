@@ -988,18 +988,19 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                  if coefficient and norm(leg.get("odds")) == norm(coefficient)),
                 candidate_legs[0] if candidate_legs else {},
             )
-            # TT Elite cards often show the coefficient only in the bookmaker
-            # screenshot, without a "КФ:" label. Reuse it only when OCR found
-            # exactly one distinct coefficient among parsed selections.
-            if is_tt_elite and not coefficient:
+            # Some channel profiles publish the coefficient only in the
+            # attached bookmaker screenshot. Reuse OCR only when it yields one
+            # distinct parsed coefficient, avoiding unrelated board prices.
+            if (is_tt_elite or channel_rule.get("screenshot_odds")) and not coefficient:
+                odds_legs = [leg for leg in (candidate_legs or source_legs) if leg.get("odds")]
                 parsed_coefficients = {
                     str(leg.get("odds")).replace(",", ".")
-                    for leg in candidate_legs if leg.get("odds")
+                    for leg in odds_legs
                 }
                 if len(parsed_coefficients) == 1:
                     coefficient = next(iter(parsed_coefficients))
                     selected_leg = next(
-                        (leg for leg in candidate_legs
+                        (leg for leg in odds_legs
                          if norm(leg.get("odds")) == norm(coefficient)),
                         selected_leg,
                     )
@@ -1052,6 +1053,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     ),
                     "text": (f"Выбранное светлое поле рынка на скриншоте: {coefficient}"
                              if used_highlighted_odds else
+                             f"Единственный коэффициент в OCR скриншота: {coefficient}"
+                             if channel_rule.get("screenshot_odds") else
                              source_match.group(0) if source_match else f"Кф: {coefficient}"),
                     "raw": coefficient,
                 }
