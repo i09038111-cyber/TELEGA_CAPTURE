@@ -1834,7 +1834,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 ]
                 express_blocks.append(
                     f"Экспресс #{item.get('source_message_id')} — общий кэф {item.get('total_odds') or 'не указан'}"
-                    + ("\\n" + "\\n".join(express_lines) if express_lines else "")
+                    + ("\n" + "\n".join(express_lines) if express_lines else "")
                 )
                 for single in item.get("express_leg_singles") or []:
                     status = status_names.get(single.get("reported_status"), "статус не указан")
@@ -1856,7 +1856,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     )
         export_lines = ["ОДИНАРЫ (включая плечи экспрессов)", *single_lines, "", "ЭКСПРЕССЫ", *express_blocks]
         output.with_name("NA_STEP_AHEAD_PICKS.txt").write_text(
-            "\\n\\n".join(export_lines).rstrip() + "\\n", encoding="utf-8"
+            "\n\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
         )
 
     if is_vplus:
