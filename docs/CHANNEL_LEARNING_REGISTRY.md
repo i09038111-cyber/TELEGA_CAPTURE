@@ -15,6 +15,7 @@ This file is the source-of-truth index for channel-specific parsing behavior and
 | `@vseprosportvip` | Match, selection, odds | Export the requested pick fields. |
 | `@vplyuse_alexpigarev` | Match, selection, odds | Export `ОДИНАРЫ` and `ЭКСПРЕССЫ` separately; retain each express parent coefficient and its numbered legs. Stake is not required. |
 | `@kedikiim` | Match, selection, odds, visible status | Stake and ticket structure are not required. Drop empty OCR legs; never reopen a card marked `correct`. |
+| `Goodzon Bet` | Visible status and odds only | Read result markers from the channel profile; ignore event and market fragments from bookmaker screenshot OCR. |
 
 ## Reviewed correction archives
 
@@ -29,7 +30,7 @@ The Oleg audit archive is included automatically along with the main archive. Co
 
 ## Learning from new reviews
 
-- Active profiles in `channel_rules.json` now cover `@solovyev_project`, `@rvatbukov`, `@panageabets`/`@d2anal`, `@cupistrade`, `@infinitybets`, `@tt_eliteseries`, `@vseprosportvip`, `@vplyuse_alexpigarev`, and `@kedikiim`. Both collection review and rebuild load these profiles on each run.
+- Active profiles in `channel_rules.json` now cover `@solovyev_project`, `@rvatbukov`, `@panageabets`/`@d2anal`, `@cupistrade`, `@infinitybets`, `@tt_eliteseries`, `@vseprosportvip`, `@vplyuse_alexpigarev`, `@kedikiim`, and Goodzon Bet. Both collection review and rebuild load these profiles on each run.
 - A confirmed gallery correction is appended to the channel's local `learned-corrections/<source>.jsonl` memory. Each example records the source post and leg, corrected fields, image SHA-256, OCR text/alternates, and any detected highlighted odds; exact corrections are reapplied on later rebuilds.
 - Accumulated image/OCR examples are retained for refining recurring recognition rules. One-off corrections remain exact examples and are not generalized to unrelated posts.
 - TT Elite's 2026-11-02 verified export is archived at `training-examples/tt_eliteseries_2026-11-02.jsonl`: 26 status/odds examples (15 wins, 11 losses). It is an output-format reference only; it has no source message IDs or image hashes and is not used to assign odds to posts.
