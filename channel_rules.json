@@ -194,11 +194,10 @@
         "odds"
       ],
       "stake_required": false,
-      "screenshot_odds": true,
       "rule_evidence": "User-provided Goodzon Bet screenshots; odds appear in attached bookmaker screenshots, and each post has an explicit result marker.",
-      "odds_strategy": "orange_box_selected_odds",
+      "odds_strategy": "selected_price_by_cell_contrast",
       "odds_strategy_precedence": [
-        "highlighted_screenshot_price",
+        "selected_bookmaker_cell",
         "explicit_caption_coefficient",
         "unique_ocr_coefficient"
       ],
