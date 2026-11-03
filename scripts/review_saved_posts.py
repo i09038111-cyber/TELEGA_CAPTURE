@@ -957,7 +957,9 @@ def run_ocr(path: Path, source: str = "", caption_text: str = "") -> dict:
     except (OSError, subprocess.SubprocessError):
         return {"ocr_text": "", "ocr_confidence": None, "ocr_note": "Ошибка OCR; изображение оставлено для ручной проверки"}
 
-def refresh_profile_image_odds(output: Path, source: str) -> int:
+def refresh_profile_image_odds(
+    output: Path, source: str, parsed_path: Path | None = None
+) -> int:
     """Re-read selected-price regions from already collected images without Telegram."""
     rule = get_channel_rule(source)
     strategy = rule.get("odds_strategy")
@@ -983,8 +985,35 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
         posts = json.loads(posts_path.read_text(encoding="utf-8"))
     except (OSError, ValueError, json.JSONDecodeError):
         return 0
+    unresolved_ids = None
+    if parsed_path and parsed_path.is_file():
+        parsed_records = load_jsonl(parsed_path)
+        unresolved_ids = {
+            int(record["source_message_id"])
+            for record in parsed_records
+            if record.get("source_message_id") is not None and needs_review(record)
+        }
+        try:
+            review_state = json.loads((output / "review_state.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, json.JSONDecodeError):
+            review_state = {}
+        verified_keys = {
+            key for key, value in (review_state.get("reviews") or {}).items()
+            if value.get("status") == "correct"
+        }
+        verified_ids = {
+            int(post["source_message_id"])
+            for post in posts if isinstance(posts, list)
+            if post.get("key") in verified_keys and post.get("source_message_id") is not None
+        }
+        unresolved_ids.difference_update(verified_ids)
+
     jobs = []
     for post in posts if isinstance(posts, list) else []:
+        source_message_id = post.get("source_message_id")
+        if (unresolved_ids is not None and source_message_id is not None
+                and int(source_message_id) not in unresolved_ids):
+            continue
         caption = str(post.get("text") or "")
         caption_has_odds = bool(re.search(
             r"(?i)\b(?:за|кф|кэф|коэффициент)\s*[:：]?\s*\d+[.,]\d{1,3}\b",
@@ -996,7 +1025,7 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
             # Re-run once with the current Goodzon visual-reader version; this
             # refreshes cached misses and values from older, weaker heuristics.
             if (strategy == "selected_price_by_cell_contrast"
-                    and attachment.get("highlighted_odds_version") == 4):
+                    and attachment.get("highlighted_odds_version") == 5):
                 continue
             if (strategy != "selected_price_by_cell_contrast"
                     and attachment.get("highlighted_odds")):
@@ -1023,7 +1052,7 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
             continue
         attachment["highlighted_odds"] = value
         if strategy == "selected_price_by_cell_contrast":
-            attachment["highlighted_odds_version"] = 4
+            attachment["highlighted_odds_version"] = 5
         updated += 1
         if index == 1 or index % 5 == 0 or index == total:
             print(f"Проверка коэффициентов на изображениях: {index}/{total}", flush=True)
@@ -1449,14 +1478,14 @@ def main() -> int:
     parser.add_argument("--serve-only", action="store_true", help="Перезапустить просмотр сохранённого набора без подключения к Telegram")
     args = parser.parse_args()
     output = args.output.expanduser().resolve()
+    parsed_path = args.parsed.expanduser().resolve() if args.parsed else output / "rebuilt.jsonl"
     if not args.serve_only:
         records, output = asyncio.run(collect(args.config, output, args.source))
         print(f"Распознано изображений: {sum(1 for p in records for a in p['attachments'] if a.get('mime','').startswith('image/'))}", flush=True)
     else:
-        refreshed = refresh_profile_image_odds(output, args.source)
+        refreshed = refresh_profile_image_odds(output, args.source, parsed_path)
         if refreshed:
-            print(f"Повторно проверены коэффициенты на изображениях: {refreshed}", flush=True)
-    parsed_path = args.parsed.expanduser().resolve() if args.parsed else output / "rebuilt.jsonl"
+            print(f"Повторно проверены коэффициенты на неоднозначных карточках: {refreshed}", flush=True)
     previous_path = args.previous.expanduser().resolve() if args.previous else (parsed_path if parsed_path.exists() else None)
     corrections_dir = Path(__file__).resolve().parents[1] / "reviewed-corrections"
     correction_stem = re.sub(r"[^a-z0-9_-]", "", args.source.lstrip("@").casefold())
