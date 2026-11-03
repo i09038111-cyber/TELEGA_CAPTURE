@@ -80,6 +80,68 @@ def _apply_midasbet_status_odds(result: dict, texts: list[str]) -> None:
             leg.pop("reported_status_marker", None)
 
 
+def _apply_midasbet_examples(result: dict, source_message_id: int) -> None:
+    """Reuse manually reviewed MIDAS picks for the same Telegram message on every rebuild."""
+    path = Path(__file__).resolve().parents[1] / "training-examples" / "midasbet_2026-11-03.jsonl"
+    if not path.is_file():
+        return
+    examples = []
+    try:
+        with path.open(encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    item = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if int(item.get("source_message_id", -1)) == int(source_message_id):
+                    examples.append(item)
+    except (OSError, TypeError, ValueError):
+        return
+    if not examples:
+        return
+
+    legs = []
+    for item in examples:
+        event = str(item.get("event") or "").strip() or None
+        selection = str(item.get("selection") or "").strip() or None
+        odds = _decimal(item.get("odds"))
+        status = item.get("reported_status")
+        if status not in {"WIN", "LOSS", "REFUND"}:
+            status = None
+        marker = item.get("status_marker") if status else None
+        evidence = {
+            "source": "midasbet_reviewed_training_example",
+            "media_sha": None,
+            "text": f'{event or ""} | {selection or ""} | {odds or ""} | {status or "unknown"}',
+            "source_message_id": int(source_message_id),
+        }
+        legs.append({
+            "event": event,
+            "participant": None,
+            "competition": "Esports",
+            "market": selection,
+            "selection": selection,
+            "odds": odds,
+            "live": False,
+            "event_time_raw": None,
+            "score_raw": None,
+            "reported_status": status,
+            "reported_status_marker": marker,
+            "stake": None,
+            "evidence": {
+                "event": evidence,
+                "market": evidence,
+                "odds": evidence,
+                "reported_status": evidence,
+            },
+            "warnings": [],
+        })
+    if legs:
+        result["legs"] = legs
+        result["evidence"] = result.get("evidence") or {}
+        result.setdefault("training", {})["source"] = "midasbet_reviewed_training_example"
+
+
 def _is_match_time_text(value: object) -> bool:
     text = str(value or "")
     return bool(re.search(
@@ -607,6 +669,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         )
         if is_midasbet:
             _apply_midasbet_status_odds(result, item["texts"])
+            _apply_midasbet_examples(result, message_id)
         # VseProSport exports visible picks; result markers are outside its requested schema.
         if is_vseprosport and result.get("legs"):
             cleaned_legs = []
