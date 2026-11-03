@@ -566,7 +566,7 @@ def _selected_price_from_filled_cells(
 ) -> str | None:
     """Find compact dark/vivid odds cells, then OCR only the number inside each cell."""
     try:
-        from PIL import Image, ImageFilter, ImageOps
+        from PIL import Image, ImageFilter, ImageOps, ImageStat
         image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
     except (ImportError, OSError, ValueError):
         return None
@@ -636,7 +636,7 @@ def _selected_price_from_filled_cells(
         ))
         crop = crop.resize((crop.width * 5, crop.height * 5))
         attempts = [crop]
-        if sum(crop.convert("L").getdata()) / max(1, crop.width * crop.height) < 145:
+        if ImageStat.Stat(crop.convert("L")).mean[0] < 145:
             attempts.append(ImageOps.invert(crop))
         values = set()
         for attempt in attempts:
