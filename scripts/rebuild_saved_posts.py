@@ -1558,6 +1558,14 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             result["record_type"] = "tip_card"
             result["ticket_structure"] = "single"
             result["ticket_structure_evidence"] = "Status-only channel export: explicit status and coefficient"
+        if is_na_step_ahead:
+            # This channel's stake amounts are intentionally excluded from all outputs.
+            result["stake"] = None
+            (result.get("evidence") or {}).pop("stake", None)
+            for channel_leg in result.get("legs") or []:
+                channel_leg["stake"] = None
+                (channel_leg.get("evidence") or {}).pop("stake", None)
+
         if is_na_step_ahead and result.get("ticket_structure") == "express":
             # Keep each express leg available as its own single selection without
             # copying the combined express stake or parent-only settlement.
