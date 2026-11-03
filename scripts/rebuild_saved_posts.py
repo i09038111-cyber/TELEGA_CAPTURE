@@ -1002,7 +1002,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             # Some channel profiles publish the coefficient only in the
             # attached bookmaker screenshot. Reuse OCR only when it yields one
             # distinct parsed coefficient, avoiding unrelated board prices.
-            if (is_tt_elite or channel_rule.get("screenshot_odds")) and not coefficient:
+            if (is_tt_elite or channel_rule.get("odds_strategy")) and not coefficient:
                 odds_legs = [leg for leg in (candidate_legs or source_legs) if leg.get("odds")]
                 parsed_coefficients = {
                     str(leg.get("odds")).replace(",", ".")
@@ -1066,7 +1066,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                               f"Выделенное значение коэффициента на скриншоте: {coefficient}")
                              if used_highlighted_odds else
                              f"Единственный коэффициент в OCR скриншота: {coefficient}"
-                             if channel_rule.get("screenshot_odds") else
+                             if channel_rule.get("odds_strategy") else
                              source_match.group(0) if source_match else f"Кф: {coefficient}"),
                     "raw": coefficient,
                 }
