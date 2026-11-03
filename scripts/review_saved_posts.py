@@ -663,7 +663,7 @@ def _goodzon_selected_price(
 ) -> str | None:
     """Upscale small bookmaker screenshots before reading the selected odds cell."""
     try:
-        from PIL import Image, ImageOps
+        from PIL import Image, ImageEnhance, ImageOps
         image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
     except (ImportError, OSError, ValueError):
         return None
@@ -687,6 +687,28 @@ def _goodzon_selected_price(
         if ocr.returncode:
             return None
         value = _caption_team_total_price(ocr.stdout, caption)
+        if not value and re.search(
+            r"(?i)\b(?:итб|итм|ит\s+)",
+            caption,
+        ):
+            # Small selected cells often lose one of two adjacent prices under
+            # PSM 6. A contrast pass with sparse-layout PSM 3 recovers the row.
+            enhanced_path = None
+            try:
+                enhanced = ImageEnhance.Contrast(image).enhance(1.8)
+                with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+                    enhanced_path = Path(tmp.name)
+                enhanced.save(enhanced_path)
+                enhanced_ocr = subprocess.run(
+                    [executable, str(enhanced_path), "stdout", "-l", language,
+                     "--psm", "3", "tsv"],
+                    capture_output=True, text=True,
+                )
+                if enhanced_ocr.returncode == 0:
+                    value = _caption_team_total_price(enhanced_ocr.stdout, caption)
+            finally:
+                if enhanced_path:
+                    enhanced_path.unlink(missing_ok=True)
         if not value:
             value = _selected_price_from_filled_cells(temp_path, executable, language)
         if not value:
