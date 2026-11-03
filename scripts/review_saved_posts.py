@@ -561,6 +561,47 @@ def _caption_team_total_price(tsv_text: str, caption: str) -> str | None:
     return odds[0 if is_over else 1]["text"].replace(",", ".")
 
 
+def _goodzon_selected_price(
+    path: Path, executable: str, language: str, caption: str = ""
+) -> str | None:
+    """Upscale small bookmaker screenshots before reading the selected odds cell."""
+    try:
+        from PIL import Image, ImageOps
+        image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    except (ImportError, OSError, ValueError):
+        return None
+
+    width, height = image.size
+    longest = max(width, height)
+    scale = 3 if longest <= 900 else 2 if longest <= 1400 else 1
+    if scale > 1:
+        resampling = getattr(Image, "Resampling", Image).LANCZOS
+        image = image.resize((width * scale, height * scale), resampling)
+
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+            temp_path = Path(tmp.name)
+        image.save(temp_path)
+        ocr = subprocess.run(
+            [executable, str(temp_path), "stdout", "-l", language, "--psm", "6", "tsv"],
+            capture_output=True, text=True,
+        )
+        if ocr.returncode:
+            return None
+        value = _caption_team_total_price(ocr.stdout, caption)
+        if not value:
+            value = _selected_price_by_cell_contrast(temp_path, ocr.stdout)
+        if not value:
+            value = _orange_box_selected_odds(path, executable, language)
+        return value
+    except (OSError, subprocess.SubprocessError):
+        return None
+    finally:
+        if temp_path:
+            temp_path.unlink(missing_ok=True)
+
+
 def _selected_price_by_cell_contrast(path: Path, tsv_text: str) -> str | None:
     """Choose the coefficient printed inside the uniquely selected bookmaker cell."""
     try:
@@ -756,11 +797,9 @@ def run_ocr(path: Path, source: str = "", caption_text: str = "") -> dict:
         elif odds_strategy == "orange_box_selected_odds":
             highlighted_odds = _orange_box_selected_odds(path, executable, language)
         elif odds_strategy == "selected_price_by_cell_contrast":
-            highlighted_odds = _caption_team_total_price(tsv.stdout, caption_text)
-            if not highlighted_odds:
-                highlighted_odds = _orange_box_selected_odds(path, executable, language)
-            if not highlighted_odds:
-                highlighted_odds = _selected_price_by_cell_contrast(path, tsv.stdout)
+            highlighted_odds = _goodzon_selected_price(
+                path, executable, language, caption_text
+            )
         return {
             "ocr_text": result.stdout.strip(),
             "highlighted_odds": highlighted_odds,
@@ -813,17 +852,9 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
             elif strategy == "selected_light_market_cell_right_edge":
                 value = _tt_elite_selected_odds(image_path, executable, language)
             elif strategy == "selected_price_by_cell_contrast":
-                tsv = subprocess.run(
-                    [executable, str(image_path), "stdout", "-l", language, "tsv"],
-                    capture_output=True, text=True,
+                value = _goodzon_selected_price(
+                    image_path, executable, language, str(post.get("text") or "")
                 )
-                value = _caption_team_total_price(
-                    tsv.stdout, str(post.get("text") or "")
-                ) if tsv.returncode == 0 else None
-                if not value:
-                    value = _orange_box_selected_odds(image_path, executable, language)
-                if not value and tsv.returncode == 0:
-                    value = _selected_price_by_cell_contrast(image_path, tsv.stdout)
             else:
                 continue
             attachment["highlighted_odds"] = value
