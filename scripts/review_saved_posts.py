@@ -520,7 +520,9 @@ def _caption_team_total_price(tsv_text: str, caption: str) -> str | None:
                 for alias in wanted_aliases
             )
             and header["left"] - 10 <= token["left"] < section_end
-            and header["top"] <= token["top"] <= header["top"] + 65
+            and header["top"] <= token["top"] <= header["top"] + max(
+                65, int(max(item["top"] for item in tokens) * 0.15)
+            )
             for token in tokens
         )
         if has_caption_team or (not wanted_aliases and len(team_headers) == 1):
