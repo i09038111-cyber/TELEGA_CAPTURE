@@ -1014,7 +1014,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         elif structure == "unknown":
             result.setdefault("warnings", []).append("coupon structure is unresolved")
 
-        if is_status_odds_only:
+        if is_status_odds_only and not is_midasbet:
             # These sources export only their marked status and coefficient.
             # Bookmaker-market OCR is not a prediction coefficient.
             all_texts = list(item["texts"]) + [
