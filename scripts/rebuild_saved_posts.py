@@ -980,7 +980,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 leg for leg in source_legs
                 if leg.get("event") and leg.get("selection")
             ]
-            if is_tt_elite:
+            if is_tt_elite or is_status_odds_only:
                 # A manually confirmed coefficient must override OCR and survive
                 # status-only compaction even when event/selection were not read.
                 reviewed_odds = {}
