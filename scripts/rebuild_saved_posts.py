@@ -934,17 +934,16 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for outcome in status_evidence
                 if outcome.get("reported_status") in MARKERS
             }
-            if is_tt_elite:
-                # Read marker meanings from the persistent channel profile.
-                # Confirmed mappings stay in channel_rules.json across runs.
+            if channel_rule.get("status_markers"):
+                # Channel-specific result markers are reusable profile rules.
                 for text in all_texts:
-                    for marker, outcome in (channel_rule.get("status_markers") or {}).items():
+                    for marker, outcome in channel_rule["status_markers"].items():
                         if marker not in text:
                             continue
                         statuses.add(outcome)
                         status_evidence.append({
                             "reported_status": outcome,
-                            "source": "tt_elite_saved_post_marker",
+                            "source": "channel_profile_status_marker",
                             "text": marker,
                             "evidence": [marker],
                         })
