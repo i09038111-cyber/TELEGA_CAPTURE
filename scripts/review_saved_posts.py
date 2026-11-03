@@ -626,9 +626,9 @@ def _selected_price_from_filled_cells(
         left = min(run[1] for run in group)
         right = max(run[2] for run in group) + 1
         box_width, box_height = right - left, bottom - top
-        if (box_width > width * 0.35 or box_height > height * 0.14
+        if (box_width > width * 0.80 or box_height > height * 0.14
                 or box_height < max(8, int(height * 0.01))
-                or not 1.3 <= box_width / box_height <= 12):
+                or not 1.3 <= box_width / box_height <= 18):
             continue
         density = ImageStat.Stat(mask_image.crop((left, top, right, bottom))).mean[0] / 255
         if density >= 0.45:
@@ -642,27 +642,42 @@ def _selected_price_from_filled_cells(
             max(0, left - 2), max(0, top - 2),
             min(width, right + 2), min(height, bottom + 2),
         ))
-        crop = crop.resize((crop.width * 5, crop.height * 5))
-        if ImageStat.Stat(crop.convert("L")).mean[0] < 145:
-            crop = ImageOps.invert(crop)
-        values = set()
-        with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
-            crop.save(tmp.name)
-            result = subprocess.run(
-                [executable, tmp.name, "stdout", "-l", language, "--psm", "7",
-                 "-c", "tessedit_char_whitelist=0123456789.,"],
-                capture_output=True, text=True,
+        candidates = [crop]
+        if crop.height and crop.width / crop.height >= 6:
+            # Wide highlighted rows include the pick text on the left and
+            # the odds on the right. OCR that price cell first.
+            candidates.insert(
+                0, crop.crop((int(crop.width * 0.55), 0, crop.width, crop.height))
             )
-        if result.returncode == 0:
-            for raw in re.findall(r"(?<!\d)(\d{1,2}[.,]\d{1,3})(?!\d)", result.stdout):
-                try:
-                    value = float(raw.replace(",", "."))
-                except ValueError:
-                    continue
-                if 1.01 <= value <= 100:
-                    values.add(f"{value:.3f}".rstrip("0").rstrip("."))
-        if len(values) == 1:
-            found.append(next(iter(values)))
+        for candidate in candidates:
+            if candidate.width < 12 or candidate.height < 8:
+                continue
+            candidate = candidate.resize((candidate.width * 6, candidate.height * 6))
+            if ImageStat.Stat(candidate.convert("L")).mean[0] < 145:
+                candidate = ImageOps.invert(candidate)
+            values = set()
+            with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
+                candidate.save(tmp.name)
+                for psm in ("7", "6"):
+                    result = subprocess.run(
+                        [executable, tmp.name, "stdout", "-l", language, "--psm", psm,
+                         "-c", "tessedit_char_whitelist=0123456789.,"],
+                        capture_output=True, text=True,
+                    )
+                    if result.returncode:
+                        continue
+                    for raw in re.findall(r"(?<!\\d)(\\d{1,2}[.,]\\d{1,3})(?!\\d)", result.stdout):
+                        try:
+                            value = float(raw.replace(",", "."))
+                        except ValueError:
+                            continue
+                        if 1.01 <= value <= 100:
+                            values.add(f"{value:.3f}".rstrip("0").rstrip("."))
+                    if len(values) == 1:
+                        break
+            if len(values) == 1:
+                found.append(next(iter(values)))
+                break
     return found[0] if len(found) == 1 else None
 
 
@@ -981,7 +996,7 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
             # Re-run once with the current Goodzon visual-reader version; this
             # refreshes cached misses and values from older, weaker heuristics.
             if (strategy == "selected_price_by_cell_contrast"
-                    and attachment.get("highlighted_odds_version") == 3):
+                    and attachment.get("highlighted_odds_version") == 4):
                 continue
             if (strategy != "selected_price_by_cell_contrast"
                     and attachment.get("highlighted_odds")):
@@ -1008,7 +1023,7 @@ def refresh_profile_image_odds(output: Path, source: str) -> int:
             continue
         attachment["highlighted_odds"] = value
         if strategy == "selected_price_by_cell_contrast":
-            attachment["highlighted_odds_version"] = 3
+            attachment["highlighted_odds_version"] = 4
         updated += 1
         if index == 1 or index % 5 == 0 or index == total:
             print(f"Проверка коэффициентов на изображениях: {index}/{total}", flush=True)
