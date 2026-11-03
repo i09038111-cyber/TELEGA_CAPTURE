@@ -386,7 +386,9 @@
       "training_examples": "training-examples/na_step_ahead_2026-11-03.jsonl",
       "feedback_policy": "Reuse exact manually reviewed ticket fields by source_message_id. Preserve parent status independently from leg statuses; keep unresolved in-play marker alignment in gallery review.",
       "rule_evidence": "Manually reviewed 21 saved posts dated 2026-10-19. Captured 34 selections. Explicit parent result ❌ applies only to an express parent when it is a lone marker; in posts 12742 and 12753 the ❌✅❌ sequence remains unresolved because the ticket screenshots are in play.",
-      "export_file": "exports/NA_STEP_AHEAD_2026-11-03.txt"
+      "export_file": "exports/NA_STEP_AHEAD_PICKS.txt",
+      "express_legs_as_singles": true,
+      "express_leg_stake_policy": "Create one additional single-selection record for every express leg. Do not copy the combined express stake to a child single; use a leg stake only when the source explicitly states a separate amount."
     }
   }
 }
