@@ -194,7 +194,7 @@
         "odds"
       ],
       "stake_required": false,
-      "rule_evidence": "User-provided Goodzon Bet screenshots; odds appear in attached bookmaker screenshots, and each post has an explicit result marker.",
+      "rule_evidence": "User-reviewed Goodzon Bet examples are stored in training-examples/goodzonbet_2026-11-03.jsonl. When a post contains a clear result marker, collect only that status and the odds from the uniquely selected bookmaker cell. Selected cell fills observed: dark, yellow, orange, green. Do not require match or selection, and do not substitute adjacent unselected prices.",
       "odds_strategy": "selected_price_by_cell_contrast",
       "odds_strategy_precedence": [
         "selected_bookmaker_cell",
@@ -202,7 +202,8 @@
         "unique_ocr_coefficient"
       ],
       "feedback_store": "learned-corrections/goodzonbet.jsonl",
-      "feedback_policy": "persist_confirmed_status_odds_and_image_ocr_evidence_by_source_message_id"
+      "feedback_policy": "persist_confirmed_status_odds_and_image_ocr_evidence_by_source_message_id",
+      "training_examples": "training-examples/goodzonbet_2026-11-03.jsonl"
     }
   }
 }
