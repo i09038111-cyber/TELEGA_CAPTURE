@@ -896,6 +896,17 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             # The channel post carries the publisher's coefficient. OCR on the
             # attached bookmaker screen can contain unrelated market prices.
             explicit_coefficients = find_explicit_coefficients(item["texts"])
+            if parser_profile == "goodzonbet":
+                caption_prices = []
+                for text in item["texts"]:
+                    caption_prices.extend(
+                        (match.group(1).replace(",", "."), match.group(0))
+                        for match in re.finditer(
+                            r"(?i)\\bза\\s*(\\d+[.,]\\d{1,3})\\b", text
+                        )
+                    )
+                if caption_prices:
+                    explicit_coefficients = caption_prices
             if is_infinity:
                 caption_coefficients = []
                 for text in item["texts"]:
