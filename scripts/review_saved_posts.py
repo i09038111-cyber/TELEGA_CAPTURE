@@ -714,6 +714,12 @@ def _goodzon_selected_price(
                 )
                 if enhanced_ocr.returncode == 0:
                     value = _caption_team_total_price(enhanced_ocr.stdout, caption)
+                    if not value:
+                        # The selected odds cell itself (dark/yellow/orange fill)
+                        # is enough to identify the price; no post caption needed.
+                        value = _selected_price_by_cell_contrast(
+                            enhanced_path, enhanced_ocr.stdout
+                        )
             finally:
                 if enhanced_path:
                     enhanced_path.unlink(missing_ok=True)
