@@ -551,6 +551,55 @@ def run_ocr(path: Path, source: str = "") -> dict:
     except (OSError, subprocess.SubprocessError):
         return {"ocr_text": "", "ocr_confidence": None, "ocr_note": "Ошибка OCR; изображение оставлено для ручной проверки"}
 
+def refresh_profile_image_odds(output: Path, source: str) -> int:
+    """Re-read selected-price regions from already collected images without Telegram."""
+    rule = get_channel_rule(source)
+    strategy = rule.get("odds_strategy")
+    if not strategy:
+        return 0
+    executable = shutil.which("tesseract")
+    if not executable:
+        return 0
+    try:
+        langs = subprocess.run(
+            [executable, "--list-langs"], capture_output=True, text=True, check=True
+        ).stdout.splitlines()[1:]
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    language = "rus+eng" if "rus" in langs and "eng" in langs else (
+        "rus" if "rus" in langs else "eng" if "eng" in langs else None
+    )
+    if not language:
+        return 0
+
+    posts_path = output / "saved_posts.json"
+    try:
+        posts = json.loads(posts_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, json.JSONDecodeError):
+        return 0
+    updated = 0
+    for post in posts if isinstance(posts, list) else []:
+        for attachment in post.get("attachments") or []:
+            if not str(attachment.get("mime") or "").startswith("image/"):
+                continue
+            filename = attachment.get("filename")
+            if not filename:
+                continue
+            image_path = output / "media" / str(filename)
+            if not image_path.is_file():
+                continue
+            if strategy == "orange_box_selected_odds":
+                value = _orange_box_selected_odds(image_path, executable, language)
+            elif strategy == "selected_light_market_cell_right_edge":
+                value = _tt_elite_selected_odds(image_path, executable, language)
+            else:
+                continue
+            attachment["highlighted_odds"] = value
+            updated += 1
+    atomic_json(posts_path, posts)
+    return updated
+
+
 def load_jsonl(path: Path) -> list[dict]:
     records = []
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -969,6 +1018,10 @@ def main() -> int:
     if not args.serve_only:
         records, output = asyncio.run(collect(args.config, output, args.source))
         print(f"Распознано изображений: {sum(1 for p in records for a in p['attachments'] if a.get('mime','').startswith('image/'))}", flush=True)
+    else:
+        refreshed = refresh_profile_image_odds(output, args.source)
+        if refreshed:
+            print(f"Повторно проверены коэффициенты на изображениях: {refreshed}", flush=True)
     parsed_path = args.parsed.expanduser().resolve() if args.parsed else output / "rebuilt.jsonl"
     previous_path = args.previous.expanduser().resolve() if args.previous else (parsed_path if parsed_path.exists() else None)
     corrections_dir = Path(__file__).resolve().parents[1] / "reviewed-corrections"
