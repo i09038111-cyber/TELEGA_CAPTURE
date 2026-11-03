@@ -15,7 +15,7 @@ This file is the source-of-truth index for channel-specific parsing behavior and
 | `@vseprosportvip` | Match, selection, odds | Export the requested pick fields. |
 | `@vplyuse_alexpigarev` | Match, selection, odds | Export `ОДИНАРЫ` and `ЭКСПРЕССЫ` separately; retain each express parent coefficient and its numbered legs. Stake is not required. |
 | `@kedikiim` | Match, selection, odds, visible status | Stake and ticket structure are not required. Drop empty OCR legs; never reopen a card marked `correct`. |
-| `Goodzon Bet` | Visible status and odds only | Read result markers from the channel profile; take odds from the single orange outlined screenshot price when available, then caption OCR; ignore event and market fragments. |
+| `Goodzon Bet` | Visible status and odds only | Read result markers from the channel profile; take odds from the uniquely selected bookmaker price cell, then explicit caption OCR; ignore event and market fragments. |
 
 ## Reviewed correction archives
 
