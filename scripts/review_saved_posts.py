@@ -442,14 +442,14 @@ def _caption_team_total_price(tsv_text: str, caption: str) -> str | None:
     """Match a Goodzon team-total caption to its line and price cells in bookmaker OCR."""
     caption_norm = re.sub(r"[^a-zа-я0-9.,]+", " ", caption.casefold()).strip()
     line_match = re.search(
-        r"(?i)\\b(?:итб|итм|тб|тм|больше|меньше|over|under|б|м)\\s*(\\d{1,2}[.,]\\d{1,2})",
+        r"(?i)\b(?:итб|итм|тб|тм|больше|меньше|over|under|б|м)\s*(\d{1,2}[.,]\d{1,2})",
         caption,
     )
-    if not line_match or not re.search(r"(?i)\\b(?:итб|итм|ит\\s+)", caption):
+    if not line_match or not re.search(r"(?i)\b(?:итб|итм|ит\s+)", caption):
         return None
     cue = line_match.group(0).casefold()
-    is_over = bool(re.search(r"(?i)\\b(?:итб|тб|больше|over|б)\\b", cue))
-    is_under = bool(re.search(r"(?i)\\b(?:итм|тм|меньше|under|м)\\b", cue))
+    is_over = bool(re.search(r"(?i)\b(?:итб|тб|больше|over|б)\b", cue))
+    is_under = bool(re.search(r"(?i)\b(?:итм|тм|меньше|under|м)\b", cue))
     if is_over == is_under:
         return None
     try:
@@ -459,7 +459,7 @@ def _caption_team_total_price(tsv_text: str, caption: str) -> str | None:
 
     tokens = []
     for row in tsv_text.splitlines()[1:]:
-        cols = row.split("\\t")
+        cols = row.split("\t")
         if len(cols) < 12:
             continue
         raw = cols[11].strip()
@@ -526,7 +526,7 @@ def _caption_team_total_price(tsv_text: str, caption: str) -> str | None:
     line_tokens = []
     for token in tokens:
         raw = token["text"].replace(",", ".")
-        if not re.fullmatch(r"\\d{1,2}\\.\\d{1,2}", raw):
+        if not re.fullmatch(r"\d{1,2}\.\d{1,2}", raw):
             continue
         try:
             value = float(raw)
@@ -544,7 +544,7 @@ def _caption_team_total_price(tsv_text: str, caption: str) -> str | None:
     odds = []
     for token in tokens:
         raw = token["text"].replace(",", ".")
-        if not re.fullmatch(r"\\d{1,2}\\.\\d{2,3}", raw):
+        if not re.fullmatch(r"\d{1,2}\.\d{2,3}", raw):
             continue
         try:
             value = float(raw)
