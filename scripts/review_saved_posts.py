@@ -512,7 +512,13 @@ def _caption_team_total_price(tsv_text: str, caption: str) -> str | None:
             else max(token["left"] + token["width"] for token in tokens)
         )
         has_caption_team = any(
-            any(alias in token["text"] for alias in wanted_aliases)
+            any(
+                alias in token["text"]
+                # Low-resolution team labels may have one mistaken leading
+                # glyph (e.g. "MJAXAMSTERDAM" for "AJAX AMSTERDAM").
+                or (len(alias) >= 4 and alias[-3:] in token["text"])
+                for alias in wanted_aliases
+            )
             and header["left"] - 10 <= token["left"] < section_end
             and header["top"] <= token["top"] <= header["top"] + 65
             for token in tokens
