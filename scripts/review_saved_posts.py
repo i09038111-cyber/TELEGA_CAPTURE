@@ -744,11 +744,11 @@ def _selected_price_by_cell_contrast(path: Path, tsv_text: str) -> str | None:
     pixels = image.load()
     scores: dict[str, float] = {}
     for row in tsv_text.splitlines()[1:]:
-        cols = row.split("\\t")
+        cols = row.split("\t")
         if len(cols) < 12:
             continue
         raw = cols[11].strip().replace(",", ".")
-        if not re.fullmatch(r"\\d{1,2}\\.\\d{1,3}", raw):
+        if not re.fullmatch(r"\d{1,2}\.\d{1,3}", raw):
             continue
         try:
             value = float(raw)
