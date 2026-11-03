@@ -1,1 +1,1864 @@
-cat: scripts/rebuild_saved_posts.py: No such file or directory
+#!/usr/bin/env python3
+"""Rebuild bet records from review_saved_posts.py's saved_posts.json export."""
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+from decimal import Decimal, InvalidOperation
+import json
+from pathlib import Path
+import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from telega_capture.parser import parse_message
+from telega_capture.channel_rules import get_channel_rule, normalize_source
+
+
+MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌"}
+REUSABLE_FIELDS = ("event", "selection", "odds", "stake", "event_time_raw")
+
+
+def _apply_midasbet_status_odds(result: dict, texts: list[str]) -> None:
+    """Apply MIDAS caption conventions without treating intermediate score marks as settlements."""
+    legs = result.get("legs") or []
+    if not legs:
+        return
+    full_text = "\n".join(texts)
+
+    # Explicit coefficient labels outrank market thresholds such as 59.5 in "ТМ 59.5".
+    labeled = list(re.finditer(r"(?i)\bкоэффициент\s*[:：-]?\s*(\d+[.,]\d{1,3})\b", full_text))
+    if len(legs) == 1 and len(labeled) == 1:
+        match = labeled[0]
+        leg = legs[0]
+        leg["odds"] = match.group(1).replace(",", ".")
+        leg.setdefault("evidence", {})["odds"] = {
+            "source": "midasbet_explicit_coefficient", "media_sha": None,
+            "text": match.group(0), "raw": match.group(1),
+        }
+    elif len(labeled) == len(legs):
+        for leg, match in zip(legs, labeled):
+            leg["odds"] = match.group(1).replace(",", ".")
+            leg.setdefault("evidence", {})["odds"] = {
+                "source": "midasbet_explicit_coefficient", "media_sha": None,
+                "text": match.group(0), "raw": match.group(1),
+            }
+
+    # Narrative picks state the price as "за 1.90".
+    price_lines = []
+    for line in full_text.splitlines():
+        if re.search(r"(?i)(?:тотал|итб|итм|тб|тм|фора|побед|поб\s*[12]|\b[12]\s*\()", line):
+            match = re.search(r"(?i)\bза\s+(\d+[.,]\d{1,3})\b", line)
+            if match:
+                price_lines.append(match)
+    if len(price_lines) == len(legs):
+        for leg, match in zip(legs, price_lines):
+            leg["odds"] = match.group(1).replace(",", ".")
+            leg.setdefault("evidence", {})["odds"] = {
+                "source": "midasbet_caption_price", "media_sha": None,
+                "text": match.group(0), "raw": match.group(1),
+            }
+
+    # Only a final line made solely of result icons is the post-level settlement sequence.
+    nonempty = [line.strip() for line in full_text.splitlines() if line.strip()]
+    if not nonempty:
+        return
+    terminal = nonempty[-1]
+    marker_matches = list(re.finditer(r"✅|⛔\ufe0f?|❌|🚫|🛑", terminal))
+    residue = re.sub(r"(?:✅|⛔\ufe0f?|❌|🚫|🛑|\ufe0f|\s)+", "", terminal)
+    if marker_matches and not residue and len(marker_matches) <= len(legs):
+        for leg, match in zip(legs, marker_matches):
+            marker = match.group(0)
+            leg["reported_status"] = "WIN" if marker == "✅" else "LOSS"
+            leg["reported_status_marker"] = marker
+            leg.setdefault("evidence", {})["reported_status"] = {
+                "source": "midasbet_terminal_status_sequence", "media_sha": None,
+                "text": terminal, "raw": marker,
+            }
+            leg["warnings"] = [
+                warning for warning in leg.get("warnings") or []
+                if warning != "conflicting outcome markers on one line"
+            ]
+            if not leg["warnings"]:
+                leg.pop("warnings", None)
+        for leg in legs[len(marker_matches):]:
+            leg["reported_status"] = None
+            leg.pop("reported_status_marker", None)
+
+
+def _apply_midasbet_examples(result: dict, source_message_id: int) -> None:
+    """Reuse manually reviewed MIDAS picks for the same Telegram message on every rebuild."""
+    path = Path(__file__).resolve().parents[1] / "training-examples" / "midasbet_2026-11-03.jsonl"
+    if not path.is_file():
+        return
+    examples = []
+    try:
+        with path.open(encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    item = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if int(item.get("source_message_id", -1)) == int(source_message_id):
+                    examples.append(item)
+    except (OSError, TypeError, ValueError):
+        return
+    if not examples:
+        return
+
+    legs = []
+    for item in examples:
+        event = str(item.get("event") or "").strip() or None
+        selection = str(item.get("selection") or "").strip() or None
+        odds = _decimal(item.get("odds"))
+        stake = _decimal(item.get("stake"))
+        status = item.get("reported_status")
+        if status not in {"WIN", "LOSS", "REFUND"}:
+            status = None
+        marker = item.get("status_marker") if status else None
+        evidence = {
+            "source": "midasbet_reviewed_training_example",
+            "media_sha": None,
+            "text": f'{event or ""} | {selection or ""} | {odds or ""} | {status or "unknown"}',
+            "source_message_id": int(source_message_id),
+        }
+        legs.append({
+            "event": event,
+            "participant": None,
+            "competition": "Esports",
+            "market": selection,
+            "selection": selection,
+            "odds": odds,
+            "live": False,
+            "event_time_raw": None,
+            "score_raw": None,
+            "reported_status": status,
+            "reported_status_marker": marker,
+            "stake": None,
+            "evidence": {
+                "event": evidence,
+                "market": evidence,
+                "odds": evidence,
+                "reported_status": evidence,
+            },
+            "warnings": [],
+        })
+    if legs:
+        result["legs"] = legs
+        result["stake"] = legs[0].get("stake") if len(legs) == 1 else None
+        result["evidence"] = result.get("evidence") or {}
+        result.setdefault("training", {})["source"] = "midasbet_reviewed_training_example"
+
+
+def _apply_winstreak(result: dict, texts: list[str], source_message_id: int,
+                     ocr_blocks: list[dict] | None = None) -> None:
+    """Parse WinStreak's single free-pick result posts and reuse reviewed examples."""
+    path = Path(__file__).resolve().parents[1] / "training-examples" / "winstreak_2026-11-03.jsonl"
+    examples = []
+    try:
+        with path.open(encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    item = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if int(item.get("source_message_id", -1)) == int(source_message_id):
+                    examples.append(item)
+    except (OSError, TypeError, ValueError):
+        examples = []
+
+    full_text = "\n".join(texts)
+    if examples:
+        rows = examples
+        training_source = "winstreak_reviewed_training_example"
+    else:
+        lines = [re.sub(r"^[\s\u200b\ufeff🍀]+", "", line).strip() for line in full_text.splitlines()]
+        match_index = next((i for i, line in enumerate(lines)
+                            if re.search(r"\s[—–-]\s", line) and len(line) < 100), None)
+        if match_index is None:
+            return
+        event = re.sub(r"[\U0001F1E6-\U0001F1FF\uFE0F]+", "", lines[match_index]).strip()
+        selection = next((line for line in lines[match_index + 1:] if line), "")
+        odds_match = re.search(r"(?i)\bКФ\s*([0-9]+[.,][0-9]{1,3})", full_text)
+        odds = odds_match.group(1).replace(",", ".") if odds_match else None
+        odds_source = "winstreak_caption_KF" if odds else None
+        ticket_media_sha = None
+        if odds is None:
+            ticket_prices = []
+            for block in ocr_blocks or []:
+                ocr_text = str(block.get("text") or "")
+                if not re.search(r"(?i)\bОдинар\b", ocr_text):
+                    continue
+                nonempty = [line.strip() for line in ocr_text.splitlines() if line.strip()]
+                if not nonempty or re.search(r"(?i)\bвозврат\b", ocr_text):
+                    continue
+                price_match = re.search(r"(?<!\d)(\d{1,2}[.,]\d{1,3})\s*$", nonempty[-1])
+                if not price_match:
+                    continue
+                price = price_match.group(1).replace(",", ".")
+                try:
+                    if Decimal(price) > Decimal("1.00"):
+                        ticket_prices.append((price, block.get("media_sha")))
+                except InvalidOperation:
+                    continue
+            distinct_prices = {price for price, _ in ticket_prices}
+            if len(distinct_prices) == 1:
+                odds = next(iter(distinct_prices))
+                odds_source = "winstreak_unique_ticket_price"
+                ticket_media_sha = next(media_sha for price, media_sha in ticket_prices if price == odds)
+        if re.search(r"(?i)ПРОСАДКА ПО БЕСПЛАТКЕ", full_text):
+            status, marker = "LOSS", "🔴"
+        elif re.search(r"(?i)ВОЗВРАТ БЕСПЛАТНОГО ПРОГНОЗА", full_text):
+            status, marker = "REFUND", "🔙"
+        elif re.search(r"(?i)ПОБЕДА БЕСПЛАТНОГО ПРОГНОЗА", full_text):
+            status, marker = "WIN", "✅"
+        else:
+            status, marker = None, None
+        rows = [{
+            "event": event, "selection": selection, "odds": odds,
+            "reported_status": status, "status_marker": marker,
+            "odds_evidence_source": odds_source, "media_sha256": ticket_media_sha,
+        }]
+        training_source = "winstreak_caption_pattern"
+
+    legs = []
+    for item in rows:
+        event = str(item.get("event") or "").strip() or None
+        selection = str(item.get("selection") or "").strip() or None
+        odds = _decimal(item.get("odds"))
+        stake = _decimal(item.get("stake"))
+        status = item.get("reported_status")
+        if status not in {"WIN", "LOSS", "REFUND"}:
+            status = None
+        marker = item.get("status_marker") if status else None
+        evidence = {
+            "source": item.get("odds_evidence_source") or training_source,
+            "media_sha": item.get("media_sha256"),
+            "text": item.get("caption_evidence") or "{} | {} | {} | {}".format(
+                event or "", selection or "", odds or "", status or "unknown"
+            ),
+            "ocr_text": item.get("ocr_text"),
+            "source_message_id": int(source_message_id),
+        }
+        warnings = ["odds not stated in post or uniquely readable ticket"] if odds is None else []
+        leg_evidence = {key: evidence for key in ("event", "market", "odds", "reported_status")}
+        if stake is not None:
+            leg_evidence["stake"] = {**evidence, "source": "user_confirmed_gallery_field", "text": stake}
+        legs.append({
+            "event": event, "participant": None, "competition": None,
+            "market": selection, "selection": selection, "odds": odds,
+            "live": False, "event_time_raw": None, "score_raw": None,
+            "reported_status": status, "reported_status_marker": marker,
+            "stake": stake,
+            "evidence": leg_evidence,
+            "warnings": warnings,
+        })
+    if legs:
+        result["legs"] = legs
+        result["stake"] = legs[0].get("stake") if len(legs) == 1 else None
+        result["evidence"] = result.get("evidence") or {}
+        result.setdefault("training", {})["source"] = training_source
+
+
+def _apply_antigol_daily_report(result: dict, texts: list[str], source_message_id: int) -> None:
+    """Parse AntiGol daily result lines without inventing match or selection fields."""
+    full_text = "\n\n".join(text for text in texts if text)
+    header = re.search(
+        r"(?im)^\s*Отчет за день\s*\[([^\]\r\n]+)\]\s*[:：]\s*(\d{2})\.(\d{2})\.(\d{4})\s*$",
+        full_text,
+    )
+    if not header:
+        return
+    category, day, month, year = header.groups()
+    report_date = f"{year}-{month}-{day}"
+    marker_status = {"✅": "WIN", "💥": "LOSS", "♻️": "REFUND"}
+    examples_path = Path(__file__).resolve().parents[1] / "training-examples" / "antigol_2026-11-03.jsonl"
+    examples = []
+    try:
+        with examples_path.open(encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    item = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if int(item.get("source_message_id", -1)) == int(source_message_id):
+                    examples.append(item)
+    except (OSError, TypeError, ValueError):
+        examples = []
+
+    legs = []
+    if examples:
+        rows = [
+            (
+                item.get("source_bet_id"),
+                item.get("reported_status"),
+                item.get("status_marker"),
+                _decimal(item.get("odds")),
+                item.get("category") or category,
+                item.get("report_date") or report_date,
+            )
+            for item in examples
+        ]
+        training_source = "antigol_reviewed_training_example"
+    else:
+        row_pattern = re.compile(
+            r"(?m)^\s*#(?P<bet_id>\d+)\s*(?P<marker>✅{1,3}|💥{1,3}|♻️)?"
+            r"(?P<body>.*?)\((?P<odds>\d+[.,]\d{1,3})\)\s*$"
+        )
+        rows = []
+        for match in row_pattern.finditer(full_text):
+            marker = match.group("marker")
+            rows.append((
+                match.group("bet_id"),
+                marker_status.get(marker[0]) if marker else None,
+                marker,
+                match.group("odds").replace(",", "."),
+                category,
+                report_date,
+            ))
+        training_source = "antigol_daily_report_row"
+
+    for bet_id, status, marker, odds, row_category, row_date in rows:
+        if status not in {"WIN", "LOSS", "REFUND"}:
+            status = None
+        odds = _decimal(odds)
+        raw_marker = str(marker or "")
+        leg = {
+            "event": None,
+            "participant": None,
+            "competition": None,
+            "market": None,
+            "selection": None,
+            "odds": odds,
+            "live": False,
+            "event_time_raw": None,
+            "score_raw": None,
+            "reported_status": status,
+            "reported_status_marker": raw_marker or None,
+            "stake": None,
+            "source_bet_id": str(bet_id) if bet_id is not None else None,
+            "category": str(row_category),
+            "report_date": str(row_date),
+            "evidence": {
+                "source_bet_id": {
+                    "source": training_source,
+                    "media_sha": None,
+                    "text": f"#{bet_id}",
+                    "raw": str(bet_id),
+                },
+                "odds": {
+                    "source": training_source,
+                    "media_sha": None,
+                    "text": f"({odds})" if odds else "",
+                    "raw": str(odds or ""),
+                },
+                "reported_status": {
+                    "source": training_source,
+                    "media_sha": None,
+                    "text": raw_marker,
+                    "raw": raw_marker,
+                },
+            },
+            "warnings": [],
+        }
+        legs.append(leg)
+
+    summary = re.search(
+        r"(?m)^\s*(\d+)\s*✅\s*/\s*(\d+)\s*💥\s*/\s*(\d+)\s*♻️\s*$",
+        full_text,
+    )
+    if summary and legs:
+        expected = tuple(map(int, summary.groups()))
+        actual = (
+            sum(leg.get("reported_status") == "WIN" for leg in legs),
+            sum(leg.get("reported_status") == "LOSS" for leg in legs),
+            sum(leg.get("reported_status") == "REFUND" for leg in legs),
+        )
+        if expected != actual:
+            for leg in legs:
+                leg["warnings"].append("daily report status totals conflict with row markers")
+
+    result["legs"] = legs
+    result["record_type"] = "outcome_recap"
+    result["ticket_structure"] = "daily_report"
+    result["report_date"] = report_date
+    result["report_category"] = category
+    result["training"] = {"source": training_source}
+
+
+def _is_match_time_text(value: object) -> bool:
+    text = str(value or "")
+    return bool(re.search(
+        r"(?i)\bв\s+\d{1,2}(?::\d{2})?\s*[-–—]?\s*(?:по\s*)?мск\b",
+        text,
+    ))
+
+
+def _apply_rvatbukov_safety(result: dict, source_texts: list[str]) -> None:
+    """Drop OCR table fragments and values mistaken for this channel's kickoff time."""
+    source_text = "\n".join(source_texts)
+    kickoff_hours = {
+        str(int(hour))
+        for hour in re.findall(
+            r"(?i)\bв\s*(\d{1,2})[-:]\d{2}\s*по\s*мск\b",
+            source_text,
+        )
+    }
+    has_explicit_stake = bool(re.search(
+        r"(?i)(?:сумма(?:\s+(?:прогноза|пари|ставки))?|ставка)\s*[:：-]?\s*\d|"
+        r"\d[\d \u00a0]*(?:руб(?:лей|ля|ль)?|р\.|₽)",
+        source_text,
+    ))
+    if (not has_explicit_stake and result.get("stake") is not None
+            and str(result.get("stake")).strip() in kickoff_hours):
+        result["stake"] = None
+        (result.get("evidence") or {}).pop("stake", None)
+    for leg in result.get("legs") or []:
+        odds = str(leg.get("odds") or "").strip().replace(",", ".")
+        odds_evidence = (leg.get("evidence") or {}).get("odds") or {}
+        odds_source = str(odds_evidence.get("source") or "")
+        decimal_part = odds.partition(".")[2]
+        if (odds_source in {"derived_from_displayed_payout_and_stake",
+                            "derived_from_displayed_payout_and_odds"}
+                or (decimal_part.isdigit() and len(decimal_part) > 3)):
+            leg["odds"] = None
+            (leg.get("evidence") or {}).pop("odds", None)
+            leg.setdefault("warnings", []).append(
+                "coefficient needs explicit source confirmation"
+            )
+        if (not has_explicit_stake and leg.get("stake") is not None
+                and str(leg.get("stake")).strip() in kickoff_hours):
+            leg["stake"] = None
+            (leg.get("evidence") or {}).pop("stake", None)
+
+    # OCR on bookmaker boards reads every market row. Keep only parsed bet
+    # selections; blank/header fragments are not additional wagers.
+    selected_market = re.compile(
+        r"(?i)(?:\b(?:итб|итм|тб|тм)\s*\d|\bф[12]\b|\bфора\b.*[+-]\s*\d|"
+        r"\bп[12]\b|\bпобеда\b|\bне\s+проиграет\b|"
+        r"\bобе(?:\s+команды)?\s+забьют\b|\bтотал\b.*\d)"
+    )
+    result["legs"] = [
+        leg for leg in result.get("legs") or []
+        if selected_market.search(str(leg.get("selection") or leg.get("market") or ""))
+    ]
+
+
+def _strip_panagea_units(text: str) -> str:
+    # Bracketed numbers are coefficients; only remove unit annotations.
+    return re.sub(
+        r"\b\d+(?:[.,]\d+)?\s*u\b",
+        " ",
+        text,
+        flags=re.IGNORECASE,
+    )
+
+
+def _extract_panagea_units(texts: list[str], blocks: list[dict]) -> list[tuple[str, str]]:
+    found = []
+    pattern = re.compile(r"\b(\d+(?:[.,]\d+)?)\s*u\b", re.IGNORECASE)
+    for text in texts:
+        found.extend((m.group(1).replace(",", "."), m.group(0)) for m in pattern.finditer(text))
+    if not found:
+        for block in blocks:
+            text = str(block.get("text") or "")
+            found.extend((m.group(1).replace(",", "."), m.group(0)) for m in pattern.finditer(text))
+    return found
+
+
+def _apply_panagea_units(result: dict, units: list[tuple[str, str]]) -> None:
+    if not units:
+        return
+    legs = result.get("legs") or []
+    try:
+        amounts = [(Decimal(value) * Decimal("500"), raw) for value, raw in units]
+    except (InvalidOperation, ValueError):
+        result.setdefault("warnings", []).append("invalid Panagea unit amount")
+        return
+
+    if len(amounts) == 1 and len(legs) > 1:
+        amount, raw = amounts[0]
+        result["stake"] = format(amount, "f")
+        result.setdefault("evidence", {})["stake"] = {
+            "source": "panagea_units_x500",
+            "text": raw,
+            "raw": raw,
+        }
+        return
+    if len(amounts) != len(legs):
+        result.setdefault("warnings", []).append(
+            f"ambiguous Panagea unit count: {len(amounts)} unit markers for {len(legs)} selections"
+        )
+        return
+    for leg, (amount, raw) in zip(legs, amounts):
+        stake = format(amount, "f")
+        leg["stake"] = stake
+        leg.setdefault("evidence", {})["stake"] = {
+            "source": "panagea_units_x500",
+            "text": raw,
+            "raw": raw,
+        }
+    if len(legs) == 1:
+        result["stake"] = legs[0]["stake"]
+        result.setdefault("evidence", {})["stake"] = legs[0]["evidence"]["stake"]
+
+
+def _clean_panagea_result(result: dict) -> None:
+    """Remove OCR/commentary artifacts specific to Panagea text-list posts."""
+    commentary_event = re.compile(
+        r"(?i)\b(?:как\s+обычно|бейсбольчик|плей\s*[-–—]?\s*офф)\b"
+    )
+    currency_noise = re.compile(
+        r"(?i)[,;]?\s*\d[\d \u00a0]*(?:rub|руб(?:лей|ля|ль)?\b)"
+    )
+    for leg in result.get("legs") or []:
+        event = str(leg.get("event") or "")
+        if event and commentary_event.search(event):
+            leg["event"] = None
+            (leg.get("evidence") or {}).pop("event", None)
+            leg.setdefault("warnings", []).append(
+                "possible Panagea commentary misread as event"
+            )
+
+        selection = str(leg.get("selection") or "")
+        cleaned = currency_noise.sub("", selection)
+        cleaned = re.sub(r"\s*\[\s*\]\s*@?\s*$", "", cleaned)
+        cleaned = re.sub(r"\s+@\s*$", "", cleaned)
+        cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" ,;|")
+        if cleaned and cleaned != selection:
+            leg["selection"] = cleaned
+            leg.setdefault("evidence", {})["selection"] = {
+                "source": "panagea_market_cleanup",
+                "media_sha": None,
+                "text": selection,
+                "raw": cleaned,
+            }
+
+_PANAGEA_REFERENCE_PICKS = (
+    ("П2", "3.35", "Монца - Кальяри", "5"),
+    ("П2", "2.25", "Родез - Монпелье", "5"),
+    ("ТБ 2", "2.04", "Хетафе - Райо Вальекано", "5"),
+    ("ТБ 7", "2.37", "Торонто - Сан-Хосе", "5"),
+    ("Ф1 -1", "1.97", "Тампа-Бэй Рэйс - Кливленд Гардианс", "15"),
+    ("ТБ 6.5", "2.00", "Юта Маммот - Питтсбург", "5"),
+    ("П2", "2.20", "Ноттс Каунти - Шеффилд Уэнсдей", "5"),
+    ("П1", "2.00", "Оксфорд Юнайтед - Уиган", "5"),
+    ("П2", "2.55", "ПСЖ - Барселона", "10"),
+    ("П2", "2.15", "Штутгарт - Атлетико", "10"),
+    ("П2", "3.00", "Комо - Манчестер Юнайтед", "10"),
+    ("П2", "3.30", "Лилль - Галатасарай", "5"),
+    ("П2", "2.20", "Леванте - Атлетик", "5"),
+    ("П1", "2.30", "Бавария - Арсенал", "10"),
+    ("Ф1 -1.5", "1.70", "Интер - Шахтер Донецк", "5"),
+    ("ТМ 5.5", "2.00", "Оттава - Флорида", "10"),
+    ("ТБ 218.5", "1.87", "Бруклин Нетс - Шарлотт Хорнетс", "10"),
+    ("П2", "3.20", "Бешикташ - Кристал Пэлас", "10"),
+    ("П2", "4.13", "Борнмут - Милан", "5"),
+    ("П1", "2.27", "Оттава - Сан-Хосе", "5"),
+    ("П2", "2.30", "Сент-Луис - Вегас", "5"),
+    ("Ф1 -3", "1.91", "Чикаго Беарз - Нью-Ингленд Пэтриотс", "10"),
+    ("Ф2 +8.5", "1.91", "Оклахома-Сити Тандер - Денвер Наггетс", "5"),
+    ("П2", "2.20", "Автомобилист - ЦСКА", "5"),
+    ("П2", "2.30", "Трактор - Ак Барс", "5"),
+    ("ТБ 2.5", "1.90", "Торино - Монца", "10"),
+    ("П2", "2.17", "Вирджиния - Дюк", "5"),
+    ("Ф1 -1", "1.80", "Милуоки Брюэрс - Тампа-Бэй Рэйс", "20"),
+    ("П1", "2.35", "Колорадо - Тампа-Бэй", "10"),
+    ("П1", "2.34", "Торпедо - Динамо Минск", "5"),
+    ("ТБ 2.5", "1.93", "Наполи - Рома", "5"),
+    ("П1", "1.98", "Челси - Тоттенхэм", "5"),
+    ("П2", "2.65", "Виллем II - Камбур", "10"),
+    ("П1", "2.34", "Филадельфия - Анахайм", "5"),
+    ("П1", "2.73", "Ланс - ФК Париж", "5"),
+    ("П2", "2.38", "СКА - ЦСКА", "5"),
+    ("П2", "2.95", "Кристиансунн - КФУМ Осло", "5"),
+    ("ТБ 2.5", "1.80", "Осер - Ле Ман", "5"),
+    ("П2", "2.55", "Анже - Лорьян", "5"),
+    ("П2", "2.60", "Сандерленд - Лидс", "5"),
+    ("П2", "1.88", "Удинезе - Милан", "5"),
+    ("П2", "1.97", "Чикаго - Флорида", "5"),
+    ("П2", "4.30", "Барселона - Реал Мадрид", "10"),
+    ("Ф1 -1", "2.30", "Тампа-Бэй Рэйс - Милуоки Брюэрс", "10"),
+    ("П1", "2.00", "Эдмонтон - Детройт", "10"),
+    ("П1", "2.25", "Рейнджерс - Лос-Анджелес", "10"),
+    ("П2", "2.20", "Сассуоло - Лацио", "5"),
+    ("П2", "1.86", "Торино - Комо", "5"),
+    ("Ф2 -1", "2.05", "Тампа-Бэй Рэйс - Милуоки Брюэрс", "20"),
+    ("П1", "2.79", "Виннипег - Флорида", "5"),
+    ("ТБ 218.5", "1.88", "Нью-Йорк Никс - Детройт Пистонс", "10"),
+    ("ТБ 237", "1.88", "Атланта Хокс - Кливленд Кавальерс", "10"),
+    ("ИТБ1 24.5", "1.83", "Грин Бэй Пейкерс - Каролина Пантерс", "10"),
+    ("П2", "2.24", "Анахайм - Баффало", "10"),
+    ("П2", "2.75", "Ницца - Ренн", "5"),
+    ("П2", "2.09", "Эльфсберг - Майнц", "5"),
+    ("ТБ 2.5", "2.20", "Шеффилд Юнайтед - Рэксхем", "5"),
+    ("П1", "2.25", "Челси - Манчестер Юнайтед", "5"),
+    ("П2", "2.25", "Болтон - Бристоль Сити", "5"),
+    ("П1", "2.22", "Аккрингтон - Нортхэмптон", "5"),
+    ("П2", "3.05", "Райо Вальекано - Сельта", "5"),
+    ("П2", "2.05", "Милан - Интер", "5"),
+    ("ТБ 2.5", "1.84", "Астон Вилла - Фулхэм", "5"),
+)
+
+
+def _apply_panagea_reference(result: dict) -> None:
+    """Apply unique DeepSeek-confirmed Panagea picks by market and odds."""
+    def canonical(value) -> str:
+        return re.sub(r"[^a-zа-я0-9]", "", str(value or "").lower().replace("ё", "е"))
+
+    def odds_key(value) -> str:
+        try:
+            return format(Decimal(str(value).replace(",", ".")).normalize(), "f")
+        except (InvalidOperation, ValueError, TypeError):
+            return ""
+
+    refs = {}
+    for selection, odds, event, units in _PANAGEA_REFERENCE_PICKS:
+        key = (canonical(selection), odds_key(odds))
+        refs.setdefault(key, []).append((event, units, selection, odds))
+
+    for leg in result.get("legs") or []:
+        key = (canonical(leg.get("selection")), odds_key(leg.get("odds")))
+        candidates = refs.get(key) or []
+        if len(candidates) != 1:
+            continue
+        event, units, selection, odds = candidates[0]
+        leg["event"] = event
+        leg["evidence"] = leg.get("evidence") or {}
+        leg["evidence"]["event"] = {
+            "source": "panagea_deepseek_reference",
+            "media_sha": None,
+            "text": f"{event} | {selection} | [{odds}] | {units}u",
+        }
+        amount = Decimal(units) * Decimal("500")
+        leg["stake"] = format(amount, "f")
+        leg["evidence"]["stake"] = {
+            "source": "panagea_deepseek_units_x500",
+            "media_sha": None,
+            "text": f"{units}u",
+            "raw": units,
+        }
+
+
+
+def _decimal(value) -> str | None:
+    """Normalize a manually reviewed decimal value for JSON output."""
+    try:
+        number = Decimal(str(value).strip().replace(",", "."))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    if not number.is_finite() or number <= 0:
+        return None
+    return format(number, "f")
+
+
+def read_jsonl(path: Path | None) -> list[dict]:
+    if not path:
+        return []
+    result = []
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        value = json.loads(line)
+        if not isinstance(value, dict):
+            raise ValueError(f"{path}:{line_number}: expected a JSON object")
+        result.append(value)
+    return result
+
+
+def media_ids(item: dict) -> set[str]:
+    found = set()
+    for leg in item.get("legs") or []:
+        for value in (leg.get("evidence") or {}).values():
+            if isinstance(value, dict) and value.get("media_sha"):
+                found.add(value["media_sha"])
+    for value in item.get("ocr") or []:
+        if isinstance(value, dict) and value.get("media_sha"):
+            found.add(value["media_sha"])
+    return found
+
+
+def norm(value) -> str:
+    return re.sub(r"[^a-zа-я0-9]", "", str(value or "").lower().replace("ё", "е"))
+
+
+def learn_reviewed_aliases(corrections: list[dict], raw_legs_by_id: dict[int, list[dict]]) -> dict[tuple[str, str], str]:
+    """Learn only repeated, unambiguous exact field corrections from reviewed posts."""
+    observations: dict[tuple[str, str], dict[str, dict]] = defaultdict(dict)
+    for correction in corrections:
+        if not correction.get("reviewed") or correction.get("source_message_id") is None:
+            continue
+        message_id = int(correction["source_message_id"])
+        index = int(correction.get("leg_index", 0))
+        raw_legs = raw_legs_by_id.get(message_id) or []
+        if index < 0 or index >= len(raw_legs):
+            continue
+        raw_leg = raw_legs[index]
+        fields = correction.get("fields") or {}
+        for field in ("event", "selection"):
+            raw_value = str(raw_leg.get(field) or "").strip()
+            corrected = str(fields.get(field) or "").strip()
+            raw_key, corrected_key = norm(raw_value), norm(corrected)
+            if not raw_key or not corrected_key or raw_key == corrected_key:
+                continue
+            key = (field, raw_key)
+            item = observations[key].setdefault(corrected_key, {"ids": set(), "value": corrected})
+            item["ids"].add(message_id)
+
+    aliases = {}
+    for (field, raw_key), targets in observations.items():
+        if len(targets) == 1:
+            target = next(iter(targets.values()))
+            if len(target["ids"]) >= 2:
+                aliases[(field, raw_key)] = target["value"]
+    return aliases
+
+
+def apply_reviewed_aliases(records: list[dict], aliases: dict[tuple[str, str], str]) -> int:
+    applied = 0
+    for record in records:
+        for leg in record.get("legs") or []:
+            for field in ("event", "selection"):
+                value = leg.get(field)
+                evidence = (leg.get("evidence") or {}).get(field) or {}
+                if evidence.get("source") in {
+                        "reviewed_correction", "manual_review_field", "previous_reviewed_record"}:
+                    continue
+                replacement = aliases.get((field, norm(value)))
+                if not value or not replacement:
+                    continue
+                leg[field] = replacement
+                leg.setdefault("evidence", {})[field] = {
+                    "source": "learned_reviewed_alias",
+                    "text": str(value),
+                    "raw": str(value),
+                }
+                applied += 1
+    return applied
+
+
+def deduplicate_legs(legs: list[dict]) -> tuple[list[dict], int]:
+    """Collapse only complete exact repeats; incomplete fragments are not duplicates."""
+    result = []
+    seen = {}
+    removed = 0
+    for leg in legs:
+        key = tuple(norm(leg.get(field)) for field in (
+            "event", "selection", "odds", "stake", "reported_status"
+        ))
+        # Empty event/odds fields are common in separate OCR snippets. Treating
+        # two such fragments as the same bet silently drops real legs (notably
+        # the seven deletion singles in post 115280).
+        if not all(key[:4]):
+            evidence = leg.get("evidence") or {}
+            sha = (evidence.get("market") or {}).get("media_sha")
+            duplicate_index = None
+            if key[0] and key[1] and sha:
+                for candidate_index, prior in enumerate(result):
+                    prior_key = tuple(norm(prior.get(field)) for field in (
+                        "event", "selection", "odds", "stake", "reported_status"
+                    ))
+                    prior_evidence = prior.get("evidence") or {}
+                    prior_sha = (prior_evidence.get("market") or {}).get("media_sha")
+                    if (key[0] == prior_key[0] and key[1] == prior_key[1] and sha == prior_sha
+                            and all(not left or not right or left == right
+                                    for left, right in zip(key[2:5], prior_key[2:5]))):
+                        duplicate_index = candidate_index
+                        break
+            if duplicate_index is None:
+                result.append(leg)
+                continue
+            prior = result[duplicate_index]
+            for field, value in leg.items():
+                if field not in prior or prior[field] in (None, "", [], {}):
+                    prior[field] = value
+            prior.setdefault("evidence_alternates", []).append(leg.get("evidence", {}))
+            removed += 1
+            continue
+        prior_index = seen.get(key)
+        if prior_index is None:
+            seen[key] = len(result)
+            result.append(leg)
+            continue
+        prior = result[prior_index]
+        for field, value in leg.items():
+            if field not in prior or prior[field] in (None, "", [], {}):
+                prior[field] = value
+        prior.setdefault("evidence_alternates", []).append(leg.get("evidence", {}))
+        removed += 1
+    return result, removed
+
+
+def _standalone_decimal_lines(text: str) -> list[str]:
+    values = []
+    for line in text.splitlines():
+        value = line.strip().replace(",", ".")
+        if re.fullmatch(r"\d{1,2}(?:\.\d{1,3})", value):
+            values.append(value)
+    return values
+
+
+def classify_ticket_structure(texts: list[str], blocks: list[dict], result: dict) -> tuple[str, str]:
+    """Classify the coupon structure only when the saved source makes it explicit."""
+    source_text = "\n".join(texts)
+    image_text = "\n".join(str(block.get("text") or "") for block in blocks)
+    all_text = f"{source_text}\n{image_text}"
+    legs = result.get("legs") or []
+    if len(legs) <= 1:
+        return "single", "one parsed selection"
+    if re.search(r"(?i)экспресс|тип\s+пари\s*[:：]?\s*экспресс|общий\s+коэфф", all_text):
+        return "express", "explicit express label or combined coefficient in source"
+    if re.search(r"(?i)разделил\s+на\s+\d+\s+событ", source_text):
+        return "independent_singles", "post explicitly says stake was split across events"
+    if len(re.findall(r"(?i)\bодинар\b|\bординар\b", all_text)) >= len(legs):
+        return "independent_singles", "each selection is marked as a single coupon"
+    if len(blocks) >= len(legs) and len(blocks) > 1:
+        return "independent_singles", "separate source images for each selection"
+    if (len(blocks) == 1 and re.search(r"(?i)(сумма\s+прогноза|сумма\s+пари|\d\s*[\d ]{2,}\s*[-→]\s*\d\s*[\d ]{2,})", image_text)
+            and re.search(r"(?i)(общий\s+коэфф|коэффициент|экспресс|\d[.,]\d{2,})", image_text)):
+        return "express", "one ticket image shows combined stake/price for multiple selections"
+    return "unknown", "multiple selections without reliable coupon-structure evidence"
+
+
+def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
+            corrections_path: Path | list[Path] | None, source: str,
+            review_state_path: Path | None = None) -> dict:
+    posts = json.loads(posts_path.read_text(encoding="utf-8"))
+    if not isinstance(posts, list):
+        raise ValueError("saved_posts.json must contain a list")
+
+    channel_rule = get_channel_rule(source)
+    parser_profile = str(channel_rule.get("parser_profile") or "")
+    is_vseprosport = parser_profile == "vseprosport"
+    is_vplus = parser_profile == "vplus"
+    is_rvatbukov = parser_profile == "rvatbukov"
+    is_panagea = parser_profile == "panagea"
+    is_cupis = parser_profile == "cupis"
+    is_infinity = parser_profile == "infinitybets"
+    is_tt_elite = parser_profile == "tt_elite"
+    is_midasbet = parser_profile == "midasbet_esports"
+    is_antigol = parser_profile == "antigol_daily_report"
+    is_winstreak = parser_profile == "winstreak_results"
+    is_kedikiim = parser_profile == "kedikiim"
+    is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
+    grouped: dict[int, dict] = {}
+    review_state_path = review_state_path or posts_path.with_name("review_state.json")
+    review_state = {}
+    if review_state_path and review_state_path.exists():
+        review_state = json.loads(review_state_path.read_text(encoding="utf-8")).get("reviews", {})
+    saved_message_total = 0
+    image_hashes = set()
+    for post in posts:
+        if not isinstance(post, dict) or not post.get("source_message_id"):
+            continue
+        message_id = int(post["source_message_id"])
+        target = grouped.setdefault(message_id, {"texts": [], "blocks": {}, "saved_ids": set(), "dates": [], "review_keys": set(), "ocr_alternates": {}})
+        if post.get("key"):
+            target["review_keys"].add(post["key"])
+        target["saved_ids"].update(post.get("saved_message_ids") or [])
+        saved_message_total += len(post.get("saved_message_ids") or [])
+        if post.get("date"):
+            target["dates"].append(post["date"])
+        body = str(post.get("text") or "").strip()
+        if body and body not in target["texts"]:
+            target["texts"].append(body)
+        for attachment in post.get("attachments") or []:
+            digest = attachment.get("sha256")
+            ocr_text = str(attachment.get("ocr_text") or "").strip()
+            for review_key in target["review_keys"]:
+                corrected = (review_state.get(review_key, {}).get("ocr_corrections") or {}).get(digest)
+                if isinstance(corrected, str) and corrected.strip():
+                    ocr_text = corrected.strip()
+                    break
+            if not digest or not ocr_text:
+                continue
+            image_hashes.add(digest)
+            target["blocks"].setdefault(digest, {
+                "text": ocr_text,
+                "media_sha": digest,
+                "engine": "saved_posts_ocr",
+                "version": "saved-posts-rebuild-v1",
+                "confidence": attachment.get("ocr_confidence"),
+                "highlighted_odds": attachment.get("highlighted_odds"),
+            })
+            if attachment.get("ocr_alternates"):
+                target["ocr_alternates"].setdefault(digest, []).extend(
+                    str(alt.get("text") or "") for alt in attachment["ocr_alternates"]
+                    if isinstance(alt, dict) and alt.get("text")
+                )
+
+    correction_paths = corrections_path if isinstance(corrections_path, list) else [corrections_path]
+    corrections = [correction for path in correction_paths for correction in read_jsonl(path)]
+    previous = {int(item["source_message_id"]): item for item in read_jsonl(previous_path)
+                if item.get("source_message_id") is not None}
+    reviewed_legs: dict[int, set[int]] = defaultdict(set)
+    for correction in corrections:
+        if correction.get("reviewed") and correction.get("source_message_id") is not None:
+            reviewed_legs[int(correction["source_message_id"])].add(int(correction.get("leg_index", 0)))
+    results = []
+    raw_legs_by_id: dict[int, list[dict]] = {}
+    for message_id, item in sorted(grouped.items()):
+        if channel_rule.get("ignore_empty_posts") and not any(str(text).strip() for text in item["texts"]) and not item["blocks"]:
+            continue
+        parse_texts = item["texts"]
+        parse_blocks = list(item["blocks"].values())
+        panagea_units = []
+        if is_panagea:
+            panagea_units = _extract_panagea_units(item["texts"], parse_blocks)
+            parse_texts = [_strip_panagea_units(text) for text in item["texts"]]
+            parse_blocks = [
+                {**block, "text": _strip_panagea_units(str(block.get("text") or ""))}
+                for block in parse_blocks
+            ]
+        result = parse_message(
+            {"id": message_id, "message": "\n\n".join(parse_texts)},
+            source_chat_id=source,
+            ocr_blocks=parse_blocks,
+        )
+        if is_midasbet:
+            _apply_midasbet_status_odds(result, item["texts"])
+            _apply_midasbet_examples(result, message_id)
+        if is_antigol:
+            _apply_antigol_daily_report(result, item["texts"], message_id)
+        if is_winstreak:
+            _apply_winstreak(result, item["texts"], message_id, parse_blocks)
+        # VseProSport exports visible picks; result markers are outside its requested schema.
+        if is_vseprosport and result.get("legs"):
+            cleaned_legs = []
+            for leg in result["legs"]:
+                market_text = str(((leg.get("evidence") or {}).get("market") or {}).get("text") or "").strip()
+                if (not leg.get("event") and not leg.get("participant")
+                        and re.fullmatch(r"(?i)(?:💵\s*)?кф\s*[:：]?\s*\d+[.,]\d+", market_text)):
+                    continue
+                cleaned_legs.append(leg)
+            result["legs"] = cleaned_legs
+
+            # Some posts put the selection and its explicit coefficient on separate lines.
+            if len(cleaned_legs) == 1 and not cleaned_legs[0].get("odds"):
+                coefficient_lines = item["texts"] + [
+                    str(block.get("text") or "") for block in item["blocks"].values()
+                ]
+                found = []
+                for text in coefficient_lines:
+                    for match in re.finditer(r"(?i)\bкф\s*[:：]?\s*(\d+[.,]\d+)\b", text):
+                        found.append((match.group(1).replace(",", "."), match.group(0), text))
+                values = {value for value, _, _ in found}
+                if len(values) == 1:
+                    value, raw, source_text = next(item for item in found if item[0] in values)
+                    cleaned_legs[0]["odds"] = value
+                    cleaned_legs[0].setdefault("evidence", {})["odds"] = {
+                        "source": "vseprosport_explicit_coefficient",
+                        "media_sha": None,
+                        "text": raw,
+                        "raw": value,
+                    }
+
+            if result.get("record_type") in ("recap", "outcome_recap"):
+                result["record_type"] = "tip_card" if len(result["legs"]) == 1 else "text_list"
+            for leg in result["legs"]:
+                leg["warnings"] = [
+                    warning for warning in leg.get("warnings") or []
+                    if warning != "conflicting outcome markers on one line"
+                ]
+                if not leg["warnings"]:
+                    leg.pop("warnings", None)
+        raw_legs_by_id[message_id] = [dict(leg) for leg in result.get("legs") or []]
+        # Apply only field edits explicitly changed and saved in the review gallery.
+        status_markers = {"WIN": "✅", "LOSS": "❌", "REFUND": "♻️"}
+        for review_key in sorted(item["review_keys"]):
+            field_corrections = (review_state.get(review_key, {}).get("field_corrections") or {})
+            for raw_index, fields in field_corrections.items():
+                try:
+                    leg_index = int(raw_index)
+                except (TypeError, ValueError):
+                    continue
+                legs = result.setdefault("legs", [])
+                if not isinstance(fields, dict) or leg_index < 0 or leg_index > len(legs):
+                    continue
+                while len(legs) <= leg_index:
+                    legs.append({
+                        "event": None, "selection": None, "odds": None, "stake": None,
+                        "reported_status": "unknown", "evidence": {}, "warnings": [],
+                    })
+                leg = legs[leg_index]
+                for field in ("event", "selection", "odds", "stake", "reported_status"):
+                    if field not in fields:
+                        continue
+                    raw_value = str(fields[field] or "").strip()
+                    if field == "reported_status":
+                        value = raw_value if raw_value in status_markers else "unknown"
+                        leg["reported_status"] = value
+                        if value in status_markers:
+                            leg["reported_status_marker"] = status_markers[value]
+                        else:
+                            leg.pop("reported_status_marker", None)
+                    elif field == "odds" and raw_value:
+                        value = _decimal(raw_value)
+                        if value is None:
+                            leg.setdefault("warnings", []).append("invalid manually reviewed odds")
+                            continue
+                        leg[field] = value
+                    else:
+                        value = raw_value or None
+                        leg[field] = value
+                    leg.setdefault("evidence", {})[field] = {
+                        "source": "manual_review_field",
+                        "media_sha": None,
+                        "text": raw_value,
+                        "raw": raw_value,
+                    }
+        if result.get("legs") and result.get("record_type") in {"unknown", "commentary"}:
+            result["record_type"] = "tip_card" if len(result["legs"]) == 1 else "text_list"
+        explicit_statuses = {leg.get("reported_status") for leg in result.get("legs") or []}
+        result["reported_status"] = (
+            next(iter(explicit_statuses))
+            if len(explicit_statuses) == 1 and next(iter(explicit_statuses)) in status_markers
+            else "unknown"
+        )
+
+        result["source_message_count"] = len(item["saved_ids"])
+        result["source_label"] = source
+        result["source_message_url"] = f"https://t.me/{source.lstrip('@')}/{message_id}"
+        result["source_texts"] = item["texts"]
+        result["source_images"] = [
+            {"media_sha": digest, "ocr_text": block.get("text"), "confidence": block.get("confidence")}
+            for digest, block in item["blocks"].items()
+        ]
+
+        # Sparse-text OCR frequently isolates a clipped price correctly even
+        # when it cannot read Cyrillic. Prefer an exact primary-OCR sequence;
+        # use alternate OCR only when every alternate agrees and existing
+        # primary prices confirm the same leg order.
+        for digest, alternates in item["ocr_alternates"].items():
+            image_legs = [leg for leg in result.get("legs") or []
+                          if (leg.get("evidence", {}).get("market") or {}).get("media_sha") == digest]
+            image_legs.sort(key=lambda leg: (leg.get("evidence", {}).get("market", {}).get("line_index", 0)))
+            if not image_legs:
+                continue
+            primary_text = (item["blocks"].get(digest) or {}).get("text", "")
+            all_text = "\n".join([primary_text, *alternates])
+            bonus_match = re.search(r"(?i)экспресс\s+бонус\s*[:：-]?\s*(\d+[.,]\d+)", all_text)
+            excluded = {norm(result.get("total_odds"))}
+            if bonus_match:
+                excluded.add(norm(bonus_match.group(1)))
+            if result.get("stake") and result.get("possible_payout"):
+                try:
+                    gross_ratio = Decimal(str(result["possible_payout"])) / Decimal(str(result["stake"]))
+                    excluded.add(norm(format(gross_ratio.quantize(Decimal("0.01")), "f")))
+                except (InvalidOperation, ValueError, TypeError, ZeroDivisionError):
+                    pass
+            # Some slips expose the stake/return pair only as a bare OCR row
+            # (for example "2000 - 16 100"). Its quotient is the combined
+            # ticket price and must not be assigned to the final leg.
+            for amount_row in all_text.splitlines():
+                pair = re.search(
+                    r"(?<!\d)(\d[\d ]{2,})\s*(?:→|->|[-–—]{1,2})\s*(\d[\d ]{2,})(?!\d)",
+                    amount_row,
+                )
+                if not pair:
+                    continue
+                try:
+                    stake_amount = Decimal(re.sub(r"\s", "", pair.group(1)))
+                    return_amount = Decimal(re.sub(r"\s", "", pair.group(2)))
+                    ratio = return_amount / stake_amount
+                    if Decimal("1.10") <= ratio <= Decimal("100"):
+                        excluded.add(norm(format(ratio.quantize(Decimal("0.01")), "f")))
+                except (InvalidOperation, ValueError, ZeroDivisionError):
+                    continue
+
+            def prices(text: str) -> list[Decimal]:
+                values = []
+                for raw in _standalone_decimal_lines(text):
+                    if norm(raw) in excluded:
+                        continue
+                    try:
+                        value = Decimal(raw)
+                    except InvalidOperation:
+                        continue
+                    if value < Decimal("1.10"):
+                        continue
+                    values.append(value)
+                return values
+
+            primary_prices = prices(primary_text)
+            alternate_prices = [prices(alt) for alt in alternates]
+            consensus = (alternate_prices[0] if alternate_prices
+                         and all(values == alternate_prices[0] for values in alternate_prices)
+                         and len(alternate_prices[0]) == len(image_legs) else None)
+            single_price_conflict = (
+                len(image_legs) == 1
+                and len(primary_prices) == 1
+                and consensus is not None
+                and primary_prices[0] != consensus[0]
+            )
+            if single_price_conflict:
+                # For one-leg slips, a consensus between alternate OCR modes
+                # can still be wrong (e.g. 3.85 misread twice as 5.85). Keep
+                # the primary reading, but require a reviewed correction.
+                image_legs[0].setdefault("warnings", []).append(
+                    f"conflicting primary/alternate OCR odds: {primary_prices[0]} vs {consensus[0]}"
+                )
+            chosen_prices = (
+                primary_prices if single_price_conflict
+                else consensus or (primary_prices if len(primary_prices) == len(image_legs) else None)
+            )
+            if chosen_prices is not None:
+                evidence_source = "consensus_sparse_ocr" if consensus is not None else "ordered_primary_ocr_prices"
+                for leg, value in zip(image_legs, chosen_prices):
+                    if norm(leg.get("odds")) != norm(value):
+                        leg["odds"] = format(value.normalize(), "f")
+                        leg.setdefault("evidence", {})["odds"] = {
+                            "source": evidence_source,
+                            "media_sha": digest,
+                            "text": str(value),
+                            "raw": str(value),
+                        }
+                continue
+            missing_indexes = [index for index, leg in enumerate(image_legs) if not leg.get("odds")]
+            if (missing_indexes and missing_indexes == list(range(len(missing_indexes)))
+                    and len(primary_prices) == len(missing_indexes)):
+                for leg, value in zip(image_legs, primary_prices):
+                    leg["odds"] = format(value.normalize(), "f")
+                    leg.setdefault("evidence", {})["odds"] = {
+                        "source": "ordered_primary_ocr_prices",
+                        "media_sha": digest,
+                        "text": str(value),
+                        "raw": str(value),
+                    }
+                continue
+
+            if (alternate_prices and all(values == alternate_prices[0] for values in alternate_prices)
+                    and len(alternate_prices[0]) == len(image_legs)
+                    and all(not leg.get("odds") or norm(leg["odds"]) == norm(value)
+                            for leg, value in zip(image_legs, alternate_prices[0]))):
+                for leg, value in zip(image_legs, alternate_prices[0]):
+                    if not leg.get("odds"):
+                        leg["odds"] = format(value.normalize(), "f")
+                        leg.setdefault("evidence", {})["odds"] = {
+                            "source": "consensus_sparse_ocr",
+                            "media_sha": digest,
+                            "text": str(value),
+                            "raw": str(value),
+                        }
+
+        # Reuse prior parsed field values only for leg indices that have an
+        # explicit reviewed correction and whose original image is present in
+        # this rebuild. This preserves vetted human review without importing
+        # stale rows or unreviewed parser guesses.
+        old = previous.get(message_id)
+        current_media_ids = {block.get("media_sha") for block in item["blocks"].values() if block.get("media_sha")}
+        if old and reviewed_legs.get(message_id) and media_ids(old) & current_media_ids:
+            old_legs = old.get("legs") or []
+            for index, leg in enumerate(result.get("legs") or []):
+                if index not in reviewed_legs[message_id] or index >= len(old_legs):
+                    continue
+                old_leg = old_legs[index]
+                if not isinstance(old_leg, dict):
+                    continue
+                for field in REUSABLE_FIELDS:
+                    if old_leg.get(field):
+                        leg[field] = old_leg[field]
+                        leg.setdefault("evidence", {})[field] = {
+                            "source": "previous_reviewed_record",
+                            "text": str(old_leg[field]),
+                        }
+            if not result.get("stake") and old.get("stake"):
+                result["stake"] = old["stake"]
+
+        for correction in corrections:
+            if int(correction.get("source_message_id", -1)) != message_id:
+                continue
+            index = int(correction.get("leg_index", 0))
+            legs = result.get("legs") or []
+            if index >= len(legs):
+                fields = correction.get("fields") or {}
+                # A reviewed correction can add a leg the OCR parser missed.
+                # Requiring its full identity prevents incomplete guesses from
+                # silently becoming bet records.
+                if (correction.get("reviewed") and (
+                        (fields.get("event") and fields.get("selection") and fields.get("odds"))
+                        or (is_status_odds_only and fields.get("odds"))
+                )):
+                    while len(legs) <= index:
+                        legs.append({})
+                    leg = {
+                        "event": fields.get("event"),
+                        "selection": fields.get("selection"),
+                        "odds": str(fields["odds"]),
+                        "evidence": {
+                            "source": "reviewed_correction",
+                            "text": (correction.get("evidence") or {}).get(
+                                "text", "Explicit reviewed correction for a leg not detected by OCR."
+                            ),
+                            "media_sha": (correction.get("evidence") or {}).get("media_sha"),
+                        },
+                    }
+                    if fields.get("reported_status"):
+                        leg["reported_status"] = fields["reported_status"]
+                    legs[index] = leg
+                    result["legs"] = legs
+                    if not is_status_odds_only:
+                        result["record_type"] = "bookmaker_slip"
+                else:
+                    result.setdefault("warnings", []).append(
+                        f"correction leg index {index} not found"
+                    )
+                    continue
+            leg = legs[index]
+            fields = correction.get("fields") or {}
+            for field, value in fields.items():
+                if field == "exclude_from_bet_output":
+                    result[field] = bool(value)
+                elif field == "ticket_stake":
+                    result["stake"] = str(value) if value is not None else None
+                elif field == "ticket_total_odds":
+                    result["total_odds"] = str(value) if value is not None else None
+                elif field == "linked_bet_source_message_id":
+                    result.setdefault("linked_bet_source_message_ids", []).append(value)
+                elif field in {"record_type"}:
+                    result[field] = value
+                else:
+                    leg[field] = value
+            if correction.get("reviewed"):
+                leg["reviewed"] = True
+                if correction.get("fields", {}).get("odds"):
+                    leg["warnings"] = [
+                        warning for warning in leg.get("warnings", [])
+                        if not warning.startswith("conflicting primary/alternate OCR odds:")
+                    ]
+
+        # Never infer a selection coefficient from stake and payout.
+        if is_rvatbukov:
+            _apply_rvatbukov_safety(result, item["texts"])
+
+        if is_panagea:
+            _apply_panagea_units(result, panagea_units)
+            _clean_panagea_result(result)
+            _apply_panagea_reference(result)
+
+        result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
+        if duplicate_count:
+            result.setdefault("warnings", []).append(
+                f"collapsed {duplicate_count} repeated OCR leg(s) within this source post"
+            )
+        structure, structure_evidence = classify_ticket_structure(
+            item["texts"], list(item["blocks"].values()), result
+        )
+        result["ticket_structure"] = structure
+        result["ticket_structure_evidence"] = structure_evidence
+        if structure == "express":
+            # Coupon stake and total odds belong to the parent ticket. The legs
+            # are selections and must never become separately staked bets.
+            for leg in result.get("legs") or []:
+                leg.pop("stake", None)
+        elif structure == "independent_singles":
+            result["stake"] = None
+            result["total_odds"] = None
+        elif structure == "single" and len(result.get("legs") or []) == 1:
+            if not result.get("stake") and result["legs"][0].get("stake"):
+                result["stake"] = result["legs"][0]["stake"]
+        elif structure == "unknown":
+            result.setdefault("warnings", []).append("coupon structure is unresolved")
+
+        if is_status_odds_only and not is_midasbet and not is_antigol:
+            # These sources export only their marked status and coefficient.
+            # Bookmaker-market OCR is not a prediction coefficient.
+            all_texts = list(item["texts"]) + [
+                str(block.get("text") or "") for block in item["blocks"].values()
+            ]
+            def find_explicit_coefficients(texts: list[str]) -> list[tuple[str, str]]:
+                found = []
+                for text in texts:
+                    found.extend(
+                        (match.group(1).replace(",", "."), match.group(0))
+                        for match in re.finditer(
+                            r"(?i)\b(?:кф|кэф|коэффициент)\s*[:：]?\s*(\d+[.,]\d+)\b",
+                            text,
+                        )
+                    )
+                return found
+
+            # The channel post carries the publisher's coefficient. OCR on the
+            # attached bookmaker screen can contain unrelated market prices.
+            explicit_coefficients = find_explicit_coefficients(item["texts"])
+            if parser_profile == "goodzonbet":
+                caption_prices = []
+                for text in item["texts"]:
+                    caption_prices.extend(
+                        (match.group(1).replace(",", "."), match.group(0))
+                        for match in re.finditer(
+                            r"(?i)\bза\s*(\d+[.,]\d{1,3})\b", text
+                        )
+                    )
+                if caption_prices:
+                    explicit_coefficients = caption_prices
+            if is_infinity:
+                caption_coefficients = []
+                for text in item["texts"]:
+                    caption_coefficients.extend(
+                        (match.group(1).replace(",", "."), match.group(0))
+                        for match in re.finditer(r"(?i)\bза\s*(\d+[.,]\d{2,3})\b", text)
+                    )
+                if caption_coefficients:
+                    explicit_coefficients = caption_coefficients
+            if not explicit_coefficients:
+                explicit_coefficients = find_explicit_coefficients([
+                    str(block.get("text") or "") for block in item["blocks"].values()
+                ])
+            coefficient_values = {value for value, _ in explicit_coefficients}
+            coefficient = next(iter(coefficient_values)) if len(coefficient_values) == 1 else None
+            highlighted_odds_values = {
+                str(block.get("highlighted_odds")).replace(",", ".")
+                for block in item["blocks"].values()
+                if block.get("highlighted_odds")
+            }
+            used_highlighted_odds = False
+            if (channel_rule.get("odds_strategy") and not coefficient and not explicit_coefficients
+                    and len(highlighted_odds_values) == 1):
+                coefficient = next(iter(highlighted_odds_values))
+                coefficient_values = {coefficient}
+                used_highlighted_odds = True
+
+            reported_outcomes = result.get("reported_outcomes") or []
+            caption_outcomes = [
+                outcome for outcome in reported_outcomes
+                if outcome.get("source") == "telegram_text"
+            ]
+            status_evidence = caption_outcomes or reported_outcomes
+            statuses = {
+                outcome.get("reported_status")
+                for outcome in status_evidence
+                if outcome.get("reported_status") in MARKERS
+            }
+            if channel_rule.get("status_markers"):
+                # Channel-specific result markers are reusable profile rules.
+                for text in all_texts:
+                    for marker, outcome in channel_rule["status_markers"].items():
+                        if marker not in text:
+                            continue
+                        statuses.add(outcome)
+                        status_evidence.append({
+                            "reported_status": outcome,
+                            "source": "channel_profile_status_marker",
+                            "text": marker,
+                            "evidence": [marker],
+                        })
+            # Repeating/return arrows denote a refunded pick.
+            caption = "\n".join(item["texts"])
+            if re.search(r"(?:🔁|🔄|↩️?|↪️?)", caption):
+                statuses.add("REFUND")
+            status = next(iter(statuses)) if len(statuses) == 1 else None
+            status_item = next(
+                (outcome for outcome in status_evidence
+                 if outcome.get("reported_status") == status),
+                {},
+            )
+
+            source_legs = result.get("legs") or []
+            candidate_legs = [
+                leg for leg in source_legs
+                if leg.get("event") and leg.get("selection")
+            ]
+            if is_tt_elite or is_status_odds_only:
+                # A manually confirmed coefficient must override OCR and survive
+                # status-only compaction even when event/selection were not read.
+                reviewed_odds = {}
+                for leg in source_legs:
+                    value = str(leg.get("odds") or "").strip().replace(",", ".")
+                    evidence = (leg.get("evidence") or {}).get("odds") or {}
+                    if value and (leg.get("reviewed") or evidence.get("source") in {
+                            "manual_review_field", "reviewed_correction",
+                            "previous_reviewed_record"}):
+                        try:
+                            reviewed_odds.setdefault(
+                                format(Decimal(value).normalize(), "f"), value
+                            )
+                        except (InvalidOperation, ValueError):
+                            continue
+                if len(reviewed_odds) == 1:
+                    coefficient = next(iter(reviewed_odds.values()))
+                    coefficient_values = {coefficient}
+                    used_highlighted_odds = False
+            selected_leg = next(
+                (leg for leg in candidate_legs
+                 if coefficient and norm(leg.get("odds")) == norm(coefficient)),
+                candidate_legs[0] if candidate_legs else {},
+            )
+            # Some channel profiles publish the coefficient only in the
+            # attached bookmaker screenshot. Reuse OCR only when it yields one
+            # distinct parsed coefficient, avoiding unrelated board prices.
+            if (is_tt_elite or channel_rule.get("odds_strategy")) and not coefficient:
+                odds_legs = [leg for leg in (candidate_legs or source_legs) if leg.get("odds")]
+                parsed_coefficients = {
+                    str(leg.get("odds")).replace(",", ".")
+                    for leg in odds_legs
+                }
+                if len(parsed_coefficients) == 1:
+                    coefficient = next(iter(parsed_coefficients))
+                    selected_leg = next(
+                        (leg for leg in odds_legs
+                         if norm(leg.get("odds")) == norm(coefficient)),
+                        selected_leg,
+                    )
+            caption_selection = None
+            for text in item["texts"]:
+                match = re.search(
+                    r"(?im)^.*?(?:ставка|прогноз)\s*[:：]\s*(.+?)\s*$", text
+                )
+                if match:
+                    caption_selection = match.group(1).strip()
+                    break
+            full_event = selected_leg.get("event")
+            full_selection = caption_selection or selected_leg.get("selection")
+
+            compact_leg = {
+                "odds": coefficient,
+                "reported_status": status,
+                "reported_status_marker": MARKERS.get(status),
+                "evidence": {},
+                "warnings": [],
+            }
+            if coefficient:
+                source_match = next(
+                    (match for text in all_texts
+                     for match in re.finditer(
+                         r"(?i)\b(?:кф|кэф|коэффициент)\s*[:：]?\s*(\d+[.,]\d+)\b",
+                         text,
+                     )
+                     if match.group(1).replace(",", ".") == coefficient),
+                    None,
+                )
+                if is_infinity:
+                    source_match = next(
+                        (match for text in item["texts"]
+                         for match in re.finditer(r"(?i)\bза\s*(\d+[.,]\d{2,3})\b", text)
+                         if match.group(1).replace(",", ".") == coefficient),
+                        source_match,
+                    )
+                compact_leg["evidence"]["odds"] = {
+                    "source": ("tt_elite_selected_market_cell" if used_highlighted_odds else
+                               "infinity_caption_coefficient" if is_infinity else
+                               "tt_elite_screenshot_or_caption_coefficient" if is_tt_elite else
+                               "kedikiim_explicit_coefficient" if is_kedikiim else
+                               "cupis_explicit_coefficient"),
+                    "media_sha": next(
+                        (digest for digest, block in item["blocks"].items()
+                         if used_highlighted_odds
+                         and str(block.get("highlighted_odds") or "").replace(",", ".") == coefficient),
+                        None,
+                    ),
+                    "text": ((f"Выбранное светлое поле рынка на скриншоте: {coefficient}" if is_tt_elite else
+                              f"Выделенное значение коэффициента на скриншоте: {coefficient}")
+                             if used_highlighted_odds else
+                             f"Единственный коэффициент в OCR скриншота: {coefficient}"
+                             if channel_rule.get("odds_strategy") else
+                             source_match.group(0) if source_match else f"Кф: {coefficient}"),
+                    "raw": coefficient,
+                }
+            if status:
+                compact_leg["evidence"]["status"] = {
+                    "source": status_item.get("source", "cupis_post_status"),
+                    "media_sha": status_item.get("media_sha"),
+                    "line_index": status_item.get("line_index"),
+                    "text": status_item.get("text"),
+                    "markers": status_item.get("evidence") or [],
+                }
+            if len(coefficient_values) > 1:
+                compact_leg["warnings"].append("conflicting explicit status-only channel coefficients")
+            if len(statuses) > 1:
+                compact_leg["warnings"].append("conflicting status markers")
+            if status not in MARKERS and not is_infinity:
+                fallback_fields = channel_rule.get("unsettled_fields") or ["event", "selection"]
+                if "event" in fallback_fields:
+                    compact_leg["event"] = full_event
+                if "selection" in fallback_fields:
+                    compact_leg["selection"] = full_selection
+            result["legs"] = [compact_leg]
+            result["reported_status"] = status if status in MARKERS else "unknown"
+            if status in MARKERS:
+                result["reported_status_marker"] = MARKERS[status]
+            else:
+                result.pop("reported_status_marker", None)
+            result["record_type"] = "tip_card"
+            result["ticket_structure"] = "single"
+            result["ticket_structure_evidence"] = "Status-only channel export: explicit status and coefficient"
+        results.append(result)
+
+    learned_aliases = learn_reviewed_aliases(corrections, raw_legs_by_id)
+    learned_aliases_applied = apply_reviewed_aliases(results, learned_aliases)
+
+    by_id = {item["source_message_id"]: item for item in results}
+    linked = 0
+    unmatched_updates = []
+    for recap in results:
+        references = recap.get("telegram_references") or []
+        outcomes = recap.get("reported_outcomes") or []
+        # Unlinked receipt posts are handled below by exact event+market+odds
+        # settlement matching. Only Telegram-linked updates belong here.
+        if references and outcomes:
+            statuses = {item.get("reported_status") for item in outcomes}
+            if (len(references) != 1 or references[0].get("channel") != source.lstrip("@").casefold()
+                    or len(statuses) != 1 or next(iter(statuses)) not in MARKERS):
+                unmatched_updates.append({
+                    "source_message_id": recap["source_message_id"],
+                    "references": references,
+                    "outcomes": outcomes,
+                    "reason": "reference/channel/status is not uniquely attributable",
+                })
+                continue
+            target = by_id.get(int(references[0]["message_id"]))
+            if not target or not target.get("legs") or target.get("record_type") in ("recap", "outcome_recap"):
+                unmatched_updates.append({
+                    "source_message_id": recap["source_message_id"],
+                    "references": references,
+                    "outcomes": outcomes,
+                    "reason": "referenced source post has no parsed bet legs",
+                })
+                continue
+            status = next(iter(statuses))
+            direct = {leg.get("reported_status") for leg in target["legs"]
+                      if leg.get("reported_status") in MARKERS}
+            if any(existing != status for existing in direct):
+                target["reported_status"] = "unknown"
+                target.setdefault("warnings", []).append("conflicting direct and linked outcome evidence")
+            else:
+                target["reported_status"] = status
+                target["reported_status_marker"] = MARKERS[status]
+                for leg in target["legs"]:
+                    if leg.get("reported_status") not in MARKERS:
+                        leg["reported_status"] = status
+                        leg["reported_status_marker"] = MARKERS[status]
+            target.setdefault("linked_outcomes", []).append({
+                "reported_status": status,
+                "reported_status_marker": MARKERS[status],
+                "source_message_id": recap["source_message_id"],
+                "reference": references[0],
+                "evidence": outcomes,
+            })
+            linked += 1
+
+    # Settlement posts with an attached winning ticket may have no Telegram
+    # link. Transfer only when event, odds, and market identify one unique leg.
+    cross_linked = 0
+    bet_targets = [r for r in results if r.get("legs") and r.get("record_type") not in ("recap", "outcome_recap")]
+    for recap in results:
+        if recap.get("record_type") not in ("recap", "outcome_recap"):
+            continue
+        for result_leg in recap.get("legs") or []:
+            status = result_leg.get("reported_status")
+            event, odds = result_leg.get("event"), result_leg.get("odds")
+            if status not in MARKERS or not event or not odds:
+                continue
+            market = result_leg.get("market") or result_leg.get("selection")
+            candidates = []
+            for target in bet_targets:
+                for index, leg in enumerate(target.get("legs") or []):
+                    if (norm(leg.get("event")) == norm(event)
+                            and norm(leg.get("odds")) == norm(odds)
+                            and norm(leg.get("market") or leg.get("selection")) == norm(market)):
+                        candidates.append((target, index))
+            if len(candidates) != 1:
+                continue
+            target, index = candidates[0]
+            leg = target["legs"][index]
+            if leg.get("reported_status") not in (None, status):
+                target.setdefault("warnings", []).append("conflicting settlement evidence across posts")
+                continue
+            leg["reported_status"] = status
+            leg["reported_status_marker"] = MARKERS[status]
+            target.setdefault("linked_outcomes", []).append({
+                "reported_status": status,
+                "reported_status_marker": MARKERS[status],
+                "source_message_id": recap["source_message_id"],
+                "matched_leg_index": index,
+                "match": {"event": event, "market": market, "odds": odds},
+                "evidence": result_leg.get("evidence", {}).get("status"),
+            })
+            cross_linked += 1
+
+    bets = []
+    record_type_counts: dict[str, int] = defaultdict(int)
+    records_without_bets = []
+    for item in results:
+        record_type_counts[str(item.get("record_type") or "unclassified")] += 1
+        # Potential winnings are not part of the requested bet record. They
+        # remain available during parsing for coefficient recovery, then are
+        # removed along with message-level conflicts caused by multiple
+        # independent bets in one Telegram post.
+        item.pop("possible_payout", None)
+        item_evidence = item.get("evidence") or {}
+        item_evidence.pop("possible_payout", None)
+        item["warnings"] = [
+            warning for warning in item.get("warnings", [])
+            if not warning.startswith("ambiguous possible_payout:")
+        ]
+        if not item["warnings"]:
+            item.pop("warnings", None)
+        for leg in item.get("legs") or []:
+            leg.pop("possible_payout", None)
+            (leg.get("evidence") or {}).pop("possible_payout", None)
+        if is_kedikiim:
+            item["legs"] = [
+                leg for leg in item.get("legs") or []
+                if any(leg.get(field) for field in ("event", "selection", "odds", "reported_status"))
+            ]
+        if item.get("exclude_from_bet_output"):
+            continue
+        if item.get("legs") and (
+                is_status_odds_only or is_vseprosport or item.get("record_type") not in ("recap", "outcome_recap")):
+            if is_status_odds_only:
+                missing = []
+                for leg in item["legs"]:
+                    if not leg.get("odds"):
+                        missing.append("odds")
+                    if leg.get("reported_status") not in MARKERS:
+                        if is_infinity:
+                            missing.append("reported_status")
+                        elif is_antigol and leg.get("source_bet_id") is not None:
+                            missing.append("reported_status")
+                        else:
+                            if not leg.get("event"):
+                                missing.append("event")
+                            if not leg.get("selection"):
+                                missing.append("selection")
+                relevant_warnings = any(
+                    re.search(r"(?i)(?:odds|коэф|коэффициент|outcome marker|статус|результат)",
+                              str(warning))
+                    for leg in item["legs"]
+                    for warning in leg.get("warnings") or []
+                )
+                item["review_needed"] = bool(missing or relevant_warnings)
+                if any("conflicting status markers" in warning.casefold()
+                       for leg in item["legs"] for warning in (leg.get("warnings") or [])):
+                    missing.append("reported_status")
+                item["review_needed_fields"] = sorted(set(missing))
+                bets.append(item)
+                continue
+            missing = sorted({field for leg in item["legs"] for field in ("event", "selection", "odds")
+                              if not leg.get(field)})
+            if not (is_vseprosport or is_kedikiim) and item.get("ticket_structure") == "unknown":
+                missing.append("ticket_structure")
+            if not (is_vseprosport or is_kedikiim or is_vplus or is_rvatbukov):
+                if item.get("ticket_structure") == "express" and not item.get("stake"):
+                    missing.append("stake")
+                if item.get("ticket_structure") == "independent_singles" and any(
+                        not leg.get("stake") for leg in item["legs"]):
+                    missing.append("stake")
+                if item.get("ticket_structure") == "single" and any(
+                        not leg.get("stake") and not item.get("stake") for leg in item["legs"]):
+                    missing.append("stake")
+            if item.get("unresolved_coupon_count"):
+                missing.append("additional_coupon")
+            if item.get("unresolved_mentioned_selection"):
+                missing.append("unpictured_selection")
+            if any("не указан" in str(leg.get("selection") or "").casefold()
+                   for leg in item["legs"]):
+                missing.append("market_details")
+            if any(re.search(r"(?i)(?:^ол\s|поЖ\s|\s-$|\s(?:©9?|9|ме|па|г\s*ще)$)",
+                             str(leg.get("event") or "").strip()) for leg in item["legs"]):
+                missing.append("event_name")
+            if any(re.fullmatch(r"(?i)(?:>\s*\d+(?:[.,]\d+)?|тб\s*\([\d.,]+\))", str(leg.get("selection") or "").strip())
+                   for leg in item["legs"]):
+                missing.append("market_details")
+            if is_vseprosport and any(norm(leg.get("event")) in {"прогноз", "матч", "событие"}
+                                      for leg in item["legs"]):
+                missing.append("event_name")
+            # Message-level amount warnings often concern combined possible
+            # payouts, which are not required to export a bet. Only missing
+            # core fields or leg-local conflicts block a candidate.
+            leg_warnings = any(
+                warning
+                for leg in item["legs"]
+                for warning in leg.get("warnings") or []
+                if not (is_vseprosport and warning == "conflicting outcome markers on one line")
+            )
+            item["review_needed"] = bool(missing or leg_warnings)
+            item["review_needed_fields"] = sorted(set(missing))
+            bets.append(item)
+        else:
+            records_without_bets.append({
+                "source_message_id": item["source_message_id"],
+                "record_type": item.get("record_type"),
+            })
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temp = output.with_suffix(output.suffix + ".tmp")
+    with temp.open("w", encoding="utf-8") as stream:
+        for item in bets:
+            stream.write(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n")
+        stream.flush()
+    temp.replace(output)
+
+    if is_status_odds_only:
+        export_lines = []
+        status_labels = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
+        for item in bets:
+            for leg in item.get("legs") or []:
+                status = leg.get("reported_status")
+                odds_label = leg.get("odds") or "не распознан"
+                if is_antigol and leg.get("source_bet_id") is not None:
+                    export_lines.append(
+                        f"{leg.get('report_date') or item.get('report_date') or 'дата не указана'} | "
+                        f"{leg.get('category') or item.get('report_category') or 'раздел не указан'} | "
+                        f"#{leg.get('source_bet_id')} | {status_labels.get(status, 'статус не указан')} | {odds_label}"
+                    )
+                elif status in status_labels:
+                    export_lines.append(f"{status} | {odds_label}")
+                else:
+                    event_label = leg.get("event") or "матч не распознан"
+                    selection_label = leg.get("selection") or "исход не распознан"
+                    export_lines.append(
+                        f"{event_label} | {selection_label} | {odds_label}"
+                    )
+        export_name = (
+            "ANTI_GOL_STATUS_ODDS.txt" if is_antigol else
+            "INFINITY_BETS_STATUS_ODDS.txt" if is_infinity else
+            "TT_ELITE_STATUS_ODDS.txt" if is_tt_elite else
+            "KEDIKIM_STATUS_ODDS.txt" if is_kedikiim else
+            "CUPIS_TRADE_STATUS_ODDS.txt"
+        )
+        export_path = output.with_name(export_name)
+        export_path.write_text(
+            "\n\n".join(export_lines) + ("\n" if export_lines else ""),
+            encoding="utf-8",
+        )
+
+    if is_vplus:
+        single_lines = []
+        express_blocks = []
+        express_number = 0
+        for item in bets:
+            legs = item.get("legs") or []
+            if not legs:
+                continue
+            if item.get("ticket_structure") == "express":
+                formatted_legs = [
+                    f"Плечо {index}: {leg.get('event')} | {leg.get('selection')} | {leg.get('odds')}"
+                    for index, leg in enumerate(legs, 1)
+                    if leg.get("event") and leg.get("selection") and leg.get("odds")
+                ]
+                if len(formatted_legs) != len(legs):
+                    continue
+                express_number += 1
+                total_odds = item.get("total_odds") or "не указан"
+                express_blocks.append(
+                    f"ЭКСПРЕСС {express_number} — общий коэффициент купона: {total_odds}\n\n"
+                    + "\n".join(formatted_legs)
+                )
+            else:
+                for leg in legs:
+                    if leg.get("event") and leg.get("selection") and leg.get("odds"):
+                        single_lines.append(
+                            f"{leg['event']} | {leg['selection']} | {leg['odds']}"
+                        )
+        sections = []
+        if single_lines:
+            sections.append("ОДИНАРЫ\n\n" + "\n\n".join(single_lines))
+        if express_blocks:
+            sections.append("ЭКСПРЕССЫ\n\n" + "\n\n".join(express_blocks))
+        output.with_name("VPLYUSE_ALEXPIGAREV_PICKS.txt").write_text(
+            "\n\n".join(sections) + ("\n" if sections else ""),
+            encoding="utf-8",
+        )
+
+    if is_kedikiim:
+        export_lines = []
+        status_markers = {"WIN": "✅", "LOSS": "❌", "REFUND": "♻️"}
+        for item in bets:
+            for leg in item.get("legs") or []:
+                event = leg.get("event")
+                selection = leg.get("selection")
+                odds = leg.get("odds")
+                if not event or not selection or not odds:
+                    continue
+                line = f"«{event}» • {selection} • [{odds}]"
+                marker = status_markers.get(leg.get("reported_status"))
+                if marker:
+                    line += f" • {marker}"
+                export_lines.append(line)
+        export_path = output.with_name("KEDIKIM_PICKS.txt")
+        export_path.write_text(
+            "\n\n".join(export_lines) + ("\n" if export_lines else ""),
+            encoding="utf-8",
+        )
+
+    if is_panagea:
+        export_lines = []
+        for item in bets:
+            for leg in item.get("legs") or []:
+                event = leg.get("event")
+                selection = leg.get("selection")
+                odds = leg.get("odds")
+                if not event or not selection or not odds:
+                    continue
+                stake = leg.get("stake") or item.get("stake")
+                line = f"«{event}» • {selection} • [{odds}]"
+                if stake:
+                    line += f" • {stake} ₽"
+                export_lines.append(line)
+        export_path = output.with_name("PANAGEA_BETS.txt")
+        export_path.write_text(
+            "\n\n".join(export_lines) + ("\n" if export_lines else ""),
+            encoding="utf-8",
+        )
+
+    if is_rvatbukov:
+        export_lines = []
+        status_markers = {"WIN": "✅", "LOSS": "❌", "REFUND": "♻️"}
+        for item in bets:
+            for leg in item.get("legs") or []:
+                event = leg.get("event")
+                selection = leg.get("selection")
+                if not event or not selection:
+                    continue
+                line = f"Рвать буков! Анализ • «{event}» • {selection}"
+                if leg.get("odds"):
+                    line += f" • [{leg['odds']}]"
+                marker = status_markers.get(leg.get("reported_status"))
+                if marker:
+                    line += f" • {marker}"
+                export_lines.append(line)
+        export_path = output.with_name("RVATBUKOV_PICKS.txt")
+        export_path.write_text(
+            "\n\n".join(export_lines) + ("\n" if export_lines else ""),
+            encoding="utf-8",
+        )
+
+    return {
+        "saved_posts_cards": len(posts),
+        "saved_messages": saved_message_total,
+        "unique_source_posts": len(grouped),
+        "unique_ocr_images": len(image_hashes),
+        "bet_records": len(bets),
+        "bet_legs": sum(len(item["legs"]) for item in bets),
+        "linked_outcome_updates": linked,
+        "cross_post_settlements": cross_linked,
+        "unmatched_outcome_updates": len(unmatched_updates),
+        "unmatched_outcome_details": unmatched_updates,
+        "classified_source_posts": len(results),
+        "record_type_counts": dict(sorted(record_type_counts.items())),
+        "source_posts_without_bets": len(records_without_bets),
+        "records_needing_review": sum(item["review_needed"] for item in bets),
+        "unresolved_bet_fields": sum(len(item["review_needed_fields"]) for item in bets),
+        "output": str(output),
+        "learned_aliases": len(learned_aliases),
+        "learned_aliases_applied": learned_aliases_applied,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, required=True, help="saved_posts.json from review_saved_posts.py")
+    parser.add_argument("--output", type=Path, required=True, help="Fresh JSONL destination outside the source folder")
+    parser.add_argument("--previous", type=Path, help="Prior parsed JSONL; only reviewed values for matching media fill blanks")
+    parser.add_argument("--corrections", type=Path, action="append", help="Correction JSONL; repeat to combine user and reviewed archive corrections")
+    parser.add_argument("--review-state", type=Path, help="Saved review_state.json; corrected OCR is used before parsing")
+    parser.add_argument("--source", default="@solovyev_project")
+    args = parser.parse_args()
+    print(json.dumps(rebuild(args.input, args.output, args.previous, args.corrections, args.source, args.review_state), ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
