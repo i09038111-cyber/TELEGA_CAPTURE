@@ -1571,7 +1571,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     "event": leg.get("event"),
                     "selection": leg.get("selection"),
                     "odds": leg.get("odds"),
-                    "stake": leg.get("stake"),
+                    "stake": None,
                     "reported_status": leg.get("reported_status") or "unknown",
                     "reported_status_marker": leg.get("reported_status_marker"),
                 }
