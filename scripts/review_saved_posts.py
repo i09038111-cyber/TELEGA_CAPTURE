@@ -1561,9 +1561,25 @@ def main() -> int:
                         help="Собирать только сохранённые посты с source_message_id больше указанного ID")
     parser.add_argument("--after-saved-message-id", type=int,
                         help="Собирать только сообщения в Избранном с Telegram ID больше указанного ID")
+    parser.add_argument("--baseline-posts", type=Path,
+                        help="saved_posts.json прежнего сбора; автоматически отсекает уже сохранённые сообщения")
     args = parser.parse_args()
     output = args.output.expanduser().resolve()
     parsed_path = args.parsed.expanduser().resolve() if args.parsed else output / "rebuilt.jsonl"
+    if args.baseline_posts:
+        baseline_path = args.baseline_posts.expanduser().resolve()
+        baseline_records = json.loads(baseline_path.read_text(encoding="utf-8"))
+        baseline_ids = [
+            int(message_id)
+            for post in baseline_records if isinstance(post, dict)
+            for message_id in post.get("saved_message_ids") or []
+        ]
+        if not baseline_ids:
+            raise RuntimeError(f"В файле базового сбора нет saved_message_ids: {baseline_path}")
+        if args.after_saved_message_id is not None:
+            raise RuntimeError("Укажи либо --baseline-posts, либо --after-saved-message-id")
+        args.after_saved_message_id = max(baseline_ids)
+        print(f"Последний ID старого сбора: {args.after_saved_message_id}", flush=True)
     if not args.serve_only:
         records, output = asyncio.run(collect(
             args.config, output, args.source, args.after_source_message_id,
