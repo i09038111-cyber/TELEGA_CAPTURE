@@ -491,14 +491,14 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
         leg = {
             "event": row.get("event"), "participant": None, "competition": None,
             "market": row.get("selection"), "selection": row.get("selection"),
-            "odds": _decimal(row.get("odds")), "live": False,
+            "odds": _decimal(row.get("odds")), "stake": _decimal(row.get("stake")), "live": False,
             "event_time_raw": None, "score_raw": None,
             "reported_status": status, "reported_status_marker": row.get("status_marker") if status else None,
             "stake": None,
             "evidence": {key: dict(evidence) for key in ("event", "market", "odds")},
             "warnings": [],
         }
-        for field in ("leg_number", "ticket_id", "ticket_structure", "verified_outcome",
+        for field in ("leg_number", "ticket_id", "ticket_structure", "stake", "verified_outcome",
                       "verified_score", "match_date", "market_period",
                       "market_period_evidence", "verification_source",
                       "verification_source_url", "review_flag"):
@@ -514,7 +514,7 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
     result["ticket_structure"] = example.get("ticket_structure") or ("single" if len(legs) == 1 else "express")
     result["record_type"] = (example.get("record_type_override") or example.get("record_type")
                              or ("tip_card" if len(legs) == 1 else "bookmaker_slip"))
-    result["stake"] = None
+    result["stake"] = _decimal(example.get("stake"))
     result["total_odds"] = _decimal(example.get("total_odds"))
     result["reported_status"] = example.get("reported_status") or "unknown"
     result["reported_status_marker"] = example.get("raw_status_markers")
