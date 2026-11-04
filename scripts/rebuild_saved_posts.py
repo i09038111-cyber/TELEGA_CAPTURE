@@ -1340,6 +1340,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_masterdraw = parser_profile == "masterdraw_express_legs"
     is_ameneli = parser_profile == "ameneli_bets"
     is_panpopan = parser_profile == "panpopan_three_draw_express"
+    is_tokarev = parser_profile == "tokarev_coupon"
     is_makson_plussuet = parser_profile == "makson_plussuet"
     is_kedikiim = parser_profile == "kedikiim"
     is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
@@ -1428,11 +1429,20 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_ameneli_text_picks(result, item["texts"], message_id)
         if is_panpopan:
             _apply_panpopan_three_draw_express(result, item["texts"], parse_blocks, message_id)
-        if is_na_step_ahead or is_makson_plussuet or is_lucky_bets or is_masterdraw or is_ameneli:
+        if is_na_step_ahead or is_makson_plussuet or is_lucky_bets or is_masterdraw or is_ameneli or is_tokarev:
             _apply_na_step_ahead_examples(
                 result, message_id, parse_blocks,
                 channel_rule.get("training_examples") or "training-examples/na_step_ahead_2026-11-03.jsonl",
             )
+        if is_tokarev:
+            # TOKAREV's stake/payout fields are never collected or exported.
+            for field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
+                result.pop(field, None)
+                (result.get("evidence") or {}).pop(field, None)
+            for tokarev_leg in result.get("legs") or []:
+                for field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
+                    tokarev_leg.pop(field, None)
+                    (tokarev_leg.get("evidence") or {}).pop(field, None)
         if is_panpopan:
             # Bookmaker screenshots show limits and empty stake forms, not channel stake amounts.
             for field in ("stake", "possible_payout", "possible_winnings", "potential_return",
@@ -1600,6 +1610,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if ((is_lucky_bets or is_masterdraw) and not any(status in status_markers for status in explicit_statuses)
                 and result.get("reported_status") not in status_markers):
             computed_status = None
+        if is_tokarev:
+            # Unknown/unmapped markers stay null; never turn OCR's accepted-ticket banner into an outcome.
+            computed_status = result.get("reported_status") if result.get("reported_status") in status_markers.values() else None
         if is_panpopan:
             # Keep the express status only when it is explicitly printed on the post.
             computed_status = result.get("reported_status")
