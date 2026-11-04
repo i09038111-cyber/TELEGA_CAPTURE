@@ -562,5 +562,21 @@
       "rule_evidence": "Manually reviewed 12 saved posts (source IDs 4323, 4326, 4327, 4331–4336, 4339, 4340, 4344): 89 independent picks, 20 explicit WIN markers, 68 LOSS markers, and one pick without an author status (#4333 Spirit). Pick coefficients come from «за <price>»; later 👩‍✈ prices are alternate bookmaker quotes. Capture no stake, Max bet, payout, or other monetary amounts. In #4344 the five identical crosses represent one LOSS for the single FURIA -1.5 pick.",
       "export_file": "exports/AMENELI_BETS_2026-11-04.txt"
     }
+  },
+  "global_export_policy": {
+    "explicit_status_txt_fields": [
+      "source_message_url",
+      "odds",
+      "reported_status"
+    ],
+    "omit_when_status_present": [
+      "event",
+      "selection",
+      "event_date",
+      "alternate_odds",
+      "stake",
+      "other_details"
+    ],
+    "missing_status": "keep_channel_specific_export_fields"
   }
 }

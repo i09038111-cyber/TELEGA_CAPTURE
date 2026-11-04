@@ -2,7 +2,7 @@
 
 This file is the source-of-truth index for channel-specific parsing behavior and reviewed correction archives. Update it whenever a channel rule or correction archive changes.
 
-Global status rule: retain a status only when it is explicitly visible in the source channel post or its attached media, and keep the source message ID/evidence with it. If no clear status is shown, leave it empty. Never infer, calculate, or externally verify outcomes in TELEGA_CAPTURE; result checking belongs in the separate TELEGA chat.
+Global status rule: retain a status only when it is explicitly visible in the source channel post or its attached media, and keep the source message ID/evidence with it. When an author status is recognized, the final TXT line must contain only the source post link, coefficient, and status; omit event, selection, date, and other details from that settled line. Unmarked picks keep the channel-specific export fields. Never infer, calculate, or externally verify outcomes in TELEGA_CAPTURE; result checking belongs in the separate TELEGA chat.
 
 ## Channel rules
 
