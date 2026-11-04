@@ -454,6 +454,26 @@ def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_
     result["review_needed_fields"] = []
     result["review_needed"] = False
 
+def _validate_lucky_bets_express_count(result: dict, blocks: list[dict]) -> None:
+    """Flag when a visible Express(N) count differs from the extracted legs."""
+    image_text = "\n".join(str(block.get("text") or "") for block in blocks)
+    match = re.search(r"(?i)экспресс\s*(?:\(\s*(\d+)\s*\)|x\s*(\d+))", image_text)
+    if not match:
+        return
+    declared = int(match.group(1) or match.group(2))
+    actual = len(result.get("legs") or [])
+    result["declared_leg_count"] = declared
+    if actual != declared:
+        fields = list(result.get("review_needed_fields") or [])
+        if "express_leg_count" not in fields:
+            fields.append("express_leg_count")
+        result["review_needed_fields"] = fields
+        result["review_needed"] = True
+        result.setdefault("warnings", []).append(
+            f"visible express count {declared} differs from extracted leg count {actual}"
+        )
+
+
 def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: list[dict],
                                   training_examples: str = "training-examples/na_step_ahead_2026-11-03.jsonl") -> None:
     """Reuse reviewed channel examples by Telegram source message ID."""
@@ -992,6 +1012,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_antigol = parser_profile == "antigol_daily_report"
     is_winstreak = parser_profile == "winstreak_results"
     is_na_step_ahead = parser_profile == "na_step_ahead"
+    is_lucky_bets = parser_profile == "lucky_bets_parovoziki"
     is_makson_plussuet = parser_profile == "makson_plussuet"
     is_kedikiim = parser_profile == "kedikiim"
     is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
@@ -1076,11 +1097,21 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_antigol_daily_report(result, item["texts"], message_id)
         if is_winstreak:
             _apply_winstreak(result, item["texts"], message_id, parse_blocks)
-        if is_na_step_ahead or is_makson_plussuet:
+        if is_na_step_ahead or is_makson_plussuet or is_lucky_bets:
             _apply_na_step_ahead_examples(
                 result, message_id, parse_blocks,
                 channel_rule.get("training_examples") or "training-examples/na_step_ahead_2026-11-03.jsonl",
             )
+        if is_lucky_bets:
+            _validate_lucky_bets_express_count(result, parse_blocks)
+            # This channel excludes stakes and payout amounts in every view.
+            for field in ("stake", "possible_payout", "possible_winnings", "potential_return"):
+                result.pop(field, None)
+                (result.get("evidence") or {}).pop(field, None)
+            for channel_leg in result.get("legs") or []:
+                channel_leg["stake"] = None
+                (channel_leg.get("evidence") or {}).pop("stake", None)
+
         if is_makson_plussuet:
             # Keep only statuses explicitly reported by this channel; never attach checked outcomes.
             for field in ("verified_ticket_status", "verified_status_source", "verified_outcome",
@@ -1204,6 +1235,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             )
             if not has_reviewed_status:
                 computed_status = result["reported_status"]
+        if (is_lucky_bets and not any(status in status_markers for status in explicit_statuses)
+                and result.get("reported_status") not in status_markers):
+            computed_status = None
         result["reported_status"] = computed_status
 
         result["source_message_count"] = len(item["saved_ids"])
@@ -1809,7 +1843,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             cross_linked += 1
 
     # Rebuild express-leg singles after aliases and linked updates so both views use the same final leg objects.
-    if is_na_step_ahead and channel_rule.get("express_legs_as_singles"):
+    if (is_na_step_ahead or is_lucky_bets) and channel_rule.get("express_legs_as_singles"):
         copied_leg_fields = (
             "event", "selection", "selection_display", "market_interpretation", "odds",
             "reported_status", "reported_status_marker", "author_status", "verified_outcome",
