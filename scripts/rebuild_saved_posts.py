@@ -1082,18 +1082,18 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 channel_rule.get("training_examples") or "training-examples/na_step_ahead_2026-11-03.jsonl",
             )
         if is_makson_plussuet:
-            # This channel collector stores coupons only; the TELEGA chat checks results.
-            for field in ("reported_status", "reported_status_marker", "reported_status_scope",
-                          "author_status", "verified_ticket_status", "verified_status_source",
-                          "raw_status_markers", "verified_outcome", "verified_score", "match_date",
-                          "verification_source", "verification_source_url", "verification_note",
-                          "linked_outcomes", "outcome_update_source_message_id"):
+            # Keep only statuses explicitly reported by this channel; never attach checked outcomes.
+            for field in ("verified_ticket_status", "verified_status_source", "verified_outcome",
+                          "verified_score", "match_date", "verification_source", "verification_source_url",
+                          "verification_note", "linked_outcomes", "outcome_update_source_message_id"):
                 result.pop(field, None)
-            result["review_needed_fields"] = []
-            result["review_needed"] = False
+            result["review_needed_fields"] = [
+                field for field in result.get("review_needed_fields", [])
+                if field not in ("reported_status", "reported_status_marker", "author_status")
+            ]
+            result["review_needed"] = bool(result["review_needed_fields"])
             for leg in result.get("legs") or []:
-                for field in ("reported_status", "reported_status_marker", "status_marker",
-                              "author_status", "verified_outcome", "verified_score", "match_date",
+                for field in ("verified_outcome", "verified_score", "match_date",
                               "verification_source", "verification_source_url", "verification_note"):
                     leg.pop(field, None)
                 leg["stake"] = _decimal(leg.get("stake"))
@@ -1968,7 +1968,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         express_blocks = []
         status_names = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
         def status_text(record: dict) -> str:
-            return status_names.get(record.get("reported_status"), "статус не указан")
+            status = record.get("reported_status") or record.get("author_status")
+            return status_names.get(status, "")
         for item in bets:
             legs = item.get("legs") or []
             if item.get("ticket_structure") == "express":
@@ -1978,13 +1979,19 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         f"  Плечо {index}: {leg.get('event') or 'матч не указан'} — "
                         f"{leg.get('selection') or 'исход не указан'} @ {leg.get('odds') or 'кэф не указан'}"
                     )
+                    leg_status = status_text(leg)
+                    if leg_status:
+                        line += f" — {leg_status}"
                     express_lines.append(line)
+                parent_status = status_text(item)
                 express_blocks.append(
                     f"Экспресс #{item.get('source_message_id')} — общий кэф {item.get('total_odds') or 'не указан'}"
+                    + (f" — {parent_status}" if parent_status else "")
                     + ("\n" + "\n".join(express_lines) if express_lines else "")
                 )
                 for single in item.get("express_leg_singles") or []:
-                    suffix = f" — {status_text(single)}" if not is_makson_plussuet else ""
+                    single_status = status_text(single)
+                    suffix = f" — {single_status}" if single_status else ""
                     single_lines.append(
                         f"Пост #{item.get('source_message_id')}, плечо {single['leg_index']} — "
                         f"{single.get('event') or 'матч не указан'} — "
@@ -1993,7 +2000,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     )
             else:
                 for leg in legs:
-                    suffix = f" — {status_text(leg)}" if not is_makson_plussuet else ""
+                    leg_status = status_text(leg)
+                    suffix = f" — {leg_status}" if leg_status else ""
                     single_lines.append(
                         f"Пост #{item.get('source_message_id')}"
                         + (f", купон {leg.get('ticket_id')}" if is_makson_plussuet and leg.get('ticket_id') else "")
