@@ -1092,11 +1092,16 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 if field not in ("reported_status", "reported_status_marker", "author_status")
             ]
             result["review_needed"] = bool(result["review_needed_fields"])
+            # This channel never records stake or potential payout values.
+            result.pop("stake", None)
+            (result.get("evidence") or {}).pop("stake", None)
+            result.pop("express_leg_singles", None)
             for leg in result.get("legs") or []:
                 for field in ("verified_outcome", "verified_score", "match_date",
-                              "verification_source", "verification_source_url", "verification_note"):
+                              "verification_source", "verification_source_url", "verification_note",
+                              "stake", "stake_evidence"):
                     leg.pop(field, None)
-                leg["stake"] = _decimal(leg.get("stake"))
+                (leg.get("evidence") or {}).pop("stake", None)
         # VseProSport exports visible picks; result markers are outside its requested schema.
         if is_vseprosport and result.get("legs"):
             cleaned_legs = []
@@ -2009,7 +2014,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         f"{leg.get('selection') or 'исход не указан'} @ "
                         f"{leg.get('odds') or 'кэф не указан'}{suffix}"
                     )
-        export_lines = ["ОДИНАРЫ (включая плечи экспрессов)", *single_lines, "", "ЭКСПРЕССЫ", *express_blocks]
+        singles_header = "ОДИНОЧНЫЕ СТАВКИ" if is_makson_plussuet else "ОДИНАРЫ (включая плечи экспрессов)"
+        export_lines = [singles_header, *single_lines, "", "ЭКСПРЕССЫ", *express_blocks]
         output.with_name("MAKSON_PLUSUET_PICKS.txt" if is_makson_plussuet else "NA_STEP_AHEAD_PICKS.txt").write_text(
             "\n\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
         )
