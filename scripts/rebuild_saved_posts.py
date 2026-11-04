@@ -454,9 +454,10 @@ def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_
     result["review_needed_fields"] = []
     result["review_needed"] = False
 
-def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: list[dict]) -> None:
-    """Reuse manually reviewed Na Shag Vperedi ticket examples by Telegram message ID."""
-    path = Path(__file__).resolve().parents[1] / "training-examples" / "na_step_ahead_2026-11-03.jsonl"
+def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: list[dict],
+                                  training_examples: str = "training-examples/na_step_ahead_2026-11-03.jsonl") -> None:
+    """Reuse reviewed channel examples by Telegram source message ID."""
+    path = Path(__file__).resolve().parents[1] / training_examples
     examples = []
     try:
         with path.open(encoding="utf-8") as handle:
@@ -497,8 +498,9 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
             "evidence": {key: dict(evidence) for key in ("event", "market", "odds")},
             "warnings": [],
         }
-        for field in ("leg_number", "verified_outcome", "verified_score", "match_date",
-                      "market_period", "market_period_evidence", "verification_source",
+        for field in ("leg_number", "ticket_id", "ticket_structure", "verified_outcome",
+                      "verified_score", "match_date", "market_period",
+                      "market_period_evidence", "verification_source",
                       "verification_source_url", "review_flag"):
             if field in row:
                 leg[field] = row[field]
@@ -510,7 +512,8 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
         return
     result["legs"] = legs
     result["ticket_structure"] = example.get("ticket_structure") or ("single" if len(legs) == 1 else "express")
-    result["record_type"] = example.get("record_type_override") or ("tip_card" if len(legs) == 1 else "bookmaker_slip")
+    result["record_type"] = (example.get("record_type_override") or example.get("record_type")
+                             or ("tip_card" if len(legs) == 1 else "bookmaker_slip"))
     result["stake"] = None
     result["total_odds"] = _decimal(example.get("total_odds"))
     result["reported_status"] = example.get("reported_status") or "unknown"
@@ -524,11 +527,11 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
                   "bonus_multiplier", "initial_bonus_multiplier",
                   "settlement_bonus_multiplier", "calculated_base_total_odds",
                   "settlement_total_odds", "settlement_total_odds_type",
-                  "bonus_evidence", "settlement_source_message_id",
-                  "review_flag", "note"):
+                  "bonus_evidence", "settlement_source_message_id", "ticket_ids",
+                  "coupon_count", "review_flag", "note"):
         if field in example:
             result[field] = example[field]
-    result.setdefault("training", {})["source"] = "na_step_ahead_reviewed_training_example"
+    result.setdefault("training", {})["source"] = f"{result.get('channel') or 'channel'}_reviewed_training_example"
 
 
 def _is_match_time_text(value: object) -> bool:
@@ -985,6 +988,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_antigol = parser_profile == "antigol_daily_report"
     is_winstreak = parser_profile == "winstreak_results"
     is_na_step_ahead = parser_profile == "na_step_ahead"
+    is_makson_plussuet = parser_profile == "makson_plussuet"
     is_kedikiim = parser_profile == "kedikiim"
     is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
     grouped: dict[int, dict] = {}
@@ -1068,8 +1072,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_antigol_daily_report(result, item["texts"], message_id)
         if is_winstreak:
             _apply_winstreak(result, item["texts"], message_id, parse_blocks)
-        if is_na_step_ahead:
-            _apply_na_step_ahead_examples(result, message_id, parse_blocks)
+        if is_na_step_ahead or is_makson_plussuet:
+            _apply_na_step_ahead_examples(
+                result, message_id, parse_blocks,
+                channel_rule.get("training_examples") or "training-examples/na_step_ahead_2026-11-03.jsonl",
+            )
         # VseProSport exports visible picks; result markers are outside its requested schema.
         if is_vseprosport and result.get("legs"):
             cleaned_legs = []
@@ -1651,7 +1658,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 channel_leg["stake"] = None
                 (channel_leg.get("evidence") or {}).pop("stake", None)
 
-        if is_na_step_ahead and result.get("ticket_structure") == "express":
+        if channel_rule.get("express_legs_as_singles") and result.get("ticket_structure") == "express":
             # Keep each express leg available as its own single selection without
             # copying the combined express stake or parent-only settlement.
             result["express_leg_singles"] = [
@@ -1661,6 +1668,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     "origin": "express_leg",
                     "parent_source_message_id": message_id,
                     "leg_index": index,
+                    "leg_number": index,
+                    "ticket_id": leg.get("ticket_id") or result.get("ticket_id"),
+                    "parent_ticket_id": result.get("ticket_id"),
                     "event": leg.get("event"),
                     "selection": leg.get("selection"),
                     "odds": leg.get("odds"),
@@ -1919,7 +1929,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             encoding="utf-8",
         )
 
-    if is_na_step_ahead:
+    if is_na_step_ahead or is_makson_plussuet:
         single_lines = []
         express_blocks = []
         status_names = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
@@ -1947,13 +1957,14 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for leg in legs:
                     status = status_names.get(leg.get('reported_status'), "статус не указан")
                     single_lines.append(
-                        f"Пост #{item.get('source_message_id')} — "
-                        f"{leg.get('event') or 'матч не указан'} — "
+                        f"Пост #{item.get('source_message_id')}"
+                        + (f", купон {leg.get('ticket_id')}" if is_makson_plussuet and leg.get('ticket_id') else "")
+                        + f" — {leg.get('event') or 'матч не указан'} — "
                         f"{leg.get('selection') or 'исход не указан'} @ "
                         f"{leg.get('odds') or 'кэф не указан'} — {status}"
                     )
         export_lines = ["ОДИНАРЫ (включая плечи экспрессов)", *single_lines, "", "ЭКСПРЕССЫ", *express_blocks]
-        output.with_name("NA_STEP_AHEAD_PICKS.txt").write_text(
+        output.with_name("MAKSON_PLUSUET_PICKS.txt" if is_makson_plussuet else "NA_STEP_AHEAD_PICKS.txt").write_text(
             "\n\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
         )
 
