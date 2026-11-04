@@ -450,6 +450,40 @@
       "period_policy": "Copy a market period only when stated on the coupon. Do not infer a period from the final score or from result checking.",
       "possible_payout_policy": "Ignore stake, possible winnings, and sell/cash-out amounts entirely.",
       "result_handling_policy": "Collect only bet details and any status explicitly visible in the source channel post, with its source message ID. If no clear author status is present, leave status empty; do not infer, calculate, search, or verify the result. External result checking belongs in the separate TELEGA chat."
+    },
+    "lucky_bets_parovoziki": {
+      "source": "LUCKY BETS - Паровозики",
+      "aliases": [
+        "LUCKY BETS - Паровозики",
+        "c/3300602690"
+      ],
+      "peer_id": 3300602690,
+      "parser_profile": "lucky_bets_parovoziki",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "event",
+        "selection",
+        "odds",
+        "ticket_structure",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "ticket_policy": "Every post is an express coupon. Preserve the parent and each ordered leg as a standalone single, sourced from the same reviewed leg data. Compare visible Express (N) with extracted leg count and flag mismatches.",
+      "express_policy": "preserve_parent_and_legs",
+      "express_legs_as_singles": true,
+      "status_policy": "Capture only explicit author status markers. Never infer or externally verify outcomes; an absent status remains null.",
+      "stake_policy": "ignore_stake_amounts_entirely",
+      "total_odds_policy": "Retain the displayed coupon total as author reported. If absent, calculate the product of leg odds only when needed and label it calculated.",
+      "filters": [
+        "exclude_possible_winnings",
+        "exclude_potential_return",
+        "ignore_stake_amounts_entirely",
+        "ignore_bet_accepted_as_outcome"
+      ],
+      "record_key": "channel + source_message_id + leg_number",
+      "deduplication_policy": "A repeated source_message_id updates the existing coupon; it does not create duplicate coupons or legs.",
+      "training_examples": "training-examples/lucky_bets_parovoziki_2026-11-04.jsonl",
+      "rule_evidence": "18 saved posts checked against ticket screenshots. Each has seven legs. OCR omitted or misaligned legs in posts #507, #520, #521 and #522. Stakes and potential winnings are excluded. #519 remains a distinct posted coupon."
     }
   }
 }
