@@ -1698,6 +1698,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     "parent_ticket_id": result.get("ticket_id"),
                     "event": leg.get("event"),
                     "selection": leg.get("selection"),
+                    "selection_display": leg.get("selection_display"),
+                    "market_interpretation": leg.get("market_interpretation"),
+                    "market_period_evidence": leg.get("market_period_evidence"),
                     "odds": leg.get("odds"),
                     "stake": None,
                     "reported_status": leg.get("reported_status"),
@@ -1715,6 +1718,33 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
     learned_aliases = learn_reviewed_aliases(corrections, raw_legs_by_id)
     learned_aliases_applied = apply_reviewed_aliases(results, learned_aliases)
+
+    # Rebuild express-leg singles after aliases and linked updates so both views use the same final leg objects.
+    if is_na_step_ahead and channel_rule.get("express_legs_as_singles"):
+        copied_leg_fields = (
+            "event", "selection", "selection_display", "market_interpretation", "odds",
+            "reported_status", "reported_status_marker", "author_status", "verified_outcome",
+            "verified_score", "match_date", "market_period", "market_period_evidence",
+            "verification_source", "verification_source_url", "verification_note",
+        )
+        for parent in results:
+            if parent.get("ticket_structure") != "express":
+                continue
+            parent["express_leg_singles"] = [
+                {
+                    "record_type": "tip_card",
+                    "ticket_structure": "single",
+                    "origin": "express_leg",
+                    "parent_source_message_id": parent.get("source_message_id"),
+                    "leg_index": index,
+                    "leg_number": index,
+                    "ticket_id": leg.get("ticket_id") or parent.get("ticket_id"),
+                    "parent_ticket_id": parent.get("ticket_id"),
+                    "stake": None,
+                    **{field: leg.get(field) for field in copied_leg_fields},
+                }
+                for index, leg in enumerate(parent.get("legs") or [], 1)
+            ]
 
     by_id = {item["source_message_id"]: item for item in results}
     linked = 0
@@ -1972,6 +2002,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         single_lines = []
         express_blocks = []
         status_names = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
+
         def status_text(record: dict) -> str:
             if is_na_step_ahead:
                 author = record.get("author_status") or record.get("reported_status")
@@ -1990,19 +2021,55 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 return "; ".join(parts)
             status = record.get("reported_status") or record.get("author_status")
             return status_names.get(status, "")
+
+        def leg_signature(leg: dict) -> tuple[str, ...]:
+            return tuple(str(leg.get(field) or "") for field in (
+                "event", "selection_display", "selection", "odds", "reported_status",
+                "author_status", "verified_outcome", "verified_score", "match_date",
+                "market_period", "market_period_evidence",
+            ))
+
+        def render_leg(leg: dict) -> str:
+            selection = leg.get("selection_display") or leg.get("selection") or "исход не указан"
+            line = (
+                f"{leg.get('event') or 'матч не указан'} — {selection} @ "
+                f"{leg.get('odds') or 'кэф не указан'}"
+            )
+            details = status_text(leg)
+            return line + (f" — {details}" if details else "")
+
         for item in bets:
+            if item.get("exclude_from_bet_output") or item.get("record_type") in (
+                    "recap", "outcome_recap", "outcome_update", "settlement_update"):
+                continue
             legs = item.get("legs") or []
+            if not legs:
+                continue
+            source_id = item.get("source_message_id")
             if item.get("ticket_structure") == "express":
                 express_parts = []
-                for index, leg in enumerate(legs, 1):
-                    part = (
-                        f"{index}) {leg.get('event') or 'матч не указан'} — "
-                        f"{leg.get('selection_display') or leg.get('selection') or 'исход не указан'} @ {leg.get('odds') or 'кэф не указан'}"
-                    )
-                    leg_status = status_text(leg)
-                    if leg_status:
-                        part += f" [{leg_status}]"
-                    express_parts.append(part)
+                children = item.get("express_leg_singles") or []
+                if is_na_step_ahead:
+                    if len(children) != len(legs):
+                        raise RuntimeError(
+                            f"Экспресс #{source_id}: число одиночных плеч не совпадает с числом плеч купона"
+                        )
+                    for index, (leg, child) in enumerate(zip(legs, children), 1):
+                        if leg_signature(leg) != leg_signature(child):
+                            raise RuntimeError(
+                                f"Экспресс #{source_id}, плечо {index}: расхождение между одиночной и экспресс-записью"
+                            )
+                        rendered = render_leg(leg)
+                        if rendered != render_leg(child):
+                            raise RuntimeError(
+                                f"Экспресс #{source_id}, плечо {index}: экспортные строки расходятся"
+                            )
+                        single_lines.append(f"Пост #{source_id}, плечо {index} — {rendered}")
+                        express_parts.append(f"  Плечо {index}: {rendered}")
+                else:
+                    for index, leg in enumerate(legs, 1):
+                        rendered = render_leg(leg)
+                        express_parts.append(f"  Плечо {index}: {rendered}")
                 parent_status = status_text(item)
                 express_meta = []
                 if item.get("total_odds"):
@@ -2010,32 +2077,43 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 initial_bonus = item.get("initial_bonus_multiplier")
                 settlement_bonus = item.get("settlement_bonus_multiplier") or item.get("bonus_multiplier")
                 if initial_bonus and settlement_bonus and str(initial_bonus) != str(settlement_bonus):
-                    express_meta.append(f"начальный бонус ×{initial_bonus}")
-                    express_meta.append(f"бонус расчёта ×{settlement_bonus}")
+                    express_meta.extend([
+                        f"начальный бонус ×{initial_bonus}",
+                        f"бонус расчёта ×{settlement_bonus}",
+                    ])
                 elif settlement_bonus:
                     express_meta.append(f"бонус ×{settlement_bonus} отдельно")
                 if item.get("settlement_total_odds"):
                     express_meta.append(f"итоговый коэффициент {item['settlement_total_odds']}")
                 if item.get("settlement_source_message_id"):
                     express_meta.append(f"обновление #{item['settlement_source_message_id']}")
+                title = f"Экспресс #{source_id}"
+                if item.get("ticket_id"):
+                    title += f", купон {item['ticket_id']}"
                 express_blocks.append(
-                    f"Экспресс #{item.get('source_message_id')} — "
-                    + " | ".join(express_meta or [f"общий кэф {item.get('total_odds') or 'не указан'}"])
+                    title + (" — " + " | ".join(express_meta) if express_meta else "")
                     + (f" — {parent_status}" if parent_status else "")
-                    + (": " + "; ".join(express_parts) if express_parts else "")
+                    + ("\n" + "\n".join(express_parts) if express_parts else "")
                 )
             else:
                 for leg in legs:
-                    leg_status = status_text(leg)
-                    suffix = f" — {leg_status}" if leg_status else ""
-                    single_lines.append(
-                        f"Пост #{item.get('source_message_id')}"
-                        + (f", купон {leg.get('ticket_id')}" if is_makson_plussuet and leg.get('ticket_id') else "")
-                        + f" — {leg.get('event') or 'матч не указан'} — "
-                        f"{leg.get('selection_display') or leg.get('selection') or 'исход не указан'} @ "
-                        f"{leg.get('odds') or 'кэф не указан'}{suffix}"
-                    )
-        singles_header = "ОДИНОЧНЫЕ СТАВКИ" if is_makson_plussuet else "ОДИНАРЫ (включая плечи экспрессов)"
+                    rendered = render_leg(leg)
+                    suffix = f" — {status_text(leg)}" if not is_na_step_ahead and status_text(leg) else ""
+                    if is_na_step_ahead:
+                        single_lines.append(f"Пост #{source_id} — {rendered}")
+                    else:
+                        single_lines.append(
+                            f"Пост #{source_id}"
+                            + (f", купон {leg.get('ticket_id')}" if leg.get("ticket_id") else "")
+                            + f" — {leg.get('event') or 'матч не указан'} — "
+                            + f"{leg.get('selection_display') or leg.get('selection') or 'исход не указан'} @ "
+                            + f"{leg.get('odds') or 'кэф не указан'}{suffix}"
+                        )
+
+        singles_header = (
+            "ОДИНОЧКИ (включая плечи экспрессов)" if is_na_step_ahead
+            else "ОДИНОЧНЫЕ СТАВКИ"
+        )
         export_lines = [singles_header, *single_lines, "", "ЭКСПРЕССЫ", *express_blocks]
         output.with_name("MAKSON_PLUSUET_PICKS.txt" if is_makson_plussuet else "NA_STEP_AHEAD_PICKS.txt").write_text(
             "\n\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
