@@ -1684,7 +1684,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         result["ticket_structure"] = structure
         result["ticket_structure_evidence"] = structure_evidence
         if is_ameneli:
-            result["ticket_structure"] = "independent_singles"
+            structure = "independent_singles"
+            result["ticket_structure"] = structure
             result["ticket_structure_evidence"] = "Ameneli lists each pick as an independent single"
         if structure == "express":
             # Coupon stake and total odds belong to the parent ticket. The legs
