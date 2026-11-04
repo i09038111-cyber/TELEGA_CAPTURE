@@ -1933,35 +1933,48 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         single_lines = []
         express_blocks = []
         status_names = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
+        def status_text(record: dict) -> str:
+            author = status_names.get(record.get("reported_status"), "не указан")
+            if not is_makson_plussuet:
+                return author
+            verified = status_names.get(record.get("verified_outcome"), "не указан")
+            return f"авторский: {author}; проверенный: {verified}"
         for item in bets:
             legs = item.get("legs") or []
             if item.get("ticket_structure") == "express":
-                express_lines = [
-                    f"  Плечо {index}: {leg.get('event') or 'матч не указан'} — "
-                    f"{leg.get('selection') or 'исход не указан'} @ {leg.get('odds') or 'кэф не указан'}"
-                    for index, leg in enumerate(legs, 1)
-                ]
+                express_lines = []
+                for index, leg in enumerate(legs, 1):
+                    line = (
+                        f"  Плечо {index}: {leg.get('event') or 'матч не указан'} — "
+                        f"{leg.get('selection') or 'исход не указан'} @ {leg.get('odds') or 'кэф не указан'}"
+                    )
+                    if is_makson_plussuet:
+                        score = f", счёт {leg.get('verified_score')}" if leg.get("verified_score") else ""
+                        line += f" — проверенный: {status_names.get(leg.get('verified_outcome'), 'не указан')}{score}"
+                    express_lines.append(line)
+                parent_status = status_names.get(item.get("verified_ticket_status"), "не указан")
                 express_blocks.append(
                     f"Экспресс #{item.get('source_message_id')} — общий кэф {item.get('total_odds') or 'не указан'}"
+                    + (f"; проверенный исход: {parent_status}" if is_makson_plussuet else "")
                     + ("\n" + "\n".join(express_lines) if express_lines else "")
                 )
                 for single in item.get("express_leg_singles") or []:
-                    status = status_names.get(single.get("reported_status"), "статус не указан")
+                    score = f", счёт {single.get('verified_score')}" if single.get("verified_score") else ""
                     single_lines.append(
                         f"Пост #{item.get('source_message_id')}, плечо {single['leg_index']} — "
                         f"{single.get('event') or 'матч не указан'} — "
                         f"{single.get('selection') or 'исход не указан'} @ "
-                        f"{single.get('odds') or 'кэф не указан'} — {status}"
+                        f"{single.get('odds') or 'кэф не указан'} — {status_text(single)}{score}"
                     )
             else:
                 for leg in legs:
-                    status = status_names.get(leg.get('reported_status'), "статус не указан")
+                    score = f", счёт {leg.get('verified_score')}" if leg.get("verified_score") else ""
                     single_lines.append(
                         f"Пост #{item.get('source_message_id')}"
                         + (f", купон {leg.get('ticket_id')}" if is_makson_plussuet and leg.get('ticket_id') else "")
                         + f" — {leg.get('event') or 'матч не указан'} — "
                         f"{leg.get('selection') or 'исход не указан'} @ "
-                        f"{leg.get('odds') or 'кэф не указан'} — {status}"
+                        f"{leg.get('odds') or 'кэф не указан'} — {status_text(leg)}{score}"
                     )
         export_lines = ["ОДИНАРЫ (включая плечи экспрессов)", *single_lines, "", "ЭКСПРЕССЫ", *express_blocks]
         output.with_name("MAKSON_PLUSUET_PICKS.txt" if is_makson_plussuet else "NA_STEP_AHEAD_PICKS.txt").write_text(
