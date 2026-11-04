@@ -427,15 +427,14 @@
         "reported_status",
         "source_message_id",
         "ticket_id",
-        "stake",
         "ticket_structure"
       ],
       "stake_required": false,
-      "stake_policy": "Keep the stake only when explicitly visible on a bookmaker coupon and attach it to that exact single or express parent. Never copy an express stake to its separately exported shoulder singles. Exclude possible payout/return.",
-      "ticket_policy": "A screenshot marked Одинар is a single even when the Telegram post mentions multiple matches. If one post contains multiple separate Одинар coupons, retain each as a separate single with its own coupon ID. Only an explicit Экспресс xN screenshot creates an express parent; preserve its N ordered legs and also emit each leg as a separate single record.",
+      "stake_policy": "Ignore all stake amounts for this channel. Do not extract, store, train on, or export stake or potential payout values.",
+      "ticket_policy": "A screenshot marked Одинар is a single even when one post contains multiple separate Одинар coupons; retain each single coupon with its own coupon ID. Only an explicit Экспресс xN screenshot creates one express bet; preserve the parent coupon and its N ordered legs inside that express. Do not emit express legs as separate single records.",
       "odds_policy": "Use exact odds printed on the selected bookmaker coupon. For a separate caption coefficient, retain it as a reported value only when it is clearly the coupon coefficient. Do not replace per-leg odds with the express total. Store calculated products separately and label them calculated.",
       "market_policy": "Copy the selected market from the coupon, not from commentary. Preserve thresholds exactly (for example, Больше 4). Standard football markets apply in regular time unless the ticket explicitly names another period.",
-      "express_legs_as_singles": true,
+      "express_legs_as_singles": false,
       "filters": [
         "capture_explicit_source_status_only",
         "never_infer_or_calculate_status",
@@ -445,11 +444,11 @@
       "training_examples": "training-examples/makson_plussuet_2026-11-04.jsonl",
       "feedback_policy": "Use reviewed bet fields by channel + source message ID + coupon ID; retain explicit status only when shown in the source post. When absent, leave status empty. Never calculate or verify outcomes.",
       "duplicate_policy": "Treat a repeated coupon ID as the same ticket; distinct coupon IDs in the same source post are distinct singles. Do not classify multiple single coupons as an express.",
-      "record_key": "channel + source_message_id + ticket_id; express leg singles also include leg_number",
+      "record_key": "channel + source_message_id + ticket_id",
       "export_file": "exports/MAKSON_PLUSUET_PICKS.txt",
-      "rule_evidence": "Reviewed all 16 saved source posts (IDs 11694–11742). Screenshot ticket labels override narrative: posts 11715 and 11742 each contain two independent Одинар coupons; post 11718 alone is explicit Экспресс x2. Preserve exact coupon and leg odds, coupon IDs, source post IDs, and any status explicitly shown by the channel. Do not calculate or externally verify outcomes.",
+      "rule_evidence": "Reviewed all 16 saved source posts (IDs 11694–11742). Screenshot ticket labels override narrative: posts 11715 and 11742 each contain two independent Одинар coupons; post 11718 is one explicit Экспресс x2 coupon. Preserve each independent single coupon and preserve the express as one bet with its ordered legs. Ignore all stake and payout amounts.",
       "period_policy": "Copy a market period only when stated on the coupon. Do not infer a period from the final score or from result checking.",
-      "possible_payout_policy": "Ignore possible winnings and sell/cash-out values shown on coupons; stake, if retained, must be the explicit amount placed on that exact coupon.",
+      "possible_payout_policy": "Ignore stake, possible winnings, and sell/cash-out amounts entirely.",
       "result_handling_policy": "Collect only bet details and any status explicitly visible in the source channel post, with its source message ID. If no clear author status is present, leave status empty; do not infer, calculate, search, or verify the result. External result checking belongs in the separate TELEGA chat."
     }
   }
