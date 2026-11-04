@@ -75,4 +75,4 @@ Training data: `training-examples/lucky_bets_parovoziki_2026-11-04.jsonl`. Expor
 - Map a caption-only sequence of status markers to legs in source order only when the marker count equals the extracted leg count. Missing markers stay null; mismatches require review. Do not externally verify results or infer leg outcomes.
 - Keep the parent coefficient shown on the coupon. Capture stake only when explicitly visible and never copy a combined express stake to child singles.
 - Six reviewed saved posts (IDs 130, 133–137) contain six express parents and 18 legs. Status sequences: 130 ✅✅❌; 133 ❌✅❌; 134 ❌❌❌; 135 ✅❌✅; 136 ✅✅❌; 137 ❌❌❌. Parent coefficients: 32.92, 43.47, 43.36, 37.00, 36.79, and 38.07, as printed on the screenshots.
-- Training data: `training-examples/masterdraw_2026-11-04.jsonl`. The global parser now recognizes the regulation-time draw market so future tickets with this format are not silently discarded.
+- Training data: `training-examples/masterdraw_2026-11-04.jsonl`. The global parser now recognizes the regulation-time draw market so future tickets with this format are not silently discarded. Reviewed export: `exports/MASTERDRAW_2026-11-04.txt`.
