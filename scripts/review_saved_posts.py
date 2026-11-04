@@ -209,6 +209,16 @@ def source_post_id(message) -> int | None:
         return None
 
 
+def post_signature(post: dict) -> tuple[str, tuple[str, ...]]:
+    text = re.sub(r"\\s+", " ", str(post.get("text") or "")).strip()
+    attachments = post.get("attachments") or []
+    media = tuple(sorted(
+        str(item.get("sha256")) for item in attachments
+        if isinstance(item, dict) and item.get("sha256")
+    ))
+    return text, media
+
+
 def media_suffix(path: Path) -> str:
     mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
     suffix = path.suffix.lower()
@@ -262,7 +272,9 @@ async def resolve_source(client, source: str):
 
 async def collect(config_path: Path, output: Path, source: str,
                  after_source_message_id: int | None = None,
-                 after_saved_message_id: int | None = None) -> tuple[list[dict], Path]:
+                 after_saved_message_id: int | None = None,
+                 baseline_signatures: dict[int, tuple[str, tuple[str, ...]]] | None = None
+                 ) -> tuple[list[dict], Path]:
     if not os.environ.get("TELEGRAM_API_ID") or not os.environ.get("TELEGRAM_API_HASH"):
         raise RuntimeError("TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы в этом окне Termux")
     config = Config.read(config_path.expanduser())
@@ -383,8 +395,27 @@ async def collect(config_path: Path, output: Path, source: str,
     finally:
         await client.disconnect()
 
+    if baseline_signatures:
+        kept = []
+        known_signatures = set(baseline_signatures.values())
+        duplicate_count = 0
+        for record in records:
+            source_id = record.get("source_message_id")
+            signature = post_signature(record)
+            prior = baseline_signatures.get(int(source_id)) if source_id is not None else None
+            if prior == signature or (source_id is None and signature in known_signatures):
+                duplicate_count += 1
+                continue
+            if prior is not None and prior != signature:
+                revision_seed = json.dumps(signature, ensure_ascii=False, separators=(",", ":"))
+                record["source_revision_id"] = sha256(revision_seed.encode("utf-8")).hexdigest()[:16]
+            kept.append(record)
+        records = kept
+        if duplicate_count:
+            print(f"Повторных исходных постов пропущено: {duplicate_count}", flush=True)
     if not records:
-        raise RuntimeError(f"В Избранном не найдены посты, пересланные из {source}")
+        print(f"Новых или изменённых постов канала {source} не найдено.", flush=True)
+        return [], output
     posts_path = output / "saved_posts.json"
     atomic_json(posts_path, records)
     state_path = output / "review_state.json"
@@ -1566,6 +1597,7 @@ def main() -> int:
     args = parser.parse_args()
     output = args.output.expanduser().resolve()
     parsed_path = args.parsed.expanduser().resolve() if args.parsed else output / "rebuilt.jsonl"
+    baseline_signatures: dict[int, tuple[str, tuple[str, ...]]] = {}
     if args.baseline_posts:
         baseline_path = args.baseline_posts.expanduser().resolve()
         baseline_records = json.loads(baseline_path.read_text(encoding="utf-8"))
@@ -1580,11 +1612,31 @@ def main() -> int:
             raise RuntimeError("Укажи либо --baseline-posts, либо --after-saved-message-id")
         args.after_saved_message_id = max(baseline_ids)
         print(f"Последний ID старого сбора: {args.after_saved_message_id}", flush=True)
+        for post in baseline_records:
+            if isinstance(post, dict) and post.get("source_message_id") is not None:
+                baseline_signatures[int(post["source_message_id"])] = post_signature(post)
+        channel_rule = get_channel_rule(args.source)
+        if channel_rule.get("parser_profile") == "na_step_ahead":
+            examples_path = Path(__file__).resolve().parents[1] / "training-examples" / "na_step_ahead_2026-11-03.jsonl"
+            if examples_path.is_file():
+                for line in examples_path.read_text(encoding="utf-8").splitlines():
+                    try:
+                        example = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if example.get("source_message_id") is not None:
+                        signature = (
+                            re.sub(r"\\s+", " ", str(example.get("source_text") or "")).strip(),
+                            tuple(sorted(str(value) for value in example.get("media_sha256") or [] if value)),
+                        )
+                        baseline_signatures.setdefault(int(example["source_message_id"]), signature)
     if not args.serve_only:
         records, output = asyncio.run(collect(
             args.config, output, args.source, args.after_source_message_id,
-            args.after_saved_message_id
+            args.after_saved_message_id, baseline_signatures
         ))
+        if not records:
+            return 0
         print(f"Распознано изображений: {sum(1 for p in records for a in p['attachments'] if a.get('mime','').startswith('image/'))}", flush=True)
     else:
         refreshed = refresh_profile_image_odds(output, args.source, parsed_path)
