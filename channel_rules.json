@@ -419,11 +419,13 @@
       ],
       "peer_id": 1490125220,
       "parser_profile": "makson_plussuet",
-      "result_mode": "bet_records_only",
+      "result_mode": "bet_records_with_explicit_status",
       "fields": [
         "event",
         "selection",
         "odds",
+        "reported_status",
+        "source_message_id",
         "ticket_id",
         "stake",
         "ticket_structure"
@@ -435,20 +437,20 @@
       "market_policy": "Copy the selected market from the coupon, not from commentary. Preserve thresholds exactly (for example, Больше 4). Standard football markets apply in regular time unless the ticket explicitly names another period.",
       "express_legs_as_singles": true,
       "filters": [
-        "exclude_possible_payout",
-        "do_not_infer_author_status",
+        "capture_explicit_source_status_only",
+        "never_infer_or_calculate_status",
         "preserve_exact_coupon_odds",
         "recognize_single_coupons_individually"
       ],
       "training_examples": "training-examples/makson_plussuet_2026-11-04.jsonl",
-      "feedback_policy": "Use reviewed bet fields by channel + source message ID + coupon ID; retain multiple independent coupons from one post. Preserve leg ordering and ticket IDs for expresses. This collector does not capture or assess results/statuses.",
+      "feedback_policy": "Use reviewed bet fields by channel + source message ID + coupon ID; retain explicit status only when shown in the source post. When absent, leave status empty. Never calculate or verify outcomes.",
       "duplicate_policy": "Treat a repeated coupon ID as the same ticket; distinct coupon IDs in the same source post are distinct singles. Do not classify multiple single coupons as an express.",
       "record_key": "channel + source_message_id + ticket_id; express leg singles also include leg_number",
       "export_file": "exports/MAKSON_PLUSUET_PICKS.txt",
-      "rule_evidence": "Reviewed all 16 saved source posts (IDs 11694–11742). Screenshot ticket labels override narrative: posts 11715 and 11742 each contain two independent Одинар coupons; post 11718 alone is explicit Экспресс x2. Exact coupon and leg odds and coupon IDs are retained. This channel profile collects bet details only; result checking is handled separately.",
+      "rule_evidence": "Reviewed all 16 saved source posts (IDs 11694–11742). Screenshot ticket labels override narrative: posts 11715 and 11742 each contain two independent Одинар coupons; post 11718 alone is explicit Экспресс x2. Preserve exact coupon and leg odds, coupon IDs, source post IDs, and any status explicitly shown by the channel. Do not calculate or externally verify outcomes.",
       "period_policy": "Copy a market period only when stated on the coupon. Do not infer a period from the final score or from result checking.",
       "possible_payout_policy": "Ignore possible winnings and sell/cash-out values shown on coupons; stake, if retained, must be the explicit amount placed on that exact coupon.",
-      "result_handling_policy": "This collector records bets only. Do not search, verify, infer, or export match outcomes or settlement statuses. Result checking belongs in the separate TELEGA chat. Preserve exact market text, coupon IDs, prices, stakes when visible, and ticket structure."
+      "result_handling_policy": "Collect only bet details and any status explicitly visible in the source channel post, with its source message ID. If no clear author status is present, leave status empty; do not infer, calculate, search, or verify the result. External result checking belongs in the separate TELEGA chat."
     }
   }
 }
