@@ -1978,31 +1978,23 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         for item in bets:
             legs = item.get("legs") or []
             if item.get("ticket_structure") == "express":
-                express_lines = []
+                express_parts = []
                 for index, leg in enumerate(legs, 1):
-                    line = (
-                        f"  Плечо {index}: {leg.get('event') or 'матч не указан'} — "
+                    part = (
+                        f"{index}) {leg.get('event') or 'матч не указан'} — "
                         f"{leg.get('selection') or 'исход не указан'} @ {leg.get('odds') or 'кэф не указан'}"
                     )
                     leg_status = status_text(leg)
                     if leg_status:
-                        line += f" — {leg_status}"
-                    express_lines.append(line)
+                        part += f" [{leg_status}]"
+                    express_parts.append(part)
                 parent_status = status_text(item)
                 express_blocks.append(
-                    f"Экспресс #{item.get('source_message_id')} — общий кэф {item.get('total_odds') or 'не указан'}"
+                    f"#{item.get('source_message_id')}, купон {item.get('ticket_id') or 'не указан'} — "
+                    f"Экспресс x{len(legs)} | общий кэф {item.get('total_odds') or 'не указан'}"
                     + (f" — {parent_status}" if parent_status else "")
-                    + ("\n" + "\n".join(express_lines) if express_lines else "")
+                    + (": " + "; ".join(express_parts) if express_parts else "")
                 )
-                for single in item.get("express_leg_singles") or []:
-                    single_status = status_text(single)
-                    suffix = f" — {single_status}" if single_status else ""
-                    single_lines.append(
-                        f"Пост #{item.get('source_message_id')}, плечо {single['leg_index']} — "
-                        f"{single.get('event') or 'матч не указан'} — "
-                        f"{single.get('selection') or 'исход не указан'} @ "
-                        f"{single.get('odds') or 'кэф не указан'}{suffix}"
-                    )
             else:
                 for leg in legs:
                     leg_status = status_text(leg)
