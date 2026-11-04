@@ -602,6 +602,54 @@
       "source_link_template": "https://t.me/panpopan/{message_id}",
       "rule_evidence": "Reviewed 10 saved posts (#13–#22; source IDs 3653, 3660, 3662, 3664, 3668, 3678, 3683, 3685, 3687, 3689). Each contains one express with three draws; author text says single bets are not included. All 10 have an explicit ❌ parent status. Олимп total coefficients are 23.35, 22.52, 22.79, 21.79, 19.92, 19.02, 33.06, 26.96, 20.15, 20.47; Pinnacle alternates are kept separately. No stake amount is captured.",
       "export_file": "exports/PANPOPAN_PICKS_2026-11-04.txt"
+    },
+    "tokarev": {
+      "source": "TOKAREV",
+      "aliases": [
+        "@bettingbmb",
+        "bettingbmb",
+        "TOKAREV"
+      ],
+      "parser_profile": "tokarev_coupon",
+      "result_mode": "status_odds_only_when_status_visible",
+      "fields": [
+        "source_message_url",
+        "odds",
+        "reported_status"
+      ],
+      "settled_fields": [
+        "reported_status",
+        "odds"
+      ],
+      "settled_review_fields": [
+        "odds"
+      ],
+      "unsettled_fields": [
+        "event",
+        "selection",
+        "odds"
+      ],
+      "stake_required": false,
+      "stake_policy": "Never capture, store, learn, or export stake amounts, potential return, winnings, or profit amounts.",
+      "ticket_policy": "Read each coupon as one single or express according to its explicit label. Keep ordered express legs nested in the parent record; do not emit separate leg singles unless later explicitly instructed.",
+      "status_markers": {
+        "✅": "WIN",
+        "❌": "LOSS",
+        "🅾️": null
+      },
+      "status_policy": "Capture only explicit source-post status markers. ✅ means WIN; ❌ means LOSS. 🅾️ is unmapped and requires review; never guess its meaning. If no clear author marker is present, leave status null. A green «Прогноз принят/заключён» bookmaker receipt means bet accepted, not settled.",
+      "odds_policy": "Use the exact coefficient attached to a selection or the displayed express total. Do not derive or round a missing express total.",
+      "export_policy": "When an explicit status is present, export only source URL, coefficient, and status. Without status, export source, event/selection and coefficient; do not infer a result.",
+      "filters": [
+        "ignore_stake_amounts",
+        "ignore_possible_payouts",
+        "ignore_profit_amounts",
+        "ignore_bet_accepted_as_outcome"
+      ],
+      "training_examples": "training-examples/tokarev_2026-11-04.jsonl",
+      "export_file": "exports/TOKAREV_2026-11-04.txt",
+      "source_link_template": "https://t.me/bettingbmb/{message_id}",
+      "rule_evidence": "Manual review of saved posts 13210–13249. Status emojis are source-post author markers; the bookmaker acceptance banner is not an outcome. Five-cross? Not relevant; profit amounts such as +1.17/+1.5/+1.2 are excluded. Post 13228 uses 🅾️ and remains status-unknown pending user clarification."
     }
   },
   "global_export_policy": {
