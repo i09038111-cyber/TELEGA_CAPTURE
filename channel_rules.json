@@ -426,8 +426,6 @@
         "odds",
         "ticket_id",
         "stake",
-        "author_status",
-        "verified_outcome",
         "ticket_structure"
       ],
       "stake_required": false,
@@ -435,8 +433,6 @@
       "ticket_policy": "A screenshot marked Одинар is a single even when the Telegram post mentions multiple matches. If one post contains multiple separate Одинар coupons, retain each as a separate single with its own coupon ID. Only an explicit Экспресс xN screenshot creates an express parent; preserve its N ordered legs and also emit each leg as a separate single record.",
       "odds_policy": "Use exact odds printed on the selected bookmaker coupon. For a separate caption coefficient, retain it as a reported value only when it is clearly the coupon coefficient. Do not replace per-leg odds with the express total. Store calculated products separately and label them calculated.",
       "market_policy": "Copy the selected market from the coupon, not from commentary. Preserve thresholds exactly (for example, Больше 4). Standard football markets apply in regular time unless the ticket explicitly names another period.",
-      "status_policy": "The reviewed source posts show bookmaker coupons still in play and no author settlement markers. Keep author_status null. Add separately verified final outcomes, scores, match dates, market periods and verification source; do not backfill author_status.",
-      "outcome_policy": "For an express, any verified losing leg makes the parent LOSS. The parent is WIN only if every leg wins; otherwise retain unknown/refund as appropriate.",
       "express_legs_as_singles": true,
       "filters": [
         "exclude_possible_payout",
@@ -448,19 +444,11 @@
       "feedback_policy": "Use reviewed fields by channel + source message ID + coupon ID; retain multiple independent coupons from one post. Keep author status separate from verified outcome. Preserve leg ordering and ticket IDs for expresses.",
       "duplicate_policy": "Treat a repeated coupon ID as the same ticket; distinct coupon IDs in the same source post are distinct singles. Do not classify multiple single coupons as an express.",
       "record_key": "channel + source_message_id + ticket_id; express leg singles also include leg_number",
-      "outcome_verification_fields": [
-        "author_status",
-        "verified_outcome",
-        "verified_score",
-        "match_date",
-        "market_period",
-        "verification_source",
-        "coupon_id"
-      ],
       "export_file": "exports/MAKSON_PLUSUET_PICKS.txt",
-      "rule_evidence": "Reviewed all 16 saved source posts (IDs 11694–11742). Screenshot ticket labels override narrative: posts 11715 and 11742 each contain two independent Одинар coupons; post 11718 alone is explicit Экспресс x2. Exact ticket and leg odds and coupon IDs are retained. Author screenshots have no final-result markers, so externally checked outcomes remain separate.",
-      "period_policy": "The coupon screenshot takes precedence for market period. Standard football outcomes and totals settle in regulation time; preserve 90 minutes plus stoppage time. If a screenshot lacks an explicit period for a standard market, record regulation time and retain the market text.",
-      "possible_payout_policy": "Ignore possible winnings and sell/cash-out values shown on coupons; stake, if retained, must be the explicit amount placed on that exact coupon."
+      "rule_evidence": "Reviewed all 16 saved source posts (IDs 11694–11742). Screenshot ticket labels override narrative: posts 11715 and 11742 each contain two independent Одинар coupons; post 11718 alone is explicit Экспресс x2. Exact coupon and leg odds and coupon IDs are retained. This channel profile collects bet details only; result checking is handled separately.",
+      "period_policy": "Copy a market period only when stated on the coupon. Do not infer a period from the final score or from result checking.",
+      "possible_payout_policy": "Ignore possible winnings and sell/cash-out values shown on coupons; stake, if retained, must be the explicit amount placed on that exact coupon.",
+      "result_handling_policy": "This collector records bets only. Do not search, verify, infer, or export match outcomes or settlement statuses. Result checking belongs in the separate TELEGA chat. Preserve exact market text, coupon IDs, prices, stakes when visible, and ticket structure."
     }
   }
 }
