@@ -491,10 +491,10 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
         leg = {
             "event": row.get("event"), "participant": None, "competition": None,
             "market": row.get("selection"), "selection": row.get("selection"),
-            "odds": _decimal(row.get("odds")), "stake": _decimal(row.get("stake")), "live": False,
+            "odds": _decimal(row.get("odds")), "live": False,
             "event_time_raw": None, "score_raw": None,
             "reported_status": status, "reported_status_marker": row.get("status_marker") if status else None,
-            "stake": None,
+            "stake": _decimal(row.get("stake")),
             "evidence": {key: dict(evidence) for key in ("event", "market", "odds")},
             "warnings": [],
         }
