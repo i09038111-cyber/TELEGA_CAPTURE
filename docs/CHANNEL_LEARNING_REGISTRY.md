@@ -85,3 +85,13 @@ Training data: `training-examples/lucky_bets_parovoziki_2026-11-04.jsonl`. Expor
 - Ignore attached league tables and schedules as bet evidence when picks are in the message text. Treat attached bookmaker coupons as separate picks only when their selection and odds are readable.
 - Training data: `training-examples/ameneli_bets_2026-11-04.jsonl`. Reviewed 12 posts and 89 independent picks: 20 WIN, 68 LOSS; only #4333 “Победа Spirit за 1.80” has no visible marker. In #4344, five ❌ on the one-pick post mean one LOSS for Nemiga–FURIA, FURIA -1.5 @1.85. Post #4339 has two attached coupons and two ordered markers ✅❌.
 - Export: `exports/AMENELI_BETS_2026-11-04.txt`.
+
+
+## Пан или Попан | Футбольные ничьи
+
+- One source post is one express of three draw picks. Keep all three picks inside the express and do not emit them as standalone bets; the author states that singles are excluded from the channel statistics.
+- Use the author’s 📀 total coefficient from БК Олимп as primary and 🐵 Pinnacle coefficient as alternate. Do not recompute the express coefficient from the legs.
+- Read the overall ✅/❌ marker as the explicit express status. Keep «n из 3» as status detail. Map visible per-leg ➕ to WIN and ➖ to LOSS only inside the express; do not derive outcomes or check match results.
+- Ignore stake fields, bookmaker Max bet limits, payout values, and OCR duplicates from bookmaker coupons.
+- Reviewed 10 posts (#13–#22; source IDs 3653, 3660, 3662, 3664, 3668, 3678, 3683, 3685, 3687, 3689): 10 express records, all LOSS, with 30 constituent legs. Training: `training-examples/panpopan_2026-11-04.jsonl`.
+- Export: `exports/PANPOPAN_PICKS_2026-11-04.txt`.
