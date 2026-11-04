@@ -1973,6 +1973,21 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         express_blocks = []
         status_names = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
         def status_text(record: dict) -> str:
+            if is_na_step_ahead:
+                author = record.get("author_status") or record.get("reported_status")
+                verified = record.get("verified_outcome") or record.get("verified_ticket_status")
+                parts = [f"авторский: {author}" if author else "авторский: нет маркера"]
+                if verified:
+                    parts.append(f"проверенный: {verified}")
+                if record.get("verified_score"):
+                    parts.append(f"счёт {record['verified_score']}")
+                if record.get("match_date"):
+                    parts.append(f"дата {record['match_date']}")
+                if record.get("market_period"):
+                    parts.append(f"период {record['market_period']}")
+                elif record.get("market_period_evidence"):
+                    parts.append("период не указан")
+                return "; ".join(parts)
             status = record.get("reported_status") or record.get("author_status")
             return status_names.get(status, "")
         for item in bets:
@@ -1982,16 +1997,30 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for index, leg in enumerate(legs, 1):
                     part = (
                         f"{index}) {leg.get('event') or 'матч не указан'} — "
-                        f"{leg.get('selection') or 'исход не указан'} @ {leg.get('odds') or 'кэф не указан'}"
+                        f"{leg.get('selection_display') or leg.get('selection') or 'исход не указан'} @ {leg.get('odds') or 'кэф не указан'}"
                     )
                     leg_status = status_text(leg)
                     if leg_status:
                         part += f" [{leg_status}]"
                     express_parts.append(part)
                 parent_status = status_text(item)
+                express_meta = []
+                if item.get("total_odds"):
+                    express_meta.append(f"коэффициент автора {item['total_odds']}")
+                initial_bonus = item.get("initial_bonus_multiplier")
+                settlement_bonus = item.get("settlement_bonus_multiplier") or item.get("bonus_multiplier")
+                if initial_bonus and settlement_bonus and str(initial_bonus) != str(settlement_bonus):
+                    express_meta.append(f"начальный бонус ×{initial_bonus}")
+                    express_meta.append(f"бонус расчёта ×{settlement_bonus}")
+                elif settlement_bonus:
+                    express_meta.append(f"бонус ×{settlement_bonus} отдельно")
+                if item.get("settlement_total_odds"):
+                    express_meta.append(f"итоговый коэффициент {item['settlement_total_odds']}")
+                if item.get("settlement_source_message_id"):
+                    express_meta.append(f"обновление #{item['settlement_source_message_id']}")
                 express_blocks.append(
-                    f"#{item.get('source_message_id')}, купон {item.get('ticket_id') or 'не указан'} — "
-                    f"Экспресс x{len(legs)} | общий кэф {item.get('total_odds') or 'не указан'}"
+                    f"Экспресс #{item.get('source_message_id')} — "
+                    + " | ".join(express_meta or [f"общий кэф {item.get('total_odds') or 'не указан'}"])
                     + (f" — {parent_status}" if parent_status else "")
                     + (": " + "; ".join(express_parts) if express_parts else "")
                 )
@@ -2003,7 +2032,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         f"Пост #{item.get('source_message_id')}"
                         + (f", купон {leg.get('ticket_id')}" if is_makson_plussuet and leg.get('ticket_id') else "")
                         + f" — {leg.get('event') or 'матч не указан'} — "
-                        f"{leg.get('selection') or 'исход не указан'} @ "
+                        f"{leg.get('selection_display') or leg.get('selection') or 'исход не указан'} @ "
                         f"{leg.get('odds') or 'кэф не указан'}{suffix}"
                     )
         singles_header = "ОДИНОЧНЫЕ СТАВКИ" if is_makson_plussuet else "ОДИНАРЫ (включая плечи экспрессов)"
