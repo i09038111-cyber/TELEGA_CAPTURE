@@ -198,6 +198,17 @@ def is_target_message(message, target_id: int, source_aliases: tuple[str, ...] =
     return any(alias and alias in normalized_author for alias in aliases)
 
 
+def source_post_id(message) -> int | None:
+    fwd = getattr(message, "fwd_from", None)
+    original_id = getattr(fwd, "channel_post", None) if fwd else None
+    if original_id is None:
+        original_id = getattr(message, "saved_from_msg_id", None)
+    try:
+        return int(original_id) if original_id is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 def media_suffix(path: Path) -> str:
     mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
     suffix = path.suffix.lower()
@@ -250,7 +261,8 @@ async def resolve_source(client, source: str):
 
 
 async def collect(config_path: Path, output: Path, source: str,
-                 after_source_message_id: int | None = None) -> tuple[list[dict], Path]:
+                 after_source_message_id: int | None = None,
+                 after_saved_message_id: int | None = None) -> tuple[list[dict], Path]:
     if not os.environ.get("TELEGRAM_API_ID") or not os.environ.get("TELEGRAM_API_HASH"):
         raise RuntimeError("TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы в этом окне Termux")
     config = Config.read(config_path.expanduser())
@@ -289,16 +301,28 @@ async def collect(config_path: Path, output: Path, source: str,
                 if key:
                     by_album[key] = group
 
-        if after_source_message_id is not None:
+        if after_source_message_id is not None or after_saved_message_id is not None:
             new_groups = []
             for group in groups:
-                fwd = getattr(group[0], "fwd_from", None)
-                source_post_id = getattr(fwd, "channel_post", None) if fwd else None
-                if source_post_id is not None and int(source_post_id) > after_source_message_id:
+                first = group[0]
+                source_id = source_post_id(first)
+                saved_ids = [int(message.id) for message in group]
+                source_is_new = (
+                    after_source_message_id is None
+                    or (source_id is not None and source_id > after_source_message_id)
+                )
+                saved_is_new = (
+                    after_saved_message_id is None
+                    or any(saved_id > after_saved_message_id for saved_id in saved_ids)
+                )
+                if source_is_new and saved_is_new:
                     new_groups.append(group)
             groups = new_groups
             matched_message_count = sum(len(group) for group in groups)
-            print(f"Фильтр новых постов: source_message_id > {after_source_message_id}", flush=True)
+            if after_source_message_id is not None:
+                print(f"Фильтр новых постов: source_message_id > {after_source_message_id}", flush=True)
+            if after_saved_message_id is not None:
+                print(f"Фильтр новых сохранений: saved_message_id > {after_saved_message_id}", flush=True)
         total = len(groups)
         albums = sum(1 for group in groups if len(group) > 1)
         merged_messages = matched_message_count - total
@@ -312,7 +336,7 @@ async def collect(config_path: Path, output: Path, source: str,
         for index, group in enumerate(groups, 1):
             first = group[0]
             fwd = getattr(first, "fwd_from", None)
-            original_id = getattr(fwd, "channel_post", None) if fwd else None
+            original_id = source_post_id(first)
             key_seed = f"{source}:{original_id or ''}:" + ",".join(str(m.id) for m in group)
             post_key = sha256(key_seed.encode()).hexdigest()[:20]
             post_caption = "\n\n".join(
@@ -345,7 +369,11 @@ async def collect(config_path: Path, output: Path, source: str,
                 "source_name": source_name,
                 "saved_message_ids": [m.id for m in group],
                 "source_message_id": original_id,
-                "source_date": fwd.date.isoformat() if fwd and getattr(fwd, "date", None) else None,
+                "source_date": (
+                    fwd.date.isoformat() if fwd and getattr(fwd, "date", None)
+                    else getattr(first, "saved_from_date", None).isoformat()
+                    if getattr(first, "saved_from_date", None) else None
+                ),
                 "date": first.date.isoformat() if first.date else None,
                 "text": post_caption,
                 "attachments": attachments,
@@ -1531,12 +1559,15 @@ def main() -> int:
     parser.add_argument("--bundle", type=Path, help="Сохранить собранные посты и изображения в ZIP")
     parser.add_argument("--after-source-message-id", type=int,
                         help="Собирать только сохранённые посты с source_message_id больше указанного ID")
+    parser.add_argument("--after-saved-message-id", type=int,
+                        help="Собирать только сообщения в Избранном с Telegram ID больше указанного ID")
     args = parser.parse_args()
     output = args.output.expanduser().resolve()
     parsed_path = args.parsed.expanduser().resolve() if args.parsed else output / "rebuilt.jsonl"
     if not args.serve_only:
         records, output = asyncio.run(collect(
-            args.config, output, args.source, args.after_source_message_id
+            args.config, output, args.source, args.after_source_message_id,
+            args.after_saved_message_id
         ))
         print(f"Распознано изображений: {sum(1 for p in records for a in p['attachments'] if a.get('mime','').startswith('image/'))}", flush=True)
     else:
