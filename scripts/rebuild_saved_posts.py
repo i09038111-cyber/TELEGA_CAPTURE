@@ -2241,6 +2241,16 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         stream.flush()
     temp.replace(output)
 
+    def status_export_line(item: dict, leg: dict, status: str | None = None,
+                           odds: str | None = None, detail: str | None = None) -> str:
+        """A visible status export keeps only its source, coefficient and status."""
+        source = item.get("source_message_url") or f"#{item.get('source_message_id') or 'source unknown'}"
+        if detail:
+            source = f"{source} ({detail})"
+        rendered_status = status or leg.get("reported_status") or leg.get("author_status") or "статус не указан"
+        rendered_odds = odds if odds is not None else (leg.get("odds") or "не распознан")
+        return f"{source} | @{rendered_odds} | {rendered_status}"
+
     if is_status_odds_only:
         export_lines = []
         status_labels = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
@@ -2248,14 +2258,14 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             for leg in item.get("legs") or []:
                 status = leg.get("reported_status")
                 odds_label = leg.get("odds") or "не распознан"
-                if is_antigol and leg.get("source_bet_id") is not None:
+                if status in status_labels:
+                    export_lines.append(status_export_line(item, leg, status, odds_label))
+                elif is_antigol and leg.get("source_bet_id") is not None:
                     export_lines.append(
                         f"{leg.get('report_date') or item.get('report_date') or 'дата не указана'} | "
                         f"{leg.get('category') or item.get('report_category') or 'раздел не указан'} | "
-                        f"#{leg.get('source_bet_id')} | {status_labels.get(status, 'статус не указан')} | {odds_label}"
+                        f"#{leg.get('source_bet_id')} | статус не указан | {odds_label}"
                     )
-                elif status in status_labels:
-                    export_lines.append(f"{status} | {odds_label}")
                 else:
                     event_label = leg.get("event") or "матч не распознан"
                     selection_label = leg.get("selection") or "исход не распознан"
@@ -2306,7 +2316,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 "market_period", "market_period_evidence",
             ))
 
-        def render_leg(leg: dict) -> str:
+        def render_leg(leg: dict, item: dict | None = None, detail: str | None = None) -> str:
+            author_status = leg.get("reported_status") or leg.get("author_status")
+            if author_status in status_names:
+                return status_export_line(item or {}, leg, author_status, leg.get("odds"), detail)
             selection = leg.get("selection_display") or leg.get("selection") or "исход не указан"
             line = (
                 f"{leg.get('event') or 'матч не указан'} — {selection} @ "
@@ -2336,18 +2349,24 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                             raise RuntimeError(
                                 f"Экспресс #{source_id}, плечо {index}: расхождение между одиночной и экспресс-записью"
                             )
-                        rendered = render_leg(leg)
-                        if rendered != render_leg(child):
+                        rendered = render_leg(leg, item, f"плечо {index}")
+                        if rendered != render_leg(child, item, f"плечо {index}"):
                             raise RuntimeError(
                                 f"Экспресс #{source_id}, плечо {index}: экспортные строки расходятся"
                             )
-                        single_lines.append(f"Пост #{source_id}, плечо {index} — {rendered}")
-                        express_parts.append(f"  Плечо {index}: {rendered}")
+                        has_status = (leg.get("reported_status") or leg.get("author_status")) in status_names
+                        single_lines.append(
+                            rendered if has_status else f"Пост #{source_id}, плечо {index} — {rendered}"
+                        )
+                        express_parts.append(
+                            rendered if has_status else f"  Плечо {index}: {rendered}"
+                        )
                 else:
                     for index, leg in enumerate(legs, 1):
-                        rendered = render_leg(leg)
+                        rendered = render_leg(leg, item, f"плечо {index}")
                         express_parts.append(f"  Плечо {index}: {rendered}")
                 parent_status = status_text(item)
+                parent_author_status = item.get("reported_status") or item.get("author_status")
                 express_meta = []
                 if item.get("total_odds"):
                     express_meta.append(f"коэффициент автора {item['total_odds']}")
@@ -2364,17 +2383,28 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     express_meta.append(f"итоговый коэффициент {item['settlement_total_odds']}")
                 if item.get("settlement_source_message_id"):
                     express_meta.append(f"обновление #{item['settlement_source_message_id']}")
-                title = f"Экспресс #{source_id}"
-                if item.get("ticket_id"):
-                    title += f", купон {item['ticket_id']}"
-                express_blocks.append(
-                    title + (" — " + " | ".join(express_meta) if express_meta else "")
-                    + (f" — {parent_status}" if parent_status else "")
-                    + ("\n" + "\n".join(express_parts) if express_parts else "")
+                title = (
+                    status_export_line(item, item, parent_author_status, item.get("total_odds"), "экспресс")
+                    if parent_author_status in status_names else f"Экспресс #{source_id}"
                 )
+                if item.get("ticket_id") and parent_author_status not in status_names:
+                    title += f", купон {item['ticket_id']}"
+                if parent_author_status in status_names:
+                    express_blocks.append(
+                        title + ("\n" + "\n".join(express_parts) if express_parts else "")
+                    )
+                else:
+                    express_blocks.append(
+                        title + (" — " + " | ".join(express_meta) if express_meta else "")
+                        + (f" — {parent_status}" if parent_status else "")
+                        + ("\n" + "\n".join(express_parts) if express_parts else "")
+                    )
             else:
-                for leg in legs:
-                    rendered = render_leg(leg)
+                for leg_index, leg in enumerate(legs, 1):
+                    if (leg.get("reported_status") or leg.get("author_status")) in status_names:
+                        single_lines.append(status_export_line(item, leg, detail=f"плечо {leg_index}" if item.get("ticket_structure") == "express" else None))
+                        continue
+                    rendered = render_leg(leg, item, f"плечо {leg_index}")
                     suffix = f" — {status_text(leg)}" if not is_na_step_ahead and status_text(leg) else ""
                     if is_na_step_ahead:
                         single_lines.append(f"Пост #{source_id} — {rendered}")
@@ -2408,6 +2438,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         for item in bets:
             source_id = item.get("source_message_id")
             for leg in item.get("legs") or []:
+                status = leg.get("reported_status")
+                if status in status_labels:
+                    export_lines.append(status_export_line(
+                        item, leg, status_labels[status], leg.get("odds")
+                    ))
+                    continue
                 parts = [f"Пост #{source_id}"]
                 if leg.get("event_date"):
                     parts.append(str(leg["event_date"]))
@@ -2418,7 +2454,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 ])
                 if leg.get("alternate_odds"):
                     parts.append(f"альтернативный кэф {leg['alternate_odds']}")
-                parts.append(status_labels.get(leg.get("reported_status"), "статус не указан"))
+                parts.append("статус не указан")
                 export_lines.append(" | ".join(parts))
             if "status_alignment" in (item.get("review_needed_fields") or []):
                 export_lines.append(
@@ -2454,9 +2490,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             else:
                 for leg in legs:
                     if leg.get("event") and leg.get("selection") and leg.get("odds"):
-                        single_lines.append(
-                            f"{leg['event']} | {leg['selection']} | {leg['odds']}"
-                        )
+                        if leg.get("reported_status") or leg.get("author_status"):
+                            single_lines.append(status_export_line(item, leg))
+                        else:
+                            single_lines.append(
+                                f"{leg['event']} | {leg['selection']} | {leg['odds']}"
+                            )
         sections = []
         if single_lines:
             sections.append("ОДИНАРЫ\n\n" + "\n\n".join(single_lines))
@@ -2477,11 +2516,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 odds = leg.get("odds")
                 if not event or not selection or not odds:
                     continue
-                line = f"«{event}» • {selection} • [{odds}]"
-                marker = status_markers.get(leg.get("reported_status"))
-                if marker:
-                    line += f" • {marker}"
-                export_lines.append(line)
+                if leg.get("reported_status") in status_markers:
+                    export_lines.append(status_export_line(
+                        item, leg, f"{leg['reported_status']} {status_markers[leg['reported_status']]}", odds
+                    ))
+                else:
+                    export_lines.append(f"«{event}» • {selection} • [{odds}]")
         export_path = output.with_name("KEDIKIM_PICKS.txt")
         export_path.write_text(
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
@@ -2498,10 +2538,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 if not event or not selection or not odds:
                     continue
                 stake = leg.get("stake") or item.get("stake")
-                line = f"«{event}» • {selection} • [{odds}]"
-                if stake:
-                    line += f" • {stake} ₽"
-                export_lines.append(line)
+                if leg.get("reported_status") or leg.get("author_status"):
+                    export_lines.append(status_export_line(item, leg))
+                else:
+                    line = f"«{event}» • {selection} • [{odds}]"
+                    if stake:
+                        line += f" • {stake} ₽"
+                    export_lines.append(line)
         export_path = output.with_name("PANAGEA_BETS.txt")
         export_path.write_text(
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
@@ -2517,18 +2560,41 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 selection = leg.get("selection")
                 if not event or not selection:
                     continue
-                line = f"Рвать буков! Анализ • «{event}» • {selection}"
-                if leg.get("odds"):
-                    line += f" • [{leg['odds']}]"
-                marker = status_markers.get(leg.get("reported_status"))
-                if marker:
-                    line += f" • {marker}"
-                export_lines.append(line)
+                if leg.get("reported_status") in status_markers:
+                    export_lines.append(status_export_line(
+                        item, leg, f"{leg['reported_status']} {status_markers[leg['reported_status']]}", leg.get("odds")
+                    ))
+                else:
+                    line = f"Рвать буков! Анализ • «{event}» • {selection}"
+                    if leg.get("odds"):
+                        line += f" • [{leg['odds']}]"
+                    export_lines.append(line)
         export_path = output.with_name("RVATBUKOV_PICKS.txt")
         export_path.write_text(
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
             encoding="utf-8",
         )
+
+    channel_has_status_txt = (
+        is_status_odds_only or is_na_step_ahead or is_makson_plussuet or is_masterdraw
+        or is_ameneli or is_vplus or is_kedikiim or is_panagea or is_rvatbukov
+    )
+    if not channel_has_status_txt:
+        compact_status_lines = []
+        for item in bets:
+            for index, leg in enumerate(item.get("legs") or [], 1):
+                if leg.get("reported_status") or leg.get("author_status"):
+                    detail = f"плечо {index}" if item.get("ticket_structure") == "express" else None
+                    compact_status_lines.append(status_export_line(item, leg, detail=detail))
+            parent_status = item.get("reported_status") or item.get("author_status")
+            if item.get("ticket_structure") == "express" and parent_status:
+                compact_status_lines.append(status_export_line(
+                    item, item, parent_status, item.get("total_odds"), "экспресс"
+                ))
+        if compact_status_lines:
+            output.with_name("STATUS_ODDS_SOURCE.txt").write_text(
+                "\n".join(compact_status_lines) + "\n", encoding="utf-8"
+            )
 
     coupon_bet_records = (
         sum(int(item.get("coupon_count") or 1) for item in bets)
