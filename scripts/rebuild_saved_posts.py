@@ -474,6 +474,59 @@ def _validate_express_leg_count(result: dict, blocks: list[dict]) -> None:
         )
 
 
+def _apply_masterdraw_status_sequence(result: dict, texts: list[str], source_message_id: int) -> None:
+    """Map only a clear source-caption marker sequence to ordered coupon legs."""
+    marker_re = re.compile(r"(?:✅|☑️?|✔️?|❌|⛔️?|♻️?|🔁)")
+    marker_status = {
+        "✅": "WIN", "☑": "WIN", "☑️": "WIN", "✔": "WIN", "✔️": "WIN",
+        "❌": "LOSS", "⛔": "LOSS", "⛔️": "LOSS",
+        "♻": "REFUND", "♻️": "REFUND", "🔁": "REFUND",
+    }
+    markers = []
+    marker_lines = []
+    for text in texts:
+        for line in str(text).splitlines():
+            found = marker_re.findall(line)
+            if found and not marker_re.sub("", line).strip():
+                markers.extend(found)
+                marker_lines.append(line.strip())
+    legs = result.get("legs") or []
+    for leg in legs:
+        leg["reported_status"] = None
+        leg["reported_status_marker"] = None
+        leg["author_status"] = None
+    if markers and len(markers) == len(legs):
+        source_line = " ".join(marker_lines)
+        for leg, marker in zip(legs, markers):
+            status = marker_status.get(marker)
+            if status is None:
+                continue
+            leg["reported_status"] = status
+            leg["reported_status_marker"] = marker
+            leg["author_status"] = status
+            leg.setdefault("evidence", {})["reported_status"] = {
+                "source": "masterdraw_ordered_caption_markers",
+                "source_message_id": int(source_message_id),
+                "text": source_line,
+                "raw": marker,
+            }
+        result["reported_status_scope"] = "ordered_leg_sequence"
+    elif markers:
+        fields = list(result.get("review_needed_fields") or [])
+        if "status_alignment" not in fields:
+            fields.append("status_alignment")
+        result["review_needed_fields"] = fields
+        result["review_needed"] = True
+        result.setdefault("warnings", []).append(
+            f"caption has {len(markers)} status markers for {len(legs)} extracted legs"
+        )
+    # The caption markers refer to the ordered component picks; the source has
+    # no independent marker for the combined express parent.
+    result["reported_status"] = None
+    result["reported_status_marker"] = None
+    result["author_status"] = None
+
+
 def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: list[dict],
                                   training_examples: str = "training-examples/na_step_ahead_2026-11-03.jsonl") -> None:
     """Reuse reviewed channel examples by Telegram source message ID."""
@@ -1098,14 +1151,17 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_antigol_daily_report(result, item["texts"], message_id)
         if is_winstreak:
             _apply_winstreak(result, item["texts"], message_id, parse_blocks)
-        if is_na_step_ahead or is_makson_plussuet or is_lucky_bets:
+        if is_na_step_ahead or is_makson_plussuet or is_lucky_bets or is_masterdraw:
             _apply_na_step_ahead_examples(
                 result, message_id, parse_blocks,
                 channel_rule.get("training_examples") or "training-examples/na_step_ahead_2026-11-03.jsonl",
             )
-        if is_lucky_bets or is_masterdraw:
+        if is_masterdraw:
+            _apply_masterdraw_status_sequence(result, item["texts"], message_id)
             _validate_express_leg_count(result, parse_blocks)
-            # This channel excludes stakes and payout amounts in every view.
+        elif is_lucky_bets:
+            _validate_express_leg_count(result, parse_blocks)
+            # LUCKY BETS excludes stakes and payout amounts in every view.
             for field in ("stake", "possible_payout", "possible_winnings", "potential_return"):
                 result.pop(field, None)
                 (result.get("evidence") or {}).pop(field, None)
@@ -1238,6 +1294,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 computed_status = result["reported_status"]
         if ((is_lucky_bets or is_masterdraw) and not any(status in status_markers for status in explicit_statuses)
                 and result.get("reported_status") not in status_markers):
+            computed_status = None
+        if is_masterdraw:
             computed_status = None
         result["reported_status"] = computed_status
 
@@ -1844,7 +1902,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             cross_linked += 1
 
     # Rebuild express-leg singles after aliases and linked updates so both views use the same final leg objects.
-    if (is_na_step_ahead or is_lucky_bets) and channel_rule.get("express_legs_as_singles"):
+    if (is_na_step_ahead or is_lucky_bets or is_masterdraw) and channel_rule.get("express_legs_as_singles"):
         copied_leg_fields = (
             "event", "selection", "selection_display", "market_interpretation", "odds",
             "reported_status", "reported_status_marker", "author_status", "verified_outcome",
