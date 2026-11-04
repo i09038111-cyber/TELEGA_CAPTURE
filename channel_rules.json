@@ -385,13 +385,13 @@
         "ignore_channel_stake_amounts"
       ],
       "training_examples": "training-examples/na_step_ahead_2026-11-03.jsonl",
-      "feedback_policy": "Reuse reviewed fields by source post ID; retain every unique source post even when parsing fails. If a screenshot shows Express (N), never collapse the ticket to one leg. Keep author markers separate from verified outcomes, scores, dates, periods, and sources. Exclude linked settlements from bet counts.",
-      "rule_evidence": "Full recollection contained 37 saved cards and 27 unique source posts; prior rebuild emitted 23 rows, omitted expresses 12743 and 12745-12747, and collapsed Express (4) post 12748 to one leg. Posts 12744 and 12752 are settlement updates for 12743 and 12748. Both express coupons are confirmed WIN. Final screenshots show bonus x1.03 for both; original #12748 ticket showed x1.04 before the Rubin leg was refunded, while final #12752 recalculates the settled coupon with x1.03. Refund applies only to Rubin IT1 (>1.0) leg; it does not mark the express as refunded. Screenshot odds: #12743 3.52/3.65/2.85; #12748 3.35/3.58/1.57/3.33. «Инд. тотал 1-го» means first-team total, not first half; period is not printed on the ticket. Preserve all originally posted singles, express-leg singles, and express parents.",
+      "feedback_policy": "Apply corrections by source post ID and coupon ID. Keep every single and each express leg as a single record, plus each express parent separately. Preserve exact bonus multipliers and final coefficients. Settlement updates #12744 and #12752 link to their original tickets and do not increment bet counts.",
+      "rule_evidence": "Full recollection: 37 saved cards and 27 source posts. Preserve 47 singles (including all 32 express legs) plus 10 express parent bets. #12744 and #12752 are settlement updates linked to #12743 and #12748 and are never new bets. #12743 matches were on 2026-10-30; Brisbane Roar–Auckland ended 1:1. #12743 final coefficient 37.715304 with bonus x1.03 stored separately. #12748 final coefficient 41.1347907; initial bonus x1.04 and settlement bonus x1.03 stored separately. Rubin «Инд. тотал 1-го» means first-team total, not first half; the ticket does not specify a period.",
       "export_file": "exports/NA_STEP_AHEAD_PICKS.txt",
       "express_legs_as_singles": true,
       "express_leg_stake_policy": "Create one additional single-selection record for every express leg. Do not copy the combined express stake to a child single; use a leg stake only when the source explicitly states a separate amount.",
       "stake_policy": "Ignore all stake amounts from this channel; do not capture, export, learn, or copy them to express-leg singles.",
-      "deduplication_policy": "Stable single key is channel + original source post ID + leg number; key the express parent by channel + source post ID + ticket ID. Re-importing known posts creates no new bets. Express-leg singles are intentionally separate records and must not be deduplicated against the same leg inside its express parent. Link settlement updates to the source ticket and exclude them from new-bet counts.",
+      "deduplication_policy": "Stable single key is channel + original source post ID + leg number; key each express parent by channel + source post ID + ticket ID. Re-imports do not create new bets. Preserve 47 singles including express legs and 10 parent expresses. Link #12744 to #12743 and #12752 to #12748; these are updates, not new bets.",
       "outcome_verification_fields": [
         "author_status",
         "verified_outcome",
@@ -407,9 +407,9 @@
         "settlement_total_odds",
         "settlement_source_message_id"
       ],
-      "period_policy": "For standard football Outcome X markets, record regulation time. For hockey draw markets, record 60 minutes unless overtime is explicitly included. Read market names precisely: «Инд. тотал 1-го» means team 1 total; it does not mean first half. If the ticket does not specify a period, store period as unknown and preserve screenshot evidence rather than guessing.",
-      "total_odds_policy": "Keep author-stated total coefficient separate from calculated base product and bonus-adjusted settlement coefficient. If no author total is shown, only label leg product as calculated_total_odds. Apply a refund only to that leg when deriving settlement odds; preserve any coupon bonus shown on the final settlement screenshot.",
-      "bonus_policy": "Store initial ticket bonus and final settlement bonus separately. For #12743 both are x1.03. For #12748 initial screenshot is x1.04; after the Rubin IT1 leg is REFUND, final settlement screenshot #12752 shows x1.03. Record only the bonus factor, never stake or payout amounts. Do not label a bonus-adjusted/coupon-derived total as a raw leg coefficient."
+      "period_policy": "For standard football Outcome X markets, use regulation time when the market states it; for hockey draw markets use 60 minutes unless overtime is explicit. «Инд. тотал 1-го» means individual total of team 1, not first half. If the ticket does not specify a period, keep market_period unknown.",
+      "total_odds_policy": "Keep author-stated coefficient, base product, bonus factor, and final settlement coefficient as separate fields. Preserve full precision: #12743 final 37.715304 with separate x1.03 bonus; #12748 final 41.1347907 with initial x1.04 and settlement x1.03 after refund of only the Rubin leg. Never round or relabel a settlement coefficient as the original author coefficient.",
+      "bonus_policy": "Store initial ticket bonus and final settlement bonus separately. #12743: bonus x1.03 and final coefficient 37.715304. #12748: initial bonus x1.04; after only the Rubin IT1 leg is refunded, settlement bonus x1.03 and final coefficient 41.1347907. Do not include stake or payout amounts."
     },
     "makson_plussuet": {
       "source": "МАКСОН ПЛЮСУЕТ",
