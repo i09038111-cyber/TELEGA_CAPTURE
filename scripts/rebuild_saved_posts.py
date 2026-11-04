@@ -516,7 +516,11 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
                              or ("tip_card" if len(legs) == 1 else "bookmaker_slip"))
     result["stake"] = _decimal(example.get("stake"))
     result["total_odds"] = _decimal(example.get("total_odds"))
-    result["reported_status"] = example.get("reported_status") or "unknown"
+    result["reported_status"] = example.get("reported_status")
+    if result["reported_status"] is None and example.get("author_status") is not None:
+        result["reported_status"] = example.get("author_status")
+    elif result["reported_status"] is None and "author_status" not in example:
+        result["reported_status"] = "unknown"
     result["reported_status_marker"] = example.get("raw_status_markers")
     result["review_needed_fields"] = list(example.get("review_needed_fields") or [])
     result["review_needed"] = bool(result["review_needed_fields"])
@@ -1675,7 +1679,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     "selection": leg.get("selection"),
                     "odds": leg.get("odds"),
                     "stake": None,
-                    "reported_status": leg.get("reported_status") or "unknown",
+                    "reported_status": leg.get("reported_status"),
                     "reported_status_marker": leg.get("reported_status_marker"),
                     "author_status": leg.get("author_status"),
                     "verified_outcome": leg.get("verified_outcome"),
