@@ -410,6 +410,54 @@
       "period_policy": "For standard football Outcome X markets, record regulation time. For hockey draw markets, record 60 minutes unless overtime is explicitly included. Read market names precisely: «Инд. тотал 1-го» means team 1 total; it does not mean first half. If the ticket does not specify a period, store period as unknown and preserve screenshot evidence rather than guessing.",
       "total_odds_policy": "Keep author-stated total coefficient separate from calculated base product and bonus-adjusted settlement coefficient. If no author total is shown, only label leg product as calculated_total_odds. Apply a refund only to that leg when deriving settlement odds; preserve any coupon bonus shown on the final settlement screenshot.",
       "bonus_policy": "Store initial ticket bonus and final settlement bonus separately. For #12743 both are x1.03. For #12748 initial screenshot is x1.04; after the Rubin IT1 leg is REFUND, final settlement screenshot #12752 shows x1.03. Record only the bonus factor, never stake or payout amounts. Do not label a bonus-adjusted/coupon-derived total as a raw leg coefficient."
+    },
+    "makson_plussuet": {
+      "source": "МАКСОН ПЛЮСУЕТ",
+      "aliases": [
+        "Максон Плюсует",
+        "c/1490125220"
+      ],
+      "peer_id": 1490125220,
+      "parser_profile": "makson_plussuet",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "event",
+        "selection",
+        "odds",
+        "stake",
+        "author_status",
+        "verified_outcome",
+        "ticket_structure"
+      ],
+      "stake_required": false,
+      "stake_policy": "Keep the stake only when explicitly visible on a bookmaker coupon and attach it to that exact single or express parent. Never copy an express stake to its separately exported shoulder singles. Exclude possible payout/return.",
+      "ticket_policy": "A screenshot marked Одинар is a single even when the Telegram post mentions multiple matches. If one post contains multiple separate Одинар coupons, retain each as a separate single with its own coupon ID. Only an explicit Экспресс xN screenshot creates an express parent; preserve its N ordered legs and also emit each leg as a separate single record.",
+      "odds_policy": "Use exact odds printed on the selected bookmaker coupon. For a separate caption coefficient, retain it as a reported value only when it is clearly the coupon coefficient. Do not replace per-leg odds with the express total. Store calculated products separately and label them calculated.",
+      "market_policy": "Copy the selected market from the coupon, not from commentary. Preserve thresholds exactly (for example, Больше 4). Standard football markets apply in regular time unless the ticket explicitly names another period.",
+      "status_policy": "Author posts/screenshots without settlement markers have author_status null. Verify completed events separately and store verified_outcome, verified_score, match date, market period, and verification source; never overwrite or infer an author marker.",
+      "outcome_policy": "For an express, any verified losing leg makes the parent LOSS. The parent is WIN only if every leg wins; otherwise retain unknown/refund as appropriate.",
+      "express_legs_as_singles": true,
+      "filters": [
+        "exclude_possible_payout",
+        "do_not_infer_author_status",
+        "preserve_exact_coupon_odds",
+        "recognize_single_coupons_individually"
+      ],
+      "training_examples": "training-examples/makson_plussuet_2026-11-04.jsonl",
+      "feedback_policy": "Use reviewed fields by channel + source message ID + coupon ID; retain multiple independent coupons from one post. Keep author status separate from verified outcome. Preserve leg ordering and ticket IDs for expresses.",
+      "duplicate_policy": "Treat a repeated coupon ID as the same ticket; distinct coupon IDs in the same source post are distinct singles. Do not classify multiple single coupons as an express.",
+      "record_key": "channel + source_message_id + ticket_id; express leg singles also include leg_number",
+      "outcome_verification_fields": [
+        "author_status",
+        "verified_outcome",
+        "verified_score",
+        "match_date",
+        "market_period",
+        "verification_source",
+        "coupon_id"
+      ],
+      "export_file": "exports/MAKSON_PLUSUET_PICKS.txt",
+      "rule_evidence": "Reviewed all 16 saved source posts (IDs 11694–11742). Screenshot ticket labels override narrative: posts 11715 and 11742 each contain two independent Одинар coupons; post 11718 alone is explicit Экспресс x2. Exact ticket and leg odds and coupon IDs are retained. Author screenshots have no final-result markers, so externally checked outcomes remain separate."
     }
   }
 }
