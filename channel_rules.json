@@ -540,7 +540,7 @@
         "leg_number"
       ],
       "stake_required": false,
-      "stake_policy": "Capture only an explicitly stated stake. A bookmaker's Max bet limit is not a placed stake.",
+      "stake_policy": "Never capture, store, export, or learn any stake, Max bet, payout, or other monetary amount. Remove amount fields even if OCR or parsing detects them.",
       "ticket_policy": "Each text pick is an independent single; do not combine picks into an express. Ignore attached league tables and schedules as bet evidence unless they show a selected ticket.",
       "odds_policy": "Use the first coefficient explicitly attached to the pick after «за». If a second bookmaker price follows the 👩‍✈ marker, retain it as alternate_odds and never replace the stated coefficient.",
       "status_markers": {
@@ -549,16 +549,17 @@
         "🐵✅": "WIN",
         "🐵❌": "LOSS"
       },
-      "status_policy": "Capture an explicit status marker on each pick. A separate marker sequence is mapped in source order only when its count equals the extracted pick count. Leave unmarked picks null; send mismatched sequences to review. Do not externally verify results.",
+      "status_policy": "Capture an explicit status marker on each pick. A separate marker sequence is mapped in source order when its count equals the extracted pick count. For one-pick posts, repeated identical ❌ markers (including five crosses) mean one LOSS. Leave unmarked picks null; send other mismatched sequences to review. Do not externally verify results.",
       "filters": [
         "ignore_max_bet_limits",
         "ignore_standings_tables",
-        "ignore_schedule_images_as_pick_sources"
+        "ignore_schedule_images_as_pick_sources",
+        "exclude_all_stake_and_payout_amounts"
       ],
       "training_examples": "training-examples/ameneli_bets_2026-11-04.jsonl",
       "feedback_policy": "Reuse reviewed fields by source message ID. Preserve every independent pick as a separate single record.",
       "source_link_template": "https://t.me/c/1711631706/{message_id}",
-      "rule_evidence": "Manually reviewed 12 saved posts (source IDs 4323, 4326, 4327, 4331–4336, 4339, 4340, 4344): 89 independent picks, 20 explicit WIN markers, 67 LOSS markers, and two picks without an aligned status. Pick coefficients come from «за <price>»; later 👩‍✈ prices are alternate bookmaker quotes. Max bet is a limit, not stake. In #4344 one pick and five detached crosses remain unaligned for user review.",
+      "rule_evidence": "Manually reviewed 12 saved posts (source IDs 4323, 4326, 4327, 4331–4336, 4339, 4340, 4344): 89 independent picks, 20 explicit WIN markers, 68 LOSS markers, and one pick without an author status (#4333 Spirit). Pick coefficients come from «за <price>»; later 👩‍✈ prices are alternate bookmaker quotes. Capture no stake, Max bet, payout, or other monetary amounts. In #4344 the five identical crosses represent one LOSS for the single FURIA -1.5 pick.",
       "export_file": "exports/AMENELI_BETS_2026-11-04.txt"
     }
   }
