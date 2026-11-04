@@ -2032,7 +2032,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             # Message-level amount warnings often concern combined possible
             # payouts, which are not required to export a bet. Only missing
             # core fields or leg-local conflicts block a candidate.
-            if is_na_step_ahead:
+            if is_na_step_ahead or is_masterdraw:
                 missing.extend(item.get("review_needed_fields") or [])
             leg_warnings = any(
                 warning
@@ -2091,7 +2091,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             encoding="utf-8",
         )
 
-    if is_na_step_ahead or is_makson_plussuet:
+    if is_na_step_ahead or is_makson_plussuet or is_masterdraw:
         single_lines = []
         express_blocks = []
         status_names = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
@@ -2142,7 +2142,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             if item.get("ticket_structure") == "express":
                 express_parts = []
                 children = item.get("express_leg_singles") or []
-                if is_na_step_ahead:
+                if is_na_step_ahead or is_masterdraw:
                     if len(children) != len(legs):
                         raise RuntimeError(
                             f"Экспресс #{source_id}: число одиночных плеч не совпадает с числом плеч купона"
@@ -2204,11 +2204,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         )
 
         singles_header = (
-            "ОДИНОЧКИ (включая плечи экспрессов)" if is_na_step_ahead
+            "ОДИНОЧКИ (включая плечи экспрессов)" if is_na_step_ahead or is_masterdraw
             else "ОДИНОЧНЫЕ СТАВКИ"
         )
         export_lines = [singles_header, *single_lines, "", "ЭКСПРЕССЫ", *express_blocks]
-        output.with_name("MAKSON_PLUSUET_PICKS.txt" if is_makson_plussuet else "NA_STEP_AHEAD_PICKS.txt").write_text(
+        output.with_name("MASTERDRAW_PICKS.txt" if is_masterdraw else "MAKSON_PLUSUET_PICKS.txt" if is_makson_plussuet else "NA_STEP_AHEAD_PICKS.txt").write_text(
             "\n\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
         )
 
@@ -2317,15 +2317,21 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         sum(int(item.get("coupon_count") or 1) for item in bets)
         if is_makson_plussuet else len(bets)
     )
+    express_parent_records = sum(item.get("ticket_structure") == "express" for item in bets)
+    express_leg_single_records = sum(len(item.get("express_leg_singles") or []) for item in bets)
+    logical_bet_records = coupon_bet_records + (
+        express_leg_single_records if is_masterdraw else 0
+    )
     return {
         "saved_posts_cards": len(posts),
         "saved_messages": saved_message_total,
         "unique_source_posts": len(grouped),
         "unique_ocr_images": len(image_hashes),
         "source_post_records": len(bets),
-        "bet_records": coupon_bet_records,
+        "bet_records": logical_bet_records,
         "bet_legs": sum(len(item["legs"]) for item in bets),
-        "express_leg_single_records": sum(len(item.get("express_leg_singles") or []) for item in bets),
+        "express_parent_records": express_parent_records,
+        "express_leg_single_records": express_leg_single_records,
         "linked_outcome_updates": linked,
         "cross_post_settlements": cross_linked,
         "unmatched_outcome_updates": len(unmatched_updates),
