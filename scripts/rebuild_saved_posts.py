@@ -527,6 +527,151 @@ def _apply_masterdraw_status_sequence(result: dict, texts: list[str], source_mes
     result["author_status"] = None
 
 
+def _ameneli_status_tokens(value: str) -> list[str]:
+    return re.findall(r"(?:🐵✅|🐵❌|✅|❌|♻️?)", value)
+
+
+def _apply_ameneli_text_picks(result: dict, texts: list[str], source_message_id: int) -> None:
+    """Read Ameneli's one-pick-per-arrow/bullet text format without merging singles."""
+    pick_re = re.compile(r"(?i)\bза\s*(\d{1,3}(?:[.,]\d{1,3})?)")
+    legs = []
+    current_event = None
+    for text in texts:
+        for line in str(text).splitlines():
+            line = line.strip()
+            flag_count = len(re.findall(r"[\U0001F1E6-\U0001F1FF]", line))
+            if flag_count >= 4 and re.search(r"\s+[—–-]\s+", line):
+                cleaned = re.sub(r"[\U0001F1E6-\U0001F1FF]", " ", line)
+                cleaned = re.sub(r"[^\w\s.'’&+—–-]", "", cleaned, flags=re.UNICODE)
+                parts = re.split(r"\s+[—–-]\s+", cleaned, maxsplit=1)
+                if len(parts) == 2 and all(part.strip() for part in parts):
+                    current_event = " - ".join(part.strip() for part in parts)
+            odds_match = pick_re.search(line)
+            if not odds_match:
+                continue
+            selection = line[:odds_match.start()].strip()
+            selection = re.sub(r"^[^\wА-Яа-яЁё]+", "", selection)
+            selection = re.sub(r"^[•➡️\s]+", "", selection).strip()
+            if not selection:
+                continue
+            odds = odds_match.group(1).replace(",", ".")
+            pilot = re.search(r"👩‍✈\s*(\d{1,3}(?:[.,]\d{1,3})?)", line[odds_match.end():])
+            tokens = _ameneli_status_tokens(line[odds_match.end():])
+            marker = tokens[-1] if tokens else None
+            status = {"✅": "WIN", "🐵✅": "WIN", "❌": "LOSS", "🐵❌": "LOSS",
+                      "♻": "REFUND", "♻️": "REFUND"}.get(marker)
+            evidence = {
+                "source": "ameneli_explicit_pick_line",
+                "source_message_id": int(source_message_id),
+                "text": line,
+                "raw": odds_match.group(0),
+            }
+            leg = {
+                "leg_number": len(legs) + 1,
+                "event": current_event,
+                "selection": selection,
+                "odds": odds,
+                "alternate_odds": pilot.group(1).replace(",", ".") if pilot else None,
+                "reported_status": status,
+                "reported_status_marker": marker,
+                "author_status": status,
+                "stake": None,
+                "event_date": None,
+                "evidence": {
+                    "event": dict(evidence), "selection": dict(evidence),
+                    "odds": dict(evidence),
+                },
+                "warnings": [],
+            }
+            if status:
+                leg["evidence"]["reported_status"] = dict(evidence)
+            legs.append(leg)
+    if legs:
+        result["legs"] = legs
+        result["record_type"] = "tip_card" if len(legs) == 1 else "text_list"
+        result["ticket_structure"] = "independent_singles"
+        result["stake"] = None
+        result["total_odds"] = None
+
+
+def _apply_ameneli_status_markers(result: dict, texts: list[str], source_message_id: int) -> None:
+    """Assign only explicit pick-line or count-matched ordered status markers."""
+    legs = result.get("legs") or []
+    if not legs:
+        return
+    marker_map = {
+        "✅": "WIN", "🐵✅": "WIN", "❌": "LOSS", "🐵❌": "LOSS",
+        "♻": "REFUND", "♻️": "REFUND",
+    }
+    pick_lines = []
+    detached = []
+    for text in texts:
+        for line in str(text).splitlines():
+            if re.search(r"(?i)\bза\s*\d{1,3}(?:[.,]\d{1,3})?", line):
+                tokens = _ameneli_status_tokens(line)
+                pick_lines.append((tokens[-1] if tokens else None, line.strip()))
+                continue
+            tokens = _ameneli_status_tokens(line)
+            if tokens and not re.sub(r"(?:🐵|✅|❌|♻️?)", "", line).strip():
+                detached.extend(tokens)
+    for leg in legs:
+        leg["reported_status"] = None
+        leg["reported_status_marker"] = None
+        leg["author_status"] = None
+    if len(pick_lines) == len(legs):
+        for leg, (marker, raw_line) in zip(legs, pick_lines):
+            status = marker_map.get(marker)
+            if status:
+                leg["reported_status"] = status
+                leg["reported_status_marker"] = marker
+                leg["author_status"] = status
+                leg.setdefault("evidence", {})["reported_status"] = {
+                    "source": "ameneli_explicit_pick_line",
+                    "source_message_id": int(source_message_id),
+                    "text": raw_line,
+                    "raw": marker,
+                }
+        if detached and len(detached) != len(legs):
+            _ameneli_flag_status_review(result, len(detached), len(legs), source_message_id)
+        elif detached and len(detached) == len(legs) and not any(marker for marker, _ in pick_lines):
+            for leg, marker in zip(legs, detached):
+                status = marker_map.get(marker)
+                if status:
+                    leg["reported_status"] = status
+                    leg["reported_status_marker"] = marker
+                    leg["author_status"] = status
+    elif detached and len(detached) == len(legs):
+        for leg, marker in zip(legs, detached):
+            status = marker_map.get(marker)
+            if status:
+                leg["reported_status"] = status
+                leg["reported_status_marker"] = marker
+                leg["author_status"] = status
+                leg.setdefault("evidence", {})["reported_status"] = {
+                    "source": "ameneli_ordered_status_sequence",
+                    "source_message_id": int(source_message_id),
+                    "text": "".join(detached),
+                    "raw": marker,
+                }
+    elif pick_lines or detached:
+        _ameneli_flag_status_review(result, len(pick_lines) or len(detached), len(legs), source_message_id)
+    # These posts can contain many independent picks, not a post-level bet.
+    result["reported_status"] = None
+    result["reported_status_marker"] = None
+    result["author_status"] = None
+
+
+def _ameneli_flag_status_review(result: dict, marker_count: int, leg_count: int, source_message_id: int) -> None:
+    fields = list(result.get("review_needed_fields") or [])
+    if "status_alignment" not in fields:
+        fields.append("status_alignment")
+    result["review_needed_fields"] = fields
+    result["review_needed"] = True
+    result.setdefault("warnings", []).append(
+        f"Ameneli post {source_message_id}: {marker_count} detached statuses for {leg_count} picks"
+    )
+
+
 def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: list[dict],
                                   training_examples: str = "training-examples/na_step_ahead_2026-11-03.jsonl") -> None:
     """Reuse reviewed channel examples by Telegram source message ID."""
@@ -571,7 +716,7 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
             "evidence": {key: dict(evidence) for key in ("event", "market", "odds")},
             "warnings": [],
         }
-        for field in ("leg_number", "ticket_id", "ticket_structure", "stake", "verified_outcome",
+        for field in ("leg_number", "ticket_id", "ticket_structure", "stake", "alternate_odds", "event_date", "verified_outcome",
                       "verified_score", "match_date", "market_period",
                       "market_period_evidence", "verification_note", "verification_source",
                       "verification_source_url", "review_flag"):
@@ -1067,6 +1212,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_na_step_ahead = parser_profile == "na_step_ahead"
     is_lucky_bets = parser_profile == "lucky_bets_parovoziki"
     is_masterdraw = parser_profile == "masterdraw_express_legs"
+    is_ameneli = parser_profile == "ameneli_bets"
     is_makson_plussuet = parser_profile == "makson_plussuet"
     is_kedikiim = parser_profile == "kedikiim"
     is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
@@ -1151,11 +1297,15 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_antigol_daily_report(result, item["texts"], message_id)
         if is_winstreak:
             _apply_winstreak(result, item["texts"], message_id, parse_blocks)
-        if is_na_step_ahead or is_makson_plussuet or is_lucky_bets or is_masterdraw:
+        if is_ameneli:
+            _apply_ameneli_text_picks(result, item["texts"], message_id)
+        if is_na_step_ahead or is_makson_plussuet or is_lucky_bets or is_masterdraw or is_ameneli:
             _apply_na_step_ahead_examples(
                 result, message_id, parse_blocks,
                 channel_rule.get("training_examples") or "training-examples/na_step_ahead_2026-11-03.jsonl",
             )
+        if is_ameneli:
+            _apply_ameneli_status_markers(result, item["texts"], message_id)
         if is_masterdraw:
             _apply_masterdraw_status_sequence(result, item["texts"], message_id)
             _validate_express_leg_count(result, parse_blocks)
@@ -1295,13 +1445,17 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if ((is_lucky_bets or is_masterdraw) and not any(status in status_markers for status in explicit_statuses)
                 and result.get("reported_status") not in status_markers):
             computed_status = None
-        if is_masterdraw:
+        if is_masterdraw or is_ameneli:
             computed_status = None
         result["reported_status"] = computed_status
 
         result["source_message_count"] = len(item["saved_ids"])
         result["source_label"] = source
-        result["source_message_url"] = f"https://t.me/{source.lstrip('@')}/{message_id}"
+        link_template = channel_rule.get("source_link_template")
+        result["source_message_url"] = (
+            str(link_template).format(message_id=message_id)
+            if link_template else f"https://t.me/{source.lstrip('@')}/{message_id}"
+        )
         result["source_texts"] = item["texts"]
         result["source_images"] = [
             {"media_sha": digest, "ocr_text": block.get("text"), "confidence": block.get("confidence")}
@@ -1529,6 +1683,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         )
         result["ticket_structure"] = structure
         result["ticket_structure_evidence"] = structure_evidence
+        if is_ameneli:
+            result["ticket_structure"] = "independent_singles"
+            result["ticket_structure_evidence"] = "Ameneli lists each pick as an independent single"
         if structure == "express":
             # Coupon stake and total odds belong to the parent ticket. The legs
             # are selections and must never become separately staked bets.
@@ -2032,7 +2189,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             # Message-level amount warnings often concern combined possible
             # payouts, which are not required to export a bet. Only missing
             # core fields or leg-local conflicts block a candidate.
-            if is_na_step_ahead or is_masterdraw:
+            if is_na_step_ahead or is_masterdraw or is_ameneli:
                 missing.extend(item.get("review_needed_fields") or [])
             leg_warnings = any(
                 warning
@@ -2212,6 +2369,39 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             "\n\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
         )
 
+    if is_ameneli:
+        export_lines = [
+            "AMENELI BETS — проверенные ставки",
+            f"Всего: {sum(len(item.get('legs') or []) for item in bets)}",
+            "Коэффициент после «за» — основной; альтернативный коэффициент указан отдельно.",
+            "Статус записан только при видимом маркере; отсутствующий статус не рассчитывается.",
+            "",
+        ]
+        status_labels = {"WIN": "WIN ✅", "LOSS": "LOSS ❌", "REFUND": "REFUND ♻️"}
+        for item in bets:
+            source_id = item.get("source_message_id")
+            for leg in item.get("legs") or []:
+                parts = [f"Пост #{source_id}"]
+                if leg.get("event_date"):
+                    parts.append(str(leg["event_date"]))
+                parts.extend([
+                    str(leg.get("event") or "матч не указан"),
+                    str(leg.get("selection") or "исход не указан"),
+                    f"@{leg.get('odds') or 'кэф не указан'}",
+                ])
+                if leg.get("alternate_odds"):
+                    parts.append(f"альтернативный кэф {leg['alternate_odds']}")
+                parts.append(status_labels.get(leg.get("reported_status"), "статус не указан"))
+                export_lines.append(" | ".join(parts))
+            if "status_alignment" in (item.get("review_needed_fields") or []):
+                export_lines.append(
+                    f"ПРОВЕРИТЬ пост #{source_id}: маркеры {item.get('raw_status_markers') or 'есть'} "
+                    "не сопоставлены ставкам."
+                )
+        output.with_name("AMENELI_BETS.txt").write_text(
+            "\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
+        )
+
     if is_vplus:
         single_lines = []
         express_blocks = []
@@ -2319,8 +2509,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     )
     express_parent_records = sum(item.get("ticket_structure") == "express" for item in bets)
     express_leg_single_records = sum(len(item.get("express_leg_singles") or []) for item in bets)
-    logical_bet_records = coupon_bet_records + (
-        express_leg_single_records if is_masterdraw else 0
+    logical_bet_records = (
+        sum(len(item.get("legs") or []) for item in bets) if is_ameneli else
+        coupon_bet_records + (express_leg_single_records if is_masterdraw else 0)
     )
     return {
         "saved_posts_cards": len(posts),
