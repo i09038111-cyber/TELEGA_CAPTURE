@@ -1719,33 +1719,6 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     learned_aliases = learn_reviewed_aliases(corrections, raw_legs_by_id)
     learned_aliases_applied = apply_reviewed_aliases(results, learned_aliases)
 
-    # Rebuild express-leg singles after aliases and linked updates so both views use the same final leg objects.
-    if is_na_step_ahead and channel_rule.get("express_legs_as_singles"):
-        copied_leg_fields = (
-            "event", "selection", "selection_display", "market_interpretation", "odds",
-            "reported_status", "reported_status_marker", "author_status", "verified_outcome",
-            "verified_score", "match_date", "market_period", "market_period_evidence",
-            "verification_source", "verification_source_url", "verification_note",
-        )
-        for parent in results:
-            if parent.get("ticket_structure") != "express":
-                continue
-            parent["express_leg_singles"] = [
-                {
-                    "record_type": "tip_card",
-                    "ticket_structure": "single",
-                    "origin": "express_leg",
-                    "parent_source_message_id": parent.get("source_message_id"),
-                    "leg_index": index,
-                    "leg_number": index,
-                    "ticket_id": leg.get("ticket_id") or parent.get("ticket_id"),
-                    "parent_ticket_id": parent.get("ticket_id"),
-                    "stake": None,
-                    **{field: leg.get(field) for field in copied_leg_fields},
-                }
-                for index, leg in enumerate(parent.get("legs") or [], 1)
-            ]
-
     by_id = {item["source_message_id"]: item for item in results}
     linked = 0
     unmatched_updates = []
@@ -1834,6 +1807,33 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 "evidence": result_leg.get("evidence", {}).get("status"),
             })
             cross_linked += 1
+
+    # Rebuild express-leg singles after aliases and linked updates so both views use the same final leg objects.
+    if is_na_step_ahead and channel_rule.get("express_legs_as_singles"):
+        copied_leg_fields = (
+            "event", "selection", "selection_display", "market_interpretation", "odds",
+            "reported_status", "reported_status_marker", "author_status", "verified_outcome",
+            "verified_score", "match_date", "market_period", "market_period_evidence",
+            "verification_source", "verification_source_url", "verification_note",
+        )
+        for parent in results:
+            if parent.get("ticket_structure") != "express":
+                continue
+            parent["express_leg_singles"] = [
+                {
+                    "record_type": "tip_card",
+                    "ticket_structure": "single",
+                    "origin": "express_leg",
+                    "parent_source_message_id": parent.get("source_message_id"),
+                    "leg_index": index,
+                    "leg_number": index,
+                    "ticket_id": leg.get("ticket_id") or parent.get("ticket_id"),
+                    "parent_ticket_id": parent.get("ticket_id"),
+                    "stake": None,
+                    **{field: leg.get(field) for field in copied_leg_fields},
+                }
+                for index, leg in enumerate(parent.get("legs") or [], 1)
+            ]
 
     bets = []
     record_type_counts: dict[str, int] = defaultdict(int)
