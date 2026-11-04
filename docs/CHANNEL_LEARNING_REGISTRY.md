@@ -80,8 +80,8 @@ Training data: `training-examples/lucky_bets_parovoziki_2026-11-04.jsonl`. Expor
 ## Ameneli Bets
 
 - Treat each listed pick as an independent single; do not combine picks into expresses. Keep market/selection, event, main coefficient, explicit author status, source post ID and pick order.
-- Use the first coefficient after «за» as the main odds. A second value after 👩‍✈ is an alternate bookmaker quote and must not replace it. A bookmaker Max bet value is a limit, not stake.
-- Map ✅ / 🐵✅ to WIN and ❌ / 🐵❌ to LOSS only when attached to the pick or when a detached marker sequence has the same count as the picks. Unmarked picks stay blank. Do not externally verify results.
+- Use the first coefficient after «за» as the main odds. A second value after 👩‍✈ is an alternate bookmaker quote and must not replace it. Never capture or export stake, Max bet, payout, or any other monetary amount.
+- Map ✅ / 🐵✅ to WIN and ❌ / 🐵❌ to LOSS when attached to a pick or when a detached marker sequence has the same count as the picks. On a one-pick post, five identical ❌ markers mean one LOSS. Unmarked picks stay blank. Do not externally verify results.
 - Ignore attached league tables and schedules as bet evidence when picks are in the message text. Treat attached bookmaker coupons as separate picks only when their selection and odds are readable.
-- Training data: `training-examples/ameneli_bets_2026-11-04.jsonl`. Reviewed 12 posts and 89 independent picks: 20 WIN, 67 LOSS; two picks have no assigned status. In post #4333, “Победа Spirit за 1.80” has no visible marker. Post #4344 has one pick (Nemiga–FURIA, FURIA -1.5 @1.85) and five detached ❌; this mismatch remains for user review. Post #4339 has two attached coupons and two ordered markers ✅❌.
+- Training data: `training-examples/ameneli_bets_2026-11-04.jsonl`. Reviewed 12 posts and 89 independent picks: 20 WIN, 68 LOSS; only #4333 “Победа Spirit за 1.80” has no visible marker. In #4344, five ❌ on the one-pick post mean one LOSS for Nemiga–FURIA, FURIA -1.5 @1.85. Post #4339 has two attached coupons and two ordered markers ✅❌.
 - Export: `exports/AMENELI_BETS_2026-11-04.txt`.
