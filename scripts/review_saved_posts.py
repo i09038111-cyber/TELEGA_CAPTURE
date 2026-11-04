@@ -249,7 +249,8 @@ async def resolve_source(client, source: str):
         raise RuntimeError(f"Канал «{source}» не найден. Для закрытого канала укажите точное название из списка чатов")
 
 
-async def collect(config_path: Path, output: Path, source: str) -> tuple[list[dict], Path]:
+async def collect(config_path: Path, output: Path, source: str,
+                 after_source_message_id: int | None = None) -> tuple[list[dict], Path]:
     if not os.environ.get("TELEGRAM_API_ID") or not os.environ.get("TELEGRAM_API_HASH"):
         raise RuntimeError("TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы в этом окне Termux")
     config = Config.read(config_path.expanduser())
@@ -288,6 +289,16 @@ async def collect(config_path: Path, output: Path, source: str) -> tuple[list[di
                 if key:
                     by_album[key] = group
 
+        if after_source_message_id is not None:
+            new_groups = []
+            for group in groups:
+                fwd = getattr(group[0], "fwd_from", None)
+                source_post_id = getattr(fwd, "channel_post", None) if fwd else None
+                if source_post_id is not None and int(source_post_id) > after_source_message_id:
+                    new_groups.append(group)
+            groups = new_groups
+            matched_message_count = sum(len(group) for group in groups)
+            print(f"Фильтр новых постов: source_message_id > {after_source_message_id}", flush=True)
         total = len(groups)
         albums = sum(1 for group in groups if len(group) > 1)
         merged_messages = matched_message_count - total
@@ -1518,11 +1529,15 @@ def main() -> int:
     parser.add_argument("--serve-only", action="store_true", help="Перезапустить просмотр сохранённого набора без подключения к Telegram")
     parser.add_argument("--collect-only", action="store_true", help="Собрать и пересобрать сохранённые посты без запуска галереи")
     parser.add_argument("--bundle", type=Path, help="Сохранить собранные посты и изображения в ZIP")
+    parser.add_argument("--after-source-message-id", type=int,
+                        help="Собирать только сохранённые посты с source_message_id больше указанного ID")
     args = parser.parse_args()
     output = args.output.expanduser().resolve()
     parsed_path = args.parsed.expanduser().resolve() if args.parsed else output / "rebuilt.jsonl"
     if not args.serve_only:
-        records, output = asyncio.run(collect(args.config, output, args.source))
+        records, output = asyncio.run(collect(
+            args.config, output, args.source, args.after_source_message_id
+        ))
         print(f"Распознано изображений: {sum(1 for p in records for a in p['attachments'] if a.get('mime','').startswith('image/'))}", flush=True)
     else:
         refreshed = refresh_profile_image_odds(output, args.source, parsed_path)
