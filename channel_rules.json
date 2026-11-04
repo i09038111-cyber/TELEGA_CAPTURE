@@ -517,7 +517,8 @@
       },
       "status_alignment": "Map a standalone caption line of status markers to the three ordered ticket legs only when its marker count equals the extracted leg count. Keep parent express status empty unless the source shows a separate parent marker.",
       "stake_policy": "Capture an amount only when explicitly shown. Never copy the combined express amount to a child leg.",
-      "training_examples": "training-examples/masterdraw_2026-11-04.jsonl"
+      "training_examples": "training-examples/masterdraw_2026-11-04.jsonl",
+      "export_file": "exports/MASTERDRAW_2026-11-04.txt"
     }
   }
 }
