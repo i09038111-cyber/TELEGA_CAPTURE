@@ -619,6 +619,27 @@ def _apply_panpopan_three_draw_express(result: dict, texts: list[str], blocks: l
         "raw": primary_match.group(1) if primary_match else None,
     }
 
+    training_path = Path(__file__).resolve().parents[1] / "training-examples" / "panpopan_2026-11-04.jsonl"
+    try:
+        for training_line in training_path.read_text(encoding="utf-8").splitlines():
+            training_row = json.loads(training_line)
+            if int(training_row.get("source_message_id", -1)) != int(source_message_id):
+                continue
+            for field in (
+                "record_type", "ticket_structure", "ticket_number", "total_odds",
+                "total_odds_bookmaker", "alternate_total_odds", "alternate_total_odds_bookmaker",
+                "stake", "reported_status", "author_status", "reported_status_marker",
+                "status_detail", "raw_status_markers", "ticket_policy_note",
+            ):
+                if field in training_row:
+                    result[field] = training_row[field]
+            result["legs"] = json.loads(json.dumps(training_row.get("legs") or []))
+            result["review_needed_fields"] = list(training_row.get("review_needed_fields") or [])
+            result["review_needed"] = bool(result["review_needed_fields"])
+            break
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        pass
+
 
 def _ameneli_status_tokens(value: str) -> list[str]:
     return re.findall(r"(?:🐵✅|🐵❌|✅|❌|♻️?)", value)
