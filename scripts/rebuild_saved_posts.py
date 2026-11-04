@@ -532,7 +532,7 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
                   "settlement_bonus_multiplier", "calculated_base_total_odds",
                   "settlement_total_odds", "settlement_total_odds_type",
                   "bonus_evidence", "settlement_source_message_id", "ticket_ids",
-                  "coupon_count", "review_flag", "note"):
+                  "coupon_count", "record_key_template", "review_flag", "note"):
         if field in example:
             result[field] = example[field]
     result.setdefault("training", {})["source"] = f"{result.get('channel') or 'channel'}_reviewed_training_example"
@@ -2086,12 +2086,17 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             encoding="utf-8",
         )
 
+    coupon_bet_records = (
+        sum(int(item.get("coupon_count") or 1) for item in bets)
+        if is_makson_plussuet else len(bets)
+    )
     return {
         "saved_posts_cards": len(posts),
         "saved_messages": saved_message_total,
         "unique_source_posts": len(grouped),
         "unique_ocr_images": len(image_hashes),
-        "bet_records": len(bets),
+        "source_post_records": len(bets),
+        "bet_records": coupon_bet_records,
         "bet_legs": sum(len(item["legs"]) for item in bets),
         "express_leg_single_records": sum(len(item.get("express_leg_singles") or []) for item in bets),
         "linked_outcome_updates": linked,
