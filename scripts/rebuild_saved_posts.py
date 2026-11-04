@@ -389,7 +389,7 @@ def _apply_antigol_daily_report(result: dict, texts: list[str], source_message_i
 
 def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_message_id: int,
                                            review_keys: set[str], review_state: dict) -> None:
-    """Align result-only markers to express legs from left to right."""
+    """Keep parent-only markers off legs; align complete ordered sequences."""
     legs = result.get("legs") or []
     if result.get("ticket_structure") != "express" or not legs:
         return
@@ -411,6 +411,21 @@ def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_
         return
     status_by_marker = {"✅": "WIN", "❌": "LOSS", "⛔": "LOSS", "⛔️": "LOSS", "♻️": "REFUND"}
     marker_sequence = [match.group(0) for match in matches]
+    result["raw_status_markers"] = "".join(marker_sequence)
+    if len(marker_sequence) == 1:
+        marker = marker_sequence[0]
+        result["reported_status"] = status_by_marker.get(marker, "unknown")
+        result["reported_status_marker"] = marker
+        result["reported_status_scope"] = "parent_ticket"
+        return
+    if len(marker_sequence) != len(legs):
+        result["reported_status"] = result.get("reported_status") or "unknown"
+        result["reported_status_marker"] = "".join(marker_sequence)
+        result["reported_status_scope"] = "unresolved_partial_sequence"
+        verified = all(leg.get("verified_outcome") in {"WIN", "LOSS", "REFUND"} for leg in legs)
+        result["review_needed_fields"] = [] if verified else ["status_alignment"]
+        result["review_needed"] = not verified
+        return
     for index, marker in enumerate(marker_sequence):
         leg = legs[index]
         status = status_by_marker.get(marker)
@@ -425,7 +440,7 @@ def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_
             "text": terminal,
             "raw": marker,
         }
-    statuses = [leg.get("reported_status") for leg in legs]
+    statuses = [status_by_marker.get(marker) for marker in marker_sequence]
     if "LOSS" in statuses:
         result["reported_status"] = "LOSS"
     elif all(status == "WIN" for status in statuses):
@@ -435,9 +450,9 @@ def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_
     else:
         result["reported_status"] = "unknown"
     result["reported_status_marker"] = "".join(marker_sequence)
+    result["reported_status_scope"] = "ordered_leg_sequence"
     result["review_needed_fields"] = []
     result["review_needed"] = False
-
 
 def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: list[dict]) -> None:
     """Reuse manually reviewed Na Shag Vperedi ticket examples by Telegram message ID."""
@@ -478,26 +493,37 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
             "odds": _decimal(row.get("odds")), "live": False,
             "event_time_raw": None, "score_raw": None,
             "reported_status": status, "reported_status_marker": row.get("status_marker") if status else None,
-            "stake": _decimal(example.get("stake")) if len(example.get("legs") or []) == 1 else None,
+            "stake": None,
             "evidence": {key: dict(evidence) for key in ("event", "market", "odds")},
             "warnings": [],
         }
+        for field in ("leg_number", "verified_outcome", "verified_score", "match_date",
+                      "market_period", "verification_source", "verification_source_url",
+                      "review_flag"):
+            if field in row:
+                leg[field] = row[field]
+        leg["author_status"] = status
         if status:
             leg["evidence"]["reported_status"] = dict(evidence)
-        if example.get("stake") and len(example.get("legs") or []) == 1:
-            leg["evidence"]["stake"] = {**evidence, "source": "saved_ticket_ocr", "text": str(example["stake"])}
         legs.append(leg)
     if not legs:
         return
     result["legs"] = legs
     result["ticket_structure"] = example.get("ticket_structure") or ("single" if len(legs) == 1 else "express")
-    result["record_type"] = "tip_card" if len(legs) == 1 else "bookmaker_slip"
-    result["stake"] = _decimal(example.get("stake"))
+    result["record_type"] = example.get("record_type_override") or ("tip_card" if len(legs) == 1 else "bookmaker_slip")
+    result["stake"] = None
     result["total_odds"] = _decimal(example.get("total_odds"))
     result["reported_status"] = example.get("reported_status") or "unknown"
     result["reported_status_marker"] = example.get("raw_status_markers")
     result["review_needed_fields"] = list(example.get("review_needed_fields") or [])
     result["review_needed"] = bool(result["review_needed_fields"])
+    for field in ("author_status", "verified_ticket_status", "raw_status_markers",
+                  "reported_status_scope", "ticket_id", "calculated_total_odds",
+                  "total_odds_type", "outcome_update_source_message_id",
+                  "linked_bet_source_message_ids", "exclude_from_bet_output",
+                  "review_flag", "note"):
+        if field in example:
+            result[field] = example[field]
     result.setdefault("training", {})["source"] = "na_step_ahead_reviewed_training_example"
 
 
@@ -1637,6 +1663,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     "stake": None,
                     "reported_status": leg.get("reported_status") or "unknown",
                     "reported_status_marker": leg.get("reported_status_marker"),
+                    "author_status": leg.get("author_status"),
+                    "verified_outcome": leg.get("verified_outcome"),
+                    "verified_score": leg.get("verified_score"),
+                    "match_date": leg.get("match_date"),
+                    "market_period": leg.get("market_period"),
+                    "verification_source": leg.get("verification_source"),
                 }
                 for index, leg in enumerate(result.get("legs") or [], 1)
             ]
