@@ -67,3 +67,11 @@ The Oleg audit archive is included automatically along with the main archive. Co
 Export each coupon as one express record with its ordered legs nested inside it. Do not export the legs as separate single records. Compare a visible `Экспресс (N)`/`Экспресс xN` label with the extracted leg count and flag mismatches for review. Ignore stake and possible winnings. Capture explicit author status markers only; leave missing statuses null and do not infer or externally verify results. The 2026-11-04 review contains 18 coupons and 126 ordered legs; OCR omitted or misaligned legs in posts #507, #520, #521 and #522. #514's total coefficient is calculated from the legs and marked calculated.
 
 Training data: `training-examples/lucky_bets_parovoziki_2026-11-04.jsonl`. Export: `exports/LUCKY_BETS_PAROVOZIKI_2026-11-04.txt`.
+
+## Мастерская Ничьих
+
+- Preserve each express coupon as one parent record and also emit every ordered leg as a separate single record. A leg is not a separate bet unless it belongs to an identified express; retain the parent-to-leg relationship and deduplicate by source post, ticket ID, and leg number.
+- Capture event, selection, exact odds, ticket structure, source message ID, leg number, and only an author status marker that is clearly visible on the source post/ticket. Missing or unclear status stays null. Do not infer or externally verify outcomes.
+- Do not require or copy the express stake onto its leg records. Capture a separate leg stake only if the source explicitly gives one.
+- Compare visible `Экспресс (N)` / `Экспресс xN` with the extracted leg count and flag discrepancies for review.
+- The profile screenshot identifies `Мастерская Ничьих` / `t.me/masterdraw`. No coupon posts have been reviewed yet, so channel-specific training examples will be added after the saved posts are supplied.
