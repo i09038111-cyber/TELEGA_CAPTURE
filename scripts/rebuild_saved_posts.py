@@ -1922,7 +1922,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     "leg_number": index,
                     "ticket_id": leg.get("ticket_id") or parent.get("ticket_id"),
                     "parent_ticket_id": parent.get("ticket_id"),
-                    "stake": None,
+                    "stake": leg.get("stake") if is_masterdraw and (leg.get("evidence") or {}).get("stake") else None,
                     **{field: leg.get(field) for field in copied_leg_fields},
                 }
                 for index, leg in enumerate(parent.get("legs") or [], 1)
