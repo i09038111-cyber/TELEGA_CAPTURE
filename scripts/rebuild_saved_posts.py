@@ -454,7 +454,7 @@ def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_
     result["review_needed_fields"] = []
     result["review_needed"] = False
 
-def _validate_lucky_bets_express_count(result: dict, blocks: list[dict]) -> None:
+def _validate_express_leg_count(result: dict, blocks: list[dict]) -> None:
     """Flag when a visible Express(N) count differs from the extracted legs."""
     image_text = "\n".join(str(block.get("text") or "") for block in blocks)
     match = re.search(r"(?i)экспресс\s*(?:\(\s*(\d+)\s*\)|x\s*(\d+))", image_text)
@@ -1013,6 +1013,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_winstreak = parser_profile == "winstreak_results"
     is_na_step_ahead = parser_profile == "na_step_ahead"
     is_lucky_bets = parser_profile == "lucky_bets_parovoziki"
+    is_masterdraw = parser_profile == "masterdraw_express_legs"
     is_makson_plussuet = parser_profile == "makson_plussuet"
     is_kedikiim = parser_profile == "kedikiim"
     is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
@@ -1102,8 +1103,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 result, message_id, parse_blocks,
                 channel_rule.get("training_examples") or "training-examples/na_step_ahead_2026-11-03.jsonl",
             )
-        if is_lucky_bets:
-            _validate_lucky_bets_express_count(result, parse_blocks)
+        if is_lucky_bets or is_masterdraw:
+            _validate_express_leg_count(result, parse_blocks)
             # This channel excludes stakes and payout amounts in every view.
             for field in ("stake", "possible_payout", "possible_winnings", "potential_return"):
                 result.pop(field, None)
@@ -1235,7 +1236,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             )
             if not has_reviewed_status:
                 computed_status = result["reported_status"]
-        if (is_lucky_bets and not any(status in status_markers for status in explicit_statuses)
+        if ((is_lucky_bets or is_masterdraw) and not any(status in status_markers for status in explicit_statuses)
                 and result.get("reported_status") not in status_markers):
             computed_status = None
         result["reported_status"] = computed_status
