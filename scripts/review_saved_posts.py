@@ -1661,7 +1661,13 @@ def main() -> int:
     migrated = backfill_verified_reviews(output.parent)
     if migrated:
         print(f"Проверенные примеры в памяти каналов: {migrated}", flush=True)
-    print(f"Ставок: {summary['bet_records']}; неоднозначных: {summary['records_needing_review']}; не связанных отчётов: {summary['unmatched_outcome_updates']}", flush=True)
+    bet_summary = f"Ставок: {summary['bet_records']}"
+    if summary.get("express_parent_records") and summary.get("express_leg_single_records"):
+        bet_summary += (
+            f" ({summary['express_parent_records']} экспрессов + "
+            f"{summary['express_leg_single_records']} одиночных плеч)"
+        )
+    print(f"{bet_summary}; неоднозначных: {summary['records_needing_review']}; не связанных отчётов: {summary['unmatched_outcome_updates']}", flush=True)
     extra_review_ids = set()
     for detail in summary.get("unmatched_outcome_details", []):
         message_id = detail.get("source_message_id")
