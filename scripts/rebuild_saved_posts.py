@@ -1805,6 +1805,20 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     records_without_bets = []
     for item in results:
         record_type_counts[str(item.get("record_type") or "unclassified")] += 1
+        if is_makson_plussuet:
+            if item.get("record_type") in ("recap", "outcome_recap", "outcome_update", "settlement_update"):
+                item["exclude_from_bet_output"] = True
+            for field in ("reported_status", "reported_status_marker", "reported_status_scope",
+                          "author_status", "verified_ticket_status", "verified_status_source",
+                          "raw_status_markers", "verified_outcome", "verified_score", "match_date",
+                          "verification_source", "verification_source_url", "verification_note",
+                          "linked_outcomes", "outcome_update_source_message_id"):
+                item.pop(field, None)
+            for leg in item.get("legs") or []:
+                for field in ("reported_status", "reported_status_marker", "status_marker",
+                              "author_status", "verified_outcome", "verified_score", "match_date",
+                              "verification_source", "verification_source_url", "verification_note"):
+                    leg.pop(field, None)
         # Potential winnings are not part of the requested bet record. They
         # remain available during parsing for coefficient recovery, then are
         # removed along with message-level conflicts caused by multiple
