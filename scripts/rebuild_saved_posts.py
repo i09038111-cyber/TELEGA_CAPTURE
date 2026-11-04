@@ -1600,8 +1600,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if ((is_lucky_bets or is_masterdraw) and not any(status in status_markers for status in explicit_statuses)
                 and result.get("reported_status") not in status_markers):
             computed_status = None
-        if is_panpopan and result.get("reported_status") in status_markers.values():
-            computed_status = result["reported_status"]
+        if is_panpopan:
+            # Keep the express status only when it is explicitly printed on the post.
+            computed_status = result.get("reported_status")
         if is_masterdraw or is_ameneli:
             computed_status = None
         result["reported_status"] = computed_status
