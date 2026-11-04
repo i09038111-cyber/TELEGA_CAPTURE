@@ -481,7 +481,7 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
         if status not in {"WIN", "LOSS", "REFUND"}:
             status = None
         evidence = {
-            "source": "na_step_ahead_reviewed_training_example",
+            "source": "reviewed_channel_training_example",
             "source_message_id": int(source_message_id),
             "media_sha": source_sha,
             "text": f'{row.get("event") or ""} | {row.get("selection") or ""} | {row.get("odds") or ""}',
@@ -500,7 +500,7 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
         }
         for field in ("leg_number", "ticket_id", "ticket_structure", "stake", "verified_outcome",
                       "verified_score", "match_date", "market_period",
-                      "market_period_evidence", "verification_source",
+                      "market_period_evidence", "verification_note", "verification_source",
                       "verification_source_url", "review_flag"):
             if field in row:
                 leg[field] = row[field]
