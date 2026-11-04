@@ -510,8 +510,15 @@
       "status_policy": "Capture only explicit author status markers visible in the source post or attached ticket. If no clear marker is visible, leave status null; never infer or externally verify an outcome.",
       "express_count_validation": "Compare a visible Экспресс (N)/Экспресс xN label with the extracted ordered leg count and flag mismatches for review.",
       "deduplication_policy": "Key the express parent by channel + source post ID + ticket ID; key each child by channel + source post ID + ticket ID + leg number. Re-imports do not create duplicate bets.",
-      "training_examples": null,
-      "rule_evidence": "Configured from the channel profile screenshot and the user's instruction: every express remains a parent record and each leg is also emitted as a separate single. Add post-level examples after saved coupon posts are reviewed."
+      "rule_evidence": "Manually reviewed six saved ticket posts (source IDs 130, 133–137): six express parents and 18 ordered legs. Each caption has three explicit status markers aligned to the three legs. Parent status remains empty because no separate parent marker is shown. Market is draw in regulation time. Exact leg prices and visible parent coefficients are stored in training examples.",
+      "status_markers": {
+        "✅": "WIN",
+        "❌": "LOSS"
+      },
+      "status_alignment": "Map a standalone caption line of status markers to the three ordered ticket legs only when its marker count equals the extracted leg count. Keep parent express status empty unless the source shows a separate parent marker.",
+      "stake_policy": "Capture an amount only when explicitly shown. Never copy the combined express amount to a child leg.",
+      "training_examples": "training-examples/masterdraw_2026-11-04.jsonl",
+      "export_file": "exports/MASTERDRAW_2026-11-04.txt"
     }
   }
 }

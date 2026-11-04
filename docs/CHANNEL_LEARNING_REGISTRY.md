@@ -70,8 +70,9 @@ Training data: `training-examples/lucky_bets_parovoziki_2026-11-04.jsonl`. Expor
 
 ## Мастерская Ничьих
 
-- Preserve each express coupon as one parent record and also emit every ordered leg as a separate single record. A leg is not a separate bet unless it belongs to an identified express; retain the parent-to-leg relationship and deduplicate by source post, ticket ID, and leg number.
-- Capture event, selection, exact odds, ticket structure, source message ID, leg number, and only an author status marker that is clearly visible on the source post/ticket. Missing or unclear status stays null. Do not infer or externally verify outcomes.
-- Do not require or copy the express stake onto its leg records. Capture a separate leg stake only if the source explicitly gives one.
-- Compare visible `Экспресс (N)` / `Экспресс xN` with the extracted leg count and flag discrepancies for review.
-- The profile screenshot identifies `Мастерская Ничьих` / `t.me/masterdraw`. No coupon posts have been reviewed yet, so channel-specific training examples will be added after the saved posts are supplied.
+- Parse the ticket market “Ничья (осн. время)” as a draw in regulation time.
+- Keep each coupon as one express parent and emit all ordered legs as separate single records, linked by source post, ticket ID, and leg number. Parent status stays empty unless a separate parent marker is visible.
+- Map a caption-only sequence of status markers to legs in source order only when the marker count equals the extracted leg count. Missing markers stay null; mismatches require review. Do not externally verify results or infer leg outcomes.
+- Keep the parent coefficient shown on the coupon. Capture stake only when explicitly visible and never copy a combined express stake to child singles.
+- Six reviewed saved posts (IDs 130, 133–137) contain six express parents and 18 legs. Status sequences: 130 ✅✅❌; 133 ❌✅❌; 134 ❌❌❌; 135 ✅❌✅; 136 ✅✅❌; 137 ❌❌❌. Parent coefficients: 32.92, 43.47, 43.36, 37.00, 36.79, and 38.07, as printed on the screenshots.
+- Training data: `training-examples/masterdraw_2026-11-04.jsonl`. The global parser now recognizes the regulation-time draw market so future tickets with this format are not silently discarded. Reviewed export: `exports/MASTERDRAW_2026-11-04.txt`.
