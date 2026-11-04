@@ -498,8 +498,8 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
             "warnings": [],
         }
         for field in ("leg_number", "verified_outcome", "verified_score", "match_date",
-                      "market_period", "verification_source", "verification_source_url",
-                      "review_flag"):
+                      "market_period", "market_period_evidence", "verification_source",
+                      "verification_source_url", "review_flag"):
             if field in row:
                 leg[field] = row[field]
         leg["author_status"] = status
@@ -521,6 +521,10 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
                   "reported_status_scope", "ticket_id", "calculated_total_odds",
                   "total_odds_type", "outcome_update_source_message_id",
                   "linked_bet_source_message_ids", "exclude_from_bet_output",
+                  "bonus_multiplier", "initial_bonus_multiplier",
+                  "settlement_bonus_multiplier", "calculated_base_total_odds",
+                  "settlement_total_odds", "settlement_total_odds_type",
+                  "bonus_evidence", "settlement_source_message_id",
                   "review_flag", "note"):
         if field in example:
             result[field] = example[field]
