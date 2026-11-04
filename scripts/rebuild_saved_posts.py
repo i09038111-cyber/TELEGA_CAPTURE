@@ -618,7 +618,19 @@ def _apply_ameneli_status_markers(result: dict, texts: list[str], source_message
         leg["reported_status"] = None
         leg["reported_status_marker"] = None
         leg["author_status"] = None
-    if len(pick_lines) == len(legs):
+    if len(legs) == 1 and detached and all(marker == "❌" for marker in detached):
+        # Ameneli can repeat ❌ five times as one post-level LOSS for its single pick.
+        leg = legs[0]
+        leg["reported_status"] = "LOSS"
+        leg["reported_status_marker"] = "❌"
+        leg["author_status"] = "LOSS"
+        leg.setdefault("evidence", {})["reported_status"] = {
+            "source": "ameneli_repeated_crosses_single_pick",
+            "source_message_id": int(source_message_id),
+            "text": "".join(detached),
+            "raw": "❌",
+        }
+    elif len(pick_lines) == len(legs):
         for leg, (marker, raw_line) in zip(legs, pick_lines):
             status = marker_map.get(marker)
             if status:
@@ -1306,6 +1318,16 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             )
         if is_ameneli:
             _apply_ameneli_status_markers(result, item["texts"], message_id)
+            # Ameneli exports picks, odds and author-visible status only; no monetary amounts.
+            amount_fields = ("stake", "possible_payout", "possible_winnings", "potential_return",
+                             "max_bet", "max_bet_amount", "amount", "amount_raw", "stake_evidence")
+            for field in amount_fields:
+                result.pop(field, None)
+                (result.get("evidence") or {}).pop(field, None)
+            for leg in result.get("legs") or []:
+                for field in amount_fields:
+                    leg.pop(field, None)
+                    (leg.get("evidence") or {}).pop(field, None)
         if is_masterdraw:
             _apply_masterdraw_status_sequence(result, item["texts"], message_id)
             _validate_express_leg_count(result, parse_blocks)
@@ -1330,16 +1352,20 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 if field not in ("reported_status", "reported_status_marker", "author_status")
             ]
             result["review_needed"] = bool(result["review_needed_fields"])
-            # This channel never records stake or potential payout values.
-            result.pop("stake", None)
-            (result.get("evidence") or {}).pop("stake", None)
+            # This channel's export never includes stakes, limits, or payout amounts.
+            amount_fields = ("stake", "possible_payout", "possible_winnings", "potential_return",
+                             "max_bet", "max_bet_amount", "amount", "amount_raw", "stake_evidence")
+            for field in amount_fields:
+                result.pop(field, None)
+                (result.get("evidence") or {}).pop(field, None)
             result.pop("express_leg_singles", None)
             for leg in result.get("legs") or []:
                 for field in ("verified_outcome", "verified_score", "match_date",
                               "verification_source", "verification_source_url", "verification_note",
-                              "stake", "stake_evidence"):
+                              *amount_fields):
                     leg.pop(field, None)
-                (leg.get("evidence") or {}).pop("stake", None)
+                for field in amount_fields:
+                    (leg.get("evidence") or {}).pop(field, None)
         # VseProSport exports visible picks; result markers are outside its requested schema.
         if is_vseprosport and result.get("legs"):
             cleaned_legs = []
