@@ -527,6 +527,99 @@ def _apply_masterdraw_status_sequence(result: dict, texts: list[str], source_mes
     result["author_status"] = None
 
 
+def _apply_panpopan_three_draw_express(result: dict, texts: list[str], blocks: list[dict], source_message_id: int) -> None:
+    """Parse Panpopan's single express of three draws; do not emit its legs as singles."""
+    full_text = "\n".join(str(text) for text in texts)
+    legs = []
+    current_date = None
+    current_event = None
+    for line in full_text.splitlines():
+        date_match = re.search(r"(?i)\bДата:\s*(\d{2}\.\d{2}\.\d{4})", line)
+        if date_match:
+            current_date = date_match.group(1)
+        event_match = re.search(r"(?i)\bМатч:\s*(.+?)\s*$", line)
+        if event_match:
+            current_event = event_match.group(1).strip()
+        outcome_match = re.search(r"(?i)\bИсход:\s*ничья\s*([➕➖])?\s*(\d{1,2}:\d{1,2})?", line)
+        if outcome_match and current_event:
+            marker, score = outcome_match.groups()
+            leg_status = {"➕": "WIN", "➖": "LOSS"}.get(marker)
+            legs.append({
+                "leg_number": len(legs) + 1,
+                "event": current_event,
+                "selection": "Ничья",
+                "market_period": "основное время",
+                "event_date": current_date,
+                "odds": None,
+                "reported_status": leg_status,
+                "author_status": leg_status,
+                "reported_status_marker": marker,
+                "score_as_posted": score,
+                "evidence": {
+                    "event": {"source": "panpopan_post_text", "media_sha": None, "text": current_event, "raw": current_event},
+                    "selection": {"source": "panpopan_post_text", "media_sha": None, "text": line.strip(), "raw": "ничья"},
+                    "reported_status": {"source": "panpopan_leg_marker", "media_sha": None, "text": line.strip(), "raw": marker},
+                } if marker else {},
+                "warnings": [],
+            })
+            current_event = None
+
+    primary_match = re.search(r"(?i)📀\s*Кэф\s*(\d+(?:[.,]\d+)?)\s*\(БК\s*Олимп\)", full_text)
+    alternate_match = re.search(r"(?i)🐵\s*Кэф\s*(\d+(?:[.,]\d+)?)\s*\(БК\s*Pinnacle\)", full_text)
+    status_match = re.search(r"(?m)^\s*(✅|❌)(?:\s*(\d+)\s*из\s*3)?\s*$", full_text)
+    primary_leg_odds = []
+    for block in blocks:
+        block_text = str(block.get("text") or "")
+        candidate = re.findall(r"(?i)Основные\.\s*Ничья\s*(\d+(?:[.,]\d+)?)", block_text)
+        if len(candidate) == 3:
+            primary_leg_odds = candidate
+            break
+    if len(legs) == 3 and len(primary_leg_odds) == 3:
+        for leg, odds in zip(legs, primary_leg_odds):
+            leg["odds"] = odds.replace(",", ".").rstrip(".")
+            leg.setdefault("evidence", {})["odds"] = {
+                "source": "panpopan_attached_coupon",
+                "media_sha": None,
+                "text": "Основные. Ничья " + odds,
+                "raw": odds,
+            }
+
+    result["legs"] = legs
+    result["record_type"] = "tip_card"
+    result["ticket_structure"] = "express"
+    ticket_match = re.search(r"#(\d+)\s+СТАВКА", full_text, re.I)
+    result["ticket_number"] = ticket_match.group(1) if ticket_match else None
+    result["total_odds"] = primary_match.group(1).replace(",", ".") if primary_match else None
+    result["odds"] = result["total_odds"]
+    result["total_odds_bookmaker"] = "Олимп" if primary_match else None
+    result["alternate_total_odds"] = alternate_match.group(1).replace(",", ".") if alternate_match else None
+    result["alternate_total_odds_bookmaker"] = "Pinnacle" if alternate_match else None
+    result["stake"] = None
+    result["reported_status"] = {"✅": "WIN", "❌": "LOSS"}.get(status_match.group(1)) if status_match else None
+    result["author_status"] = result["reported_status"]
+    result["reported_status_marker"] = status_match.group(1) if status_match else None
+    result["status_detail"] = f"{status_match.group(2)} из 3" if status_match and status_match.group(2) else None
+    result["raw_status_markers"] = status_match.group(0).strip() if status_match else None
+    result["ticket_policy_note"] = "Only the three-leg express is counted; channel says singles are not included in statistics."
+    result["review_needed_fields"] = []
+    result["review_needed"] = False
+    result.pop("unresolved_coupon_count", None)
+    result.pop("unresolved_mentioned_selection", None)
+    result.pop("warnings", None)
+    if len(legs) != 3:
+        result["review_needed_fields"].append("express_leg_count")
+    if not primary_match:
+        result["review_needed_fields"].append("total_odds")
+    if len(primary_leg_odds) != 3:
+        result["review_needed_fields"].append("leg_odds")
+    result["review_needed"] = bool(result["review_needed_fields"])
+    result.setdefault("evidence", {})["total_odds"] = {
+        "source": "panpopan_caption", "media_sha": None,
+        "text": primary_match.group(0) if primary_match else "",
+        "raw": primary_match.group(1) if primary_match else None,
+    }
+
+
 def _ameneli_status_tokens(value: str) -> list[str]:
     return re.findall(r"(?:🐵✅|🐵❌|✅|❌|♻️?)", value)
 
@@ -1225,6 +1318,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_lucky_bets = parser_profile == "lucky_bets_parovoziki"
     is_masterdraw = parser_profile == "masterdraw_express_legs"
     is_ameneli = parser_profile == "ameneli_bets"
+    is_panpopan = parser_profile == "panpopan_three_draw_express"
     is_makson_plussuet = parser_profile == "makson_plussuet"
     is_kedikiim = parser_profile == "kedikiim"
     is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
@@ -1311,11 +1405,25 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_winstreak(result, item["texts"], message_id, parse_blocks)
         if is_ameneli:
             _apply_ameneli_text_picks(result, item["texts"], message_id)
+        if is_panpopan:
+            _apply_panpopan_three_draw_express(result, item["texts"], parse_blocks, message_id)
         if is_na_step_ahead or is_makson_plussuet or is_lucky_bets or is_masterdraw or is_ameneli:
             _apply_na_step_ahead_examples(
                 result, message_id, parse_blocks,
                 channel_rule.get("training_examples") or "training-examples/na_step_ahead_2026-11-03.jsonl",
             )
+        if is_panpopan:
+            # Bookmaker screenshots show limits and empty stake forms, not channel stake amounts.
+            for field in ("stake", "possible_payout", "possible_winnings", "potential_return",
+                          "max_bet", "max_bet_amount", "amount", "amount_raw", "stake_evidence",
+                          "express_leg_singles"):
+                result.pop(field, None)
+                (result.get("evidence") or {}).pop(field, None)
+            for leg in result.get("legs") or []:
+                for field in ("stake", "possible_payout", "possible_winnings", "potential_return",
+                              "max_bet", "max_bet_amount", "amount", "amount_raw", "stake_evidence"):
+                    leg.pop(field, None)
+                    (leg.get("evidence") or {}).pop(field, None)
         if is_ameneli:
             _apply_ameneli_status_markers(result, item["texts"], message_id)
             # Ameneli exports picks, odds and author-visible status only; no monetary amounts.
@@ -1471,6 +1579,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if ((is_lucky_bets or is_masterdraw) and not any(status in status_markers for status in explicit_statuses)
                 and result.get("reported_status") not in status_markers):
             computed_status = None
+        if is_panpopan and result.get("reported_status") in status_markers.values():
+            computed_status = result["reported_status"]
         if is_masterdraw or is_ameneli:
             computed_status = None
         result["reported_status"] = computed_status
@@ -2251,6 +2361,26 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         rendered_odds = odds if odds is not None else (leg.get("odds") or "не распознан")
         return f"{source} | @{rendered_odds} | {rendered_status}"
 
+    if is_panpopan:
+        export_lines = [
+            "ПАН ИЛИ ПОПАН — экспрессы",
+            f"Всего: {sum(1 for item in bets if item.get('ticket_structure') == 'express')} экспрессов из трёх исходов «Ничья».",
+            "Одиночные ставки, суммы и букмекерские лимиты не включены.",
+            "Коэффициент в TXT — авторский кэф БК Олимп; коэффициент Pinnacle хранится отдельно.",
+            "",
+        ]
+        for item in bets:
+            if item.get("ticket_structure") != "express":
+                continue
+            status = item.get("reported_status") or item.get("author_status")
+            status_label = {"WIN": "WIN ✅", "LOSS": "LOSS ❌"}.get(status, "статус не указан")
+            if item.get("status_detail"):
+                status_label += f" ({item['status_detail']})"
+            export_lines.append(status_export_line(item, item, status_label, item.get("total_odds")))
+        output.with_name("PANPOPAN_PICKS.txt").write_text(
+            "\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
+        )
+
     if is_status_odds_only:
         export_lines = []
         status_labels = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
@@ -2577,7 +2707,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
     channel_has_status_txt = (
         is_status_odds_only or is_na_step_ahead or is_makson_plussuet or is_masterdraw
-        or is_ameneli or is_vplus or is_kedikiim or is_panagea or is_rvatbukov
+        or is_ameneli or is_panpopan or is_vplus or is_kedikiim or is_panagea or is_rvatbukov
     )
     if not channel_has_status_txt:
         compact_status_lines = []
