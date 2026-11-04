@@ -2091,7 +2091,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             encoding="utf-8",
         )
 
-    if is_na_step_ahead or is_makson_plussuet:
+    if is_na_step_ahead or is_makson_plussuet or is_masterdraw:
         single_lines = []
         express_blocks = []
         status_names = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
