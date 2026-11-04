@@ -419,7 +419,7 @@
       ],
       "peer_id": 1490125220,
       "parser_profile": "makson_plussuet",
-      "result_mode": "full_bet_records",
+      "result_mode": "bet_records_only",
       "fields": [
         "event",
         "selection",
@@ -441,7 +441,7 @@
         "recognize_single_coupons_individually"
       ],
       "training_examples": "training-examples/makson_plussuet_2026-11-04.jsonl",
-      "feedback_policy": "Use reviewed fields by channel + source message ID + coupon ID; retain multiple independent coupons from one post. Keep author status separate from verified outcome. Preserve leg ordering and ticket IDs for expresses.",
+      "feedback_policy": "Use reviewed bet fields by channel + source message ID + coupon ID; retain multiple independent coupons from one post. Preserve leg ordering and ticket IDs for expresses. This collector does not capture or assess results/statuses.",
       "duplicate_policy": "Treat a repeated coupon ID as the same ticket; distinct coupon IDs in the same source post are distinct singles. Do not classify multiple single coupons as an express.",
       "record_key": "channel + source_message_id + ticket_id; express leg singles also include leg_number",
       "export_file": "exports/MAKSON_PLUSUET_PICKS.txt",
