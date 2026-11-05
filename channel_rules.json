@@ -649,7 +649,8 @@
       "training_examples": "training-examples/tokarev_2026-11-04.jsonl",
       "export_file": "exports/TOKAREV_2026-11-04.txt",
       "source_link_template": "https://t.me/bettingbmb/{message_id}",
-      "rule_evidence": "Manual review and user-confirmed corrections of saved posts 13210–13249. Post 13222 is a 9-leg express; preserve every ordered leg. Post 13224 has explicit ✅ = WIN. Post 13228 uses 🅾️ = LOSS. Post 13249 is under 5.5 @1.65. The bookmaker acceptance banner is not an outcome. Profit amounts are excluded."
+      "rule_evidence": "Manual review and user-confirmed corrections of saved posts 13210–13249. Post 13222 is a 9-leg express; preserve every ordered leg. Post 13224 has explicit ✅ = WIN. Post 13228 uses 🅾️ = LOSS. Post 13249 is under 5.5 @1.65. The bookmaker acceptance banner is not an outcome. Profit amounts are excluded. User correction for #13222 confirms Porto ITB 1.5 @1.47 and Liverpool–Villarreal P1 by shots on target @1.23; retain team and statistic in the selection.",
+      "market_policy": "Preserve the full market/statistic type and the named participant in every selection. Do not reduce a team individual total to a generic total, or a statistic market (such as shots on target) to an ordinary match winner. Examples from #13222: ITB Porto 1.5; P1 by shots on target."
     }
   },
   "global_export_policy": {
