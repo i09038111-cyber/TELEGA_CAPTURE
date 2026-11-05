@@ -635,9 +635,9 @@
       "status_markers": {
         "✅": "WIN",
         "❌": "LOSS",
-        "🅾️": null
+        "🅾️": "LOSS"
       },
-      "status_policy": "Capture only explicit source-post status markers. ✅ means WIN; ❌ means LOSS. 🅾️ is unmapped and requires review; never guess its meaning. If no clear author marker is present, leave status null. A green «Прогноз принят/заключён» bookmaker receipt means bet accepted, not settled.",
+      "status_policy": "Capture only explicit source-post status markers. ✅ means WIN; ❌ and 🅾️ mean LOSS, as confirmed by reviewed TOKAREV posts. «Прогноз принят/заключён» means bet accepted, not settled.",
       "odds_policy": "Use the exact coefficient attached to a selection or the displayed express total. Do not derive or round a missing express total.",
       "export_policy": "When an explicit status is present, export only source URL, coefficient, and status. Without status, export source, event/selection and coefficient; do not infer a result.",
       "filters": [
@@ -649,7 +649,7 @@
       "training_examples": "training-examples/tokarev_2026-11-04.jsonl",
       "export_file": "exports/TOKAREV_2026-11-04.txt",
       "source_link_template": "https://t.me/bettingbmb/{message_id}",
-      "rule_evidence": "Manual review of saved posts 13210–13249. Status emojis are source-post author markers; the bookmaker acceptance banner is not an outcome. Five-cross? Not relevant; profit amounts such as +1.17/+1.5/+1.2 are excluded. Post 13228 uses 🅾️ and remains status-unknown pending user clarification."
+      "rule_evidence": "Manual review and user-confirmed corrections of saved posts 13210–13249. Post 13222 is a 9-leg express; preserve every ordered leg. Post 13224 has explicit ✅ = WIN. Post 13228 uses 🅾️ = LOSS. Post 13249 is under 5.5 @1.65. The bookmaker acceptance banner is not an outcome. Profit amounts are excluded."
     }
   },
   "global_export_policy": {
