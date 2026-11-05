@@ -2643,8 +2643,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             else "ОДИНОЧНЫЕ СТАВКИ"
         )
         export_lines = [singles_header, *single_lines, "", "ЭКСПРЕССЫ", *express_blocks]
-        output.with_name("MASTERDRAW_PICKS.txt" if is_masterdraw else "MAKSON_PLUSUET_PICKS.txt" if is_makson_plussuet else "NA_STEP_AHEAD_PICKS.txt").write_text(
-            "\n\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
+        export_filename = channel_rule.get("export_filename")
+        if not export_filename:
+            export_filename = "MASTERDRAW_PICKS.txt" if is_masterdraw else (
+                "MAKSON_PLUSUET_PICKS.txt" if is_makson_plussuet else "NA_STEP_AHEAD_PICKS.txt"
+            )
+        output.with_name(str(export_filename)).write_text(
+            "\\n\\n".join(export_lines).rstrip() + "\\n", encoding="utf-8"
         )
 
     if is_ameneli:
