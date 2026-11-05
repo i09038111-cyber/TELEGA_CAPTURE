@@ -651,7 +651,7 @@
       "source_link_template": "https://t.me/bettingbmb/{message_id}",
       "rule_evidence": "Manual review and user-confirmed corrections of saved posts 13210–13249. Post 13222 is a 9-leg express; preserve every ordered leg. Post 13224 has explicit ✅ = WIN. Post 13228 uses 🅾️ = LOSS. Post 13249 is under 5.5 @1.65. The bookmaker acceptance banner is not an outcome. Profit amounts are excluded. User correction for #13222 confirms Porto ITB 1.5 @1.47 and Liverpool–Villarreal P1 by shots on target @1.23; retain team and statistic in the selection. User-confirmed #13222: Liverpool–Villarreal shots on target, P1 @1.23; Porto individual total over 1.5 @1.47. Distinct market and selection fields must both appear in TXT.",
       "market_policy": "Preserve market/statistic type and any named participant as structured market and selection fields. For export, include both when they differ. Examples: Liverpool–Villarreal, shots on target / P1; Porto individual total / over 1.5.",
-      "reviewed_training_precedence": "For a source_message_id with a reviewed training example, reapply that example after stale local review_state field corrections; the confirmed example is canonical."
+      "reviewed_training_precedence": "Apply each reviewed training example after previous-record reuse and archived/gallery field corrections, so the latest confirmed example controls the final rebuilt fields."
     }
   },
   "global_export_policy": {
