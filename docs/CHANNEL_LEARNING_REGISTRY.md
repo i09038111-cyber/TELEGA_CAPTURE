@@ -99,8 +99,9 @@ Training data: `training-examples/lucky_bets_parovoziki_2026-11-04.jsonl`. Expor
 
 ## TOKAREV (@bettingbmb)
 
-- Read screenshots as bookmaker coupons: explicit «Одинар» is a single; «Экспресс» is one parent record with its ordered legs nested inside. Do not split express legs into separate singles unless asked.
-- Capture only statuses explicitly present in the source post: ✅ = WIN, ❌ = LOSS. 🅾️ is unmapped and remains unknown pending clarification. «Прогноз принят/заключён» means the bet was accepted, not settled.
-- Ignore stakes, possible returns, winnings, and profit figures. For posts with a clear status, TXT contains only source URL, coefficient and status. Without a clear status, retain event, selection, and coefficient; never calculate an outcome.
-- Reviewed 33 saved posts (#13210–#13249). Expresses: #13221 (2 legs), #13222 (8), #13228 (3), #13230 (3), #13240, #13241, #13245 and #13248 (2 each). #13228's 🅾️ and unclear market text on #13222/#13224/#13249 remain flagged for review.
+- Read screenshots as bookmaker coupons: explicit «Одинар» is a single; «Экспресс» is one parent record with its ordered legs nested inside. Do not split express legs into separate singles.
+- Capture only explicit statuses in the source post: ✅ = WIN; ❌ = LOSS; 🅾️ = LOSS, confirmed by user review. «Прогноз принят/заключён» means accepted, not settled.
+- Ignore stakes, possible returns, winnings, and profit figures. With an explicit status, TXT contains only source URL, coefficient, and status. Without a status, retain coupon type, event, selection, and coefficient.
+- Reviewed 33 saved posts (#13210–#13249). #13222 is a 9-leg express with all legs retained, including Stuttgart–Atletico @2.03 and Roma–Slovan @1.12. #13224 is WIN; #13228's 🅾️ is LOSS; #13249 is under 5.5 @1.65. No review flags remain.
 - Training: `training-examples/tokarev_2026-11-04.jsonl`. Export: `exports/TOKAREV_2026-11-04.txt`.
+
