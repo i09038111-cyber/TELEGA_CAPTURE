@@ -1846,6 +1846,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 result, message_id, parse_blocks,
                 channel_rule.get("training_examples") or "training-examples/tokarev_2026-11-04.jsonl",
             )
+        if is_masterdraw:
+            # Reviewed Masterdraw-format examples must override generic ticket-structure
+            # classification, which can label three X selections as unknown.
+            _apply_na_step_ahead_examples(
+                result, message_id, parse_blocks,
+                channel_rule.get("training_examples") or "training-examples/masterdraw_2026-11-04.jsonl",
+            )
 
         # Never infer a selection coefficient from stake and payout.
         if is_rvatbukov:
