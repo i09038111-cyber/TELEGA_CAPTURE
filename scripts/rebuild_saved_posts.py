@@ -859,7 +859,11 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
     result["record_type"] = (example.get("record_type_override") or example.get("record_type")
                              or ("tip_card" if len(legs) == 1 else "bookmaker_slip"))
     result["stake"] = _decimal(example.get("stake"))
-    result["total_odds"] = _decimal(example.get("total_odds"))
+    total_odds = example.get("total_odds")
+    if (example.get("channel") == "TOKAREV"
+            and example.get("ticket_structure") == "express" and not total_odds):
+        total_odds = example.get("odds")
+    result["total_odds"] = _decimal(total_odds)
     result["reported_status"] = example.get("reported_status")
     if result["reported_status"] is None and example.get("author_status") is not None:
         result["reported_status"] = example.get("author_status")
@@ -1872,7 +1876,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         elif structure == "unknown":
             result.setdefault("warnings", []).append("coupon structure is unresolved")
 
-        if is_status_odds_only and not is_midasbet and not is_antigol:
+        if is_status_odds_only and not is_midasbet and not is_antigol and not is_tokarev:
             # These sources export only their marked status and coefficient.
             # Bookmaker-market OCR is not a prediction coefficient.
             all_texts = list(item["texts"]) + [
@@ -2419,31 +2423,59 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     if is_status_odds_only:
         export_lines = []
         status_labels = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
-        for item in bets:
-            for leg in item.get("legs") or []:
-                status = leg.get("reported_status")
-                odds_label = leg.get("odds") or "не распознан"
+        if is_tokarev:
+            for item in bets:
+                legs = item.get("legs") or []
+                status = item.get("reported_status")
+                source_url = item.get("source_message_url") or f"#{item.get('source_message_id') or 'source unknown'}"
                 if status in status_labels:
-                    export_lines.append(status_export_line(item, leg, status, odds_label))
-                elif is_antigol and leg.get("source_bet_id") is not None:
+                    odds = item.get("total_odds") or (legs[0].get("odds") if len(legs) == 1 else None)
+                    export_lines.append(status_export_line(item, item, status, odds))
+                elif item.get("ticket_structure") == "express":
+                    legs_text = "; ".join(
+                        f"{leg.get('event') or 'матч не распознан'}: "
+                        f"{leg.get('selection') or 'исход не распознан'} "
+                        f"@{leg.get('odds') or 'кэф не распознан'}"
+                        for leg in legs
+                    )
+                    total = item.get("total_odds")
                     export_lines.append(
-                        f"{leg.get('report_date') or item.get('report_date') or 'дата не указана'} | "
-                        f"{leg.get('category') or item.get('report_category') or 'раздел не указан'} | "
-                        f"#{leg.get('source_bet_id')} | статус не указан | {odds_label}"
+                        f"{source_url} | Экспресс{f' @{total}' if total else ''} | {legs_text}"
                     )
                 else:
-                    event_label = leg.get("event") or "матч не распознан"
-                    selection_label = leg.get("selection") or "исход не распознан"
-                    export_lines.append(
-                        f"{event_label} | {selection_label} | {odds_label}"
-                    )
-        export_name = (
-            "ANTI_GOL_STATUS_ODDS.txt" if is_antigol else
-            "INFINITY_BETS_STATUS_ODDS.txt" if is_infinity else
-            "TT_ELITE_STATUS_ODDS.txt" if is_tt_elite else
-            "KEDIKIM_STATUS_ODDS.txt" if is_kedikiim else
-            "CUPIS_TRADE_STATUS_ODDS.txt"
-        )
+                    for leg in legs:
+                        export_lines.append(
+                            f"{source_url} | {leg.get('event') or 'матч не распознан'} | "
+                            f"{leg.get('selection') or 'исход не распознан'} | "
+                            f"{leg.get('odds') or 'кэф не распознан'}"
+                        )
+            export_name = "TOKAREV_STATUS_ODDS.txt"
+        else:
+            for item in bets:
+                for leg in item.get("legs") or []:
+                    status = leg.get("reported_status")
+                    odds_label = leg.get("odds") or "не распознан"
+                    if status in status_labels:
+                        export_lines.append(status_export_line(item, leg, status, odds_label))
+                    elif is_antigol and leg.get("source_bet_id") is not None:
+                        export_lines.append(
+                            f"{leg.get('report_date') or item.get('report_date') or 'дата не указана'} | "
+                            f"{leg.get('category') or item.get('report_category') or 'раздел не указан'} | "
+                            f"#{leg.get('source_bet_id')} | статус не указан | {odds_label}"
+                        )
+                    else:
+                        event_label = leg.get("event") or "матч не распознан"
+                        selection_label = leg.get("selection") or "исход не распознан"
+                        export_lines.append(
+                            f"{event_label} | {selection_label} | {odds_label}"
+                        )
+            export_name = (
+                "ANTI_GOL_STATUS_ODDS.txt" if is_antigol else
+                "INFINITY_BETS_STATUS_ODDS.txt" if is_infinity else
+                "TT_ELITE_STATUS_ODDS.txt" if is_tt_elite else
+                "KEDIKIM_STATUS_ODDS.txt" if is_kedikiim else
+                "CUPIS_TRADE_STATUS_ODDS.txt"
+            )
         export_path = output.with_name(export_name)
         export_path.write_text(
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
