@@ -1239,6 +1239,9 @@ def _status_odds_missing_fields(record: dict) -> list[str]:
 def needs_review(record: dict) -> bool:
     legs = record.get("legs") or []
     if is_status_odds_only_source(record):
+        source = record.get("source_label") or record.get("source_chat_id") or ""
+        if get_channel_rule(source).get("parser_profile") == "tokarev_coupon":
+            return bool(record.get("review_needed_fields") or _status_odds_missing_fields(record))
         return bool(_status_odds_missing_fields(record))
     missing = any(not leg.get(field) for leg in legs for field in ("event", "selection", "odds"))
     warnings = any(leg.get("warnings") for leg in legs)
