@@ -2649,7 +2649,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 "MAKSON_PLUSUET_PICKS.txt" if is_makson_plussuet else "NA_STEP_AHEAD_PICKS.txt"
             )
         output.with_name(str(export_filename)).write_text(
-            "\\n\\n".join(export_lines).rstrip() + "\\n", encoding="utf-8"
+            "\n\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
         )
 
     if is_ameneli:
