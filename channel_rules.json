@@ -687,9 +687,9 @@
       "ticket_id_policy": "Use drawxmaster-<source_message_id> as the parent ticket identifier.",
       "deduplication_policy": "Key the express parent by channel + source post ID + ticket ID; key each child by channel + source post ID + ticket ID + leg number. Reimports update existing records.",
       "express_count_validation": "For each reviewed coupon, validate exactly three ordered legs against the three visible X selections and the displayed total coefficient. Future coupons use the leg count visible on the attached ticket.",
-      "total_odds_policy": "Keep the coupon coefficient printed on the ticket as author-reported total_odds. Do not substitute a recomputed value. Component leg odds are recorded individually.",
+      "total_odds_policy": "Keep the coupon coefficient printed on the ticket as author-reported total_odds. Preserve any product of component odds separately as calculated_total_odds; never replace the displayed coefficient. Post #142 displays 15.9286 while the visible leg product is 15.92865.",
       "training_examples": "training-examples/drawxmaster_2026-11-05.jsonl",
-      "rule_evidence": "Reviewed nine saved posts (#142–#150; Telegram source posts 185–193) against ticket images. Each image contains one three-leg express of X selections. Caption markers align left-to-right to the three legs. Every displayed total coefficient matches the product of the three displayed leg coefficients. Preserve nine parent expresses and 27 express-leg singles; ignore stakes. No independent parent marker is shown.",
+      "rule_evidence": "Manually reviewed nine saved posts (#142–#150; source IDs 185–193). Each image contains one three-leg express of X selections. Caption markers align left-to-right to the three legs. Eight displayed total coefficients match the leg products; #142 displays 15.9286 while its visible leg product is 15.92865, and both are preserved separately. Keep nine parent expresses and 27 express-leg singles; ignore stakes.",
       "export_filename": "DRAWXMASTER_PICKS.txt"
     }
   },
