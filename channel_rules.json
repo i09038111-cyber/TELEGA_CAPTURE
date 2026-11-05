@@ -652,6 +652,45 @@
       "rule_evidence": "Manual review and user-confirmed corrections of saved posts 13210–13249. Post 13222 is a 9-leg express; preserve every ordered leg. Post 13224 has explicit ✅ = WIN. Post 13228 uses 🅾️ = LOSS. Post 13249 is under 5.5 @1.65. The bookmaker acceptance banner is not an outcome. Profit amounts are excluded. User correction for #13222 confirms Porto ITB 1.5 @1.47 and Liverpool–Villarreal P1 by shots on target @1.23; retain team and statistic in the selection. User-confirmed #13222: Liverpool–Villarreal shots on target, P1 @1.23; Porto individual total over 1.5 @1.47. Distinct market and selection fields must both appear in TXT.",
       "market_policy": "Preserve market/statistic type and any named participant as structured market and selection fields. For export, include both when they differ. Examples: Liverpool–Villarreal, shots on target / P1; Porto individual total / over 1.5.",
       "reviewed_training_precedence": "Apply each reviewed training example after previous-record reuse and archived/gallery field corrections, so the latest confirmed example controls the final rebuilt fields."
+    },
+    "drawxmaster": {
+      "source": "@drawxmaster",
+      "aliases": [
+        "drawxmaster",
+        "Ставка на X"
+      ],
+      "parser_profile": "masterdraw_express_legs",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "event",
+        "selection",
+        "market_period",
+        "odds",
+        "reported_status",
+        "ticket_structure",
+        "source_message_id",
+        "leg_number"
+      ],
+      "stake_required": false,
+      "stake_policy": "Ignore stake amounts. Do not capture, export, learn, or copy a stake amount to express legs.",
+      "ticket_policy": "Preserve each express parent as one record and also emit every ordered leg as a separate single record. Never treat the component single as a separate original bet.",
+      "express_policy": "preserve_parent_and_numbered_legs",
+      "express_legs_as_singles": true,
+      "express_leg_stake_policy": "Do not copy the express stake to child singles; no child stake unless separately stated.",
+      "selection_policy": "A displayed X is a draw selection. Preserve the source's team pairing and exact leg odds; use the standard full-time draw market unless source evidence indicates another period.",
+      "status_policy": "Read check/cross emoji sequences from post text in leg order only when the marker count equals the leg count. Map ✅ to WIN and ❌ to LOSS. Keep parent express status empty when no separate parent marker is visible; do not infer/verify outcomes.",
+      "status_markers": {
+        "✅": "WIN",
+        "❌": "LOSS"
+      },
+      "status_alignment": "Map the caption's ordered status sequence to the attached coupon legs only when marker count equals extracted leg count; otherwise leave alignment unresolved and flag review.",
+      "ticket_id_policy": "Use drawxmaster-<source_message_id> as the parent ticket identifier.",
+      "deduplication_policy": "Key the express parent by channel + source post ID + ticket ID; key each child by channel + source post ID + ticket ID + leg number. Reimports update existing records.",
+      "express_count_validation": "For each reviewed coupon, validate exactly three ordered legs against the three visible X selections and the displayed total coefficient. Future coupons use the leg count visible on the attached ticket.",
+      "total_odds_policy": "Keep the coupon coefficient printed on the ticket as author-reported total_odds. Do not substitute a recomputed value. Component leg odds are recorded individually.",
+      "training_examples": "training-examples/drawxmaster_2026-11-05.jsonl",
+      "rule_evidence": "Reviewed nine saved posts (#142–#150; Telegram source posts 185–193) against ticket images. Each image contains one three-leg express of X selections. Caption markers align left-to-right to the three legs. Every displayed total coefficient matches the product of the three displayed leg coefficients. Preserve nine parent expresses and 27 express-leg singles; ignore stakes. No independent parent marker is shown.",
+      "export_filename": "DRAWXMASTER_PICKS.txt"
     }
   },
   "global_export_policy": {
