@@ -639,7 +639,7 @@
       },
       "status_policy": "Capture only explicit source-post status markers. ✅ means WIN; ❌ and 🅾️ mean LOSS, as confirmed by reviewed TOKAREV posts. «Прогноз принят/заключён» means bet accepted, not settled.",
       "odds_policy": "Use the exact coefficient attached to a selection or the displayed express total. Do not derive or round a missing express total.",
-      "export_policy": "When an explicit status is present, export only source URL, coefficient, and status. Without status, export source, event/selection and coefficient; do not infer a result.",
+      "export_policy": "When status is visible, export only source URL, coefficient, and status. Without status, include source, event, market, selection, and coefficient; if market and selection are separate, include both. Preserve the named participant in individual totals and the statistic type in statistical markets.",
       "filters": [
         "ignore_stake_amounts",
         "ignore_possible_payouts",
@@ -649,8 +649,8 @@
       "training_examples": "training-examples/tokarev_2026-11-04.jsonl",
       "export_file": "exports/TOKAREV_2026-11-04.txt",
       "source_link_template": "https://t.me/bettingbmb/{message_id}",
-      "rule_evidence": "Manual review and user-confirmed corrections of saved posts 13210–13249. Post 13222 is a 9-leg express; preserve every ordered leg. Post 13224 has explicit ✅ = WIN. Post 13228 uses 🅾️ = LOSS. Post 13249 is under 5.5 @1.65. The bookmaker acceptance banner is not an outcome. Profit amounts are excluded. User correction for #13222 confirms Porto ITB 1.5 @1.47 and Liverpool–Villarreal P1 by shots on target @1.23; retain team and statistic in the selection.",
-      "market_policy": "Preserve the full market/statistic type and the named participant in every selection. Do not reduce a team individual total to a generic total, or a statistic market (such as shots on target) to an ordinary match winner. Examples from #13222: ITB Porto 1.5; P1 by shots on target."
+      "rule_evidence": "Manual review and user-confirmed corrections of saved posts 13210–13249. Post 13222 is a 9-leg express; preserve every ordered leg. Post 13224 has explicit ✅ = WIN. Post 13228 uses 🅾️ = LOSS. Post 13249 is under 5.5 @1.65. The bookmaker acceptance banner is not an outcome. Profit amounts are excluded. User correction for #13222 confirms Porto ITB 1.5 @1.47 and Liverpool–Villarreal P1 by shots on target @1.23; retain team and statistic in the selection. User-confirmed #13222: Liverpool–Villarreal shots on target, P1 @1.23; Porto individual total over 1.5 @1.47. Distinct market and selection fields must both appear in TXT.",
+      "market_policy": "Preserve market/statistic type and any named participant as structured market and selection fields. For export, include both when they differ. Examples: Liverpool–Villarreal, shots on target / P1; Porto individual total / over 1.5."
     }
   },
   "global_export_policy": {
