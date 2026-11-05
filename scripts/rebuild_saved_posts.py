@@ -1594,12 +1594,6 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         "text": raw_value,
                         "raw": raw_value,
                     }
-        if is_tokarev:
-            # Current reviewed training is canonical for TOKAREV; it supersedes stale local gallery edits.
-            _apply_na_step_ahead_examples(
-                result, message_id, parse_blocks,
-                channel_rule.get("training_examples") or "training-examples/tokarev_2026-11-04.jsonl",
-            )
         if result.get("legs") and result.get("record_type") in {"unknown", "commentary"}:
             result["record_type"] = "tip_card" if len(result["legs"]) == 1 else "text_list"
         explicit_statuses = {leg.get("reported_status") for leg in result.get("legs") or []}
@@ -1844,6 +1838,14 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         warning for warning in leg.get("warnings", [])
                         if not warning.startswith("conflicting primary/alternate OCR odds:")
                     ]
+
+        if is_tokarev:
+            # Apply the reviewed TOKAREV example last so previous rebuilds and archived gallery edits
+            # cannot restore stale markets or drop a manually restored coupon leg.
+            _apply_na_step_ahead_examples(
+                result, message_id, parse_blocks,
+                channel_rule.get("training_examples") or "training-examples/tokarev_2026-11-04.jsonl",
+            )
 
         # Never infer a selection coefficient from stake and payout.
         if is_rvatbukov:
