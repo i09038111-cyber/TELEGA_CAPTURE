@@ -110,5 +110,5 @@ Training data: `training-examples/lucky_bets_parovoziki_2026-11-04.jsonl`. Expor
 - Use the Masterdraw format: preserve each express as a parent record and emit each ordered leg as a separate single record. Do not count an express leg as an originally published single.
 - The attached tickets show X (draw) selections. Record the displayed leg odds and the printed coupon coefficient. No stake amount is included.
 - Map the three caption markers to the three legs left to right only when counts match. Keep parent status empty because no independent parent marker is present; do not infer or externally verify outcomes.
-- Reviewed nine saved posts (#142–#150; Telegram source IDs 185–193): nine three-leg expresses and 27 child singles. All displayed coupon coefficients match the products of the three leg odds.
+- Reviewed nine saved posts (#142–#150; Telegram source IDs 185–193): nine three-leg expresses and 27 child singles. Eight displayed coupon coefficients match the products of the three leg odds. For #142, preserve the printed 15.9286 and separately record the visible-leg product 15.92865; never overwrite the printed value.
 - Training: `training-examples/drawxmaster_2026-11-05.jsonl`. Export: `DRAWXMASTER_PICKS.txt`.
