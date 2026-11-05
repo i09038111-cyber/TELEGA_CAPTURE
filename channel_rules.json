@@ -518,7 +518,8 @@
       "status_alignment": "Map a standalone caption line of status markers to the three ordered ticket legs only when its marker count equals the extracted leg count. Keep parent express status empty unless the source shows a separate parent marker.",
       "stake_policy": "Capture an amount only when explicitly shown. Never copy the combined express amount to a child leg.",
       "training_examples": "training-examples/masterdraw_2026-11-04.jsonl",
-      "export_file": "exports/MASTERDRAW_2026-11-04.txt"
+      "export_file": "exports/MASTERDRAW_2026-11-04.txt",
+      "status_odds_only_export": true
     },
     "ameneli_bets": {
       "source": "Ameneli Bets",
@@ -690,7 +691,8 @@
       "total_odds_policy": "Keep the coupon coefficient printed on the ticket as author-reported total_odds. Preserve any product of component odds separately as calculated_total_odds; never replace the displayed coefficient. Post #142 displays 15.9286 while the visible leg product is 15.92865.",
       "training_examples": "training-examples/drawxmaster_2026-11-05.jsonl",
       "rule_evidence": "Manually reviewed nine saved posts (#142–#150; source IDs 185–193). Each image contains one three-leg express of X selections. Caption markers align left-to-right to the three legs. Eight displayed total coefficients match the leg products; #142 displays 15.9286 while its visible leg product is 15.92865, and both are preserved separately. Keep nine parent expresses and 27 express-leg singles; ignore stakes.",
-      "export_filename": "DRAWXMASTER_PICKS.txt"
+      "export_filename": "DRAWXMASTER_PICKS.txt",
+      "status_odds_only_export": true
     }
   },
   "global_export_policy": {
