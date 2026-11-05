@@ -834,7 +834,7 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
             evidence["ocr_text"] = block_by_sha[source_sha].get("text")
         leg = {
             "event": row.get("event"), "participant": None, "competition": None,
-            "market": row.get("selection"), "selection": row.get("selection"),
+            "market": row.get("market") or row.get("selection"), "selection": row.get("selection"),
             "odds": _decimal(row.get("odds")), "live": False,
             "event_time_raw": None, "score_raw": None,
             "reported_status": status, "reported_status_marker": row.get("status_marker") if status else None,
@@ -2426,6 +2426,17 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         export_lines = []
         status_labels = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
         if is_tokarev:
+            def tokarev_market_selection(leg: dict) -> str:
+                market = leg.get("market")
+                selection = leg.get("selection")
+                if isinstance(market, dict):
+                    market = market.get("name") or market.get("value") or market.get("text")
+                market_text = str(market or "").strip()
+                selection_text = str(selection or "").strip()
+                if market_text and selection_text and market_text.casefold() != selection_text.casefold():
+                    return f"{market_text}: {selection_text}"
+                return selection_text or "исход не распознан"
+
             for item in bets:
                 legs = item.get("legs") or []
                 status = item.get("reported_status")
@@ -2436,7 +2447,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 elif item.get("ticket_structure") == "express":
                     legs_text = "; ".join(
                         f"{leg.get('event') or 'матч не распознан'}: "
-                        f"{leg.get('selection') or 'исход не распознан'} "
+                        f"{tokarev_market_selection(leg)} "
                         f"@{leg.get('odds') or 'кэф не распознан'}"
                         for leg in legs
                     )
@@ -2449,7 +2460,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     for leg in legs:
                         export_lines.append(
                             f"{source_url} | {leg.get('event') or 'матч не распознан'} | "
-                            f"{leg.get('selection') or 'исход не распознан'} | "
+                            f"{tokarev_market_selection(leg)} | "
                             f"{leg.get('odds') or 'кэф не распознан'}"
                         )
             export_name = "TOKAREV_STATUS_ODDS.txt"
