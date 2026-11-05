@@ -2638,6 +2638,41 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                             + f"{leg.get('odds') or 'кэф не указан'}{suffix}"
                         )
 
+        if is_masterdraw and channel_rule.get("status_odds_only_export"):
+            compact_singles = []
+            compact_expresses = []
+            for item in bets:
+                source_url = item.get("source_message_url") or (
+                    f"https://t.me/{str(source).lstrip('@')}/{item.get('source_message_id')}"
+                )
+                if item.get("ticket_structure") == "express":
+                    total_odds = item.get("total_odds")
+                    compact_expresses.append(
+                        f"{source_url} | Экспресс | @{total_odds or 'кэф не указан'} | статус не указан"
+                    )
+                    for index, child in enumerate(item.get("express_leg_singles") or [], 1):
+                        odds = child.get("odds")
+                        if not odds:
+                            continue
+                        status = child.get("reported_status") or child.get("author_status")
+                        detail = f"плечо {child.get('leg_number') or index}"
+                        line = f"{source_url} | {detail} | @{odds}"
+                        if status:
+                            line += f" | {status}"
+                        compact_singles.append(line)
+                else:
+                    for index, leg in enumerate(item.get("legs") or [], 1):
+                        odds = leg.get("odds")
+                        if not odds:
+                            continue
+                        detail = f"плечо {index}" if item.get("ticket_structure") == "express" else "одиночная ставка"
+                        line = f"{source_url} | {detail} | @{odds}"
+                        status = leg.get("reported_status") or leg.get("author_status")
+                        if status:
+                            line += f" | {status}"
+                        compact_singles.append(line)
+            single_lines = compact_singles
+            express_blocks = compact_expresses
         singles_header = (
             "ОДИНОЧКИ (включая плечи экспрессов)" if is_na_step_ahead or is_masterdraw
             else "ОДИНОЧНЫЕ СТАВКИ"
