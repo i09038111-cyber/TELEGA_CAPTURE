@@ -2439,8 +2439,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         for leg in legs
                     )
                     total = item.get("total_odds")
+                    total_label = f" @{total}" if total else ""
                     export_lines.append(
-                        f"{source_url} | Экспресс{f' @{total}' if total else ''} | {legs_text}"
+                        f"{source_url} | Экспресс{total_label} | {legs_text}"
                     )
                 else:
                     for leg in legs:
