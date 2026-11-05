@@ -2326,6 +2326,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     for leg in item["legs"]
                     for warning in leg.get("warnings") or []
                 )
+                if is_tokarev:
+                    missing.extend(item.get("review_needed_fields") or [])
                 item["review_needed"] = bool(missing or relevant_warnings)
                 if any("conflicting status markers" in warning.casefold()
                        for leg in item["legs"] for warning in (leg.get("warnings") or [])):
