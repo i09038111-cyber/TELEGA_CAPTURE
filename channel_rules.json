@@ -14,7 +14,10 @@
       ],
       "express_policy": "preserve_parent_and_legs",
       "link_outcome_updates": true,
-      "correction_archive_prefix": "solovyev_project"
+      "correction_archive_prefix": "solovyev_project",
+      "aliases": [
+        "-1001326889073"
+      ]
     },
     "rvatbukov": {
       "source": "@rvatbukov",
@@ -32,12 +35,16 @@
         "exclude_possible_winnings",
         "avoid_derived_odds"
       ],
-      "correction_archive_prefix": "rvatbukov"
+      "correction_archive_prefix": "rvatbukov",
+      "aliases": [
+        "-1001308213650"
+      ]
     },
     "panageabets": {
       "source": "@panageabets",
       "aliases": [
-        "d2anal"
+        "d2anal",
+        "-1001341778929"
       ],
       "parser_profile": "panagea",
       "result_mode": "full_bet_records",
@@ -74,6 +81,9 @@
         "event",
         "selection",
         "odds"
+      ],
+      "aliases": [
+        "-1004379676618"
       ]
     },
     "infinitybets": {
@@ -92,7 +102,10 @@
         "odds"
       ],
       "unsettled_fields": [],
-      "odds_caption_pattern": "за <decimal>"
+      "odds_caption_pattern": "за <decimal>",
+      "aliases": [
+        "-1001960916517"
+      ]
     },
     "tteliteseries": {
       "source": "@tt_eliteseries",
@@ -120,7 +133,10 @@
       "feedback_store": "learned-corrections/tteliteseries.jsonl",
       "feedback_policy": "persist_confirmed_fields_and_image_ocr_evidence_by_source_message_id",
       "rule_evidence": "reviewed screenshots and confirmed corrections",
-      "requires_review_when_odds_ambiguous": true
+      "requires_review_when_odds_ambiguous": true,
+      "aliases": [
+        "-1003992791375"
+      ]
     },
     "vseprosportvip": {
       "source": "@vseprosportvip",
@@ -132,12 +148,16 @@
         "odds"
       ],
       "ignore_result_markers": true,
-      "correction_archive_prefix": "vseprosportvip"
+      "correction_archive_prefix": "vseprosportvip",
+      "aliases": [
+        "-1001626250631"
+      ]
     },
     "vplyuse_alexpigarev": {
       "source": "@vplyuse_alexpigarev",
       "aliases": [
-        "vplyuse"
+        "vplyuse",
+        "-1001285514183"
       ],
       "parser_profile": "vplus",
       "result_mode": "singles_and_expresses",
@@ -152,7 +172,8 @@
     "kedikiim": {
       "source": "@kedikiim",
       "aliases": [
-        "kedikiimkm"
+        "kedikiimkm",
+        "-1001837522341"
       ],
       "parser_profile": "kedikiim",
       "result_mode": "full_bet_records",
@@ -169,7 +190,8 @@
     "goodzonbet": {
       "source": "Goodzon Bet",
       "aliases": [
-        "GoodzonBet"
+        "GoodzonBet",
+        "-1003266699676"
       ],
       "parser_profile": "goodzonbet",
       "result_mode": "status_odds_only_when_status_visible",
@@ -209,7 +231,8 @@
       "source": "MIDAS BET | Dota 2 & CS2",
       "aliases": [
         "MIDAS BET",
-        "mid as bet"
+        "mid as bet",
+        "-1003609035112"
       ],
       "parser_profile": "midasbet_esports",
       "result_mode": "status_odds_only_when_status_visible",
@@ -269,7 +292,8 @@
       "source": "@anti_gol",
       "aliases": [
         "АнтиГол",
-        "АнтиGол"
+        "АнтиGол",
+        "-1001769560306"
       ],
       "parser_profile": "antigol_daily_report",
       "result_mode": "status_odds_only_when_status_visible",
@@ -318,7 +342,8 @@
       "aliases": [
         "WinStreak",
         "WinStreak | Ставки на футбол",
-        "c/1759600109"
+        "c/1759600109",
+        "-1001759600109"
       ],
       "peer_id": 1759600109,
       "parser_profile": "winstreak_results",
@@ -356,7 +381,8 @@
       "aliases": [
         "На шаг впереди",
         "⚽ На шаг впереди 🏒",
-        "c/1154202342"
+        "c/1154202342",
+        "-1001154202342"
       ],
       "peer_id": 1154202342,
       "parser_profile": "na_step_ahead",
@@ -415,7 +441,8 @@
       "source": "МАКСОН ПЛЮСУЕТ",
       "aliases": [
         "Максон Плюсует",
-        "c/1490125220"
+        "c/1490125220",
+        "-1001490125220"
       ],
       "peer_id": 1490125220,
       "parser_profile": "makson_plussuet",
@@ -455,7 +482,8 @@
       "source": "LUCKY BETS - Паровозики",
       "aliases": [
         "LUCKY BETS - Паровозики",
-        "c/3300602690"
+        "c/3300602690",
+        "-1003300602690"
       ],
       "peer_id": 3300602690,
       "parser_profile": "lucky_bets_parovoziki",
@@ -489,7 +517,8 @@
       "source": "Мастерская Ничьих",
       "aliases": [
         "masterdraw",
-        "@masterdraw"
+        "@masterdraw",
+        "-1003616893750"
       ],
       "parser_profile": "masterdraw_express_legs",
       "result_mode": "full_bet_records",
@@ -525,7 +554,8 @@
       "source": "Ameneli Bets",
       "aliases": [
         "Ameneli Bets",
-        "c/1711631706"
+        "c/1711631706",
+        "-1001711631706"
       ],
       "peer_id": 1711631706,
       "parser_profile": "ameneli_bets",
@@ -568,7 +598,8 @@
       "aliases": [
         "Пан или Попан | Футбольные ничьи",
         "@panpopan",
-        "panpopan"
+        "panpopan",
+        "-1001870179081"
       ],
       "parser_profile": "panpopan_three_draw_express",
       "result_mode": "full_bet_records",
@@ -609,7 +640,8 @@
       "aliases": [
         "@bettingbmb",
         "bettingbmb",
-        "TOKAREV"
+        "TOKAREV",
+        "-1001859143210"
       ],
       "parser_profile": "tokarev_coupon",
       "result_mode": "status_odds_only_when_status_visible",
@@ -658,7 +690,8 @@
       "source": "@drawxmaster",
       "aliases": [
         "drawxmaster",
-        "Ставка на X"
+        "Ставка на X",
+        "-1003432047874"
       ],
       "parser_profile": "masterdraw_express_legs",
       "result_mode": "full_bet_records",
@@ -694,43 +727,271 @@
       "export_filename": "DRAWXMASTER_PICKS.txt",
       "status_odds_only_export": true
     },
-    "vip_room": {
-      "source": "VIP ROOM",
+    "hockey_bomond": {
+      "source": "Хоккейный Бомонд",
       "aliases": [
-        "VIP ROOM",
-        "Vip Room",
-        "c/2295132322"
+        "Хоккейный Бомонд",
+        "c/1186883866",
+        "-1001186883866"
       ],
-      "parser_profile": "vip_room_single",
-      "result_mode": "status_odds_only_when_status_visible",
+      "peer_id": 1186883866,
+      "parser_profile": "hockey_bomond",
+      "result_mode": "full_bet_records",
       "fields": [
-        "source_message_id",
+        "event",
+        "selection",
+        "odds",
+        "stake",
         "reported_status",
-        "odds"
+        "event_date",
+        "source_message_id",
+        "leg_number",
+        "ticket_structure"
       ],
       "stake_required": false,
-      "stake_policy": "Ignore stake, possible winnings, and all monetary amounts. Do not collect, store, train, or export them.",
-      "ticket_policy": "Each source post contains one single bookmaker coupon. Extract the event, selection, and odds from the pick card; never classify the card acceptance label as a settled outcome.",
+      "ticket_policy": "Каждый исходный пост с купоном — одна одиночная ставка; отдельные посты не объединять в экспресс. Если текст и OCR купона описывают один матч, объединить их в одну запись и не дублировать плечи.",
       "status_markers": {
         "✅": "WIN",
         "❌": "LOSS"
       },
-      "status_policy": "Use only explicit green check or red cross in Telegram caption as settled status. The bookmaker label «Принята» means accepted and is not a result. If the caption has no result marker, leave status null and keep event and selection.",
-      "settled_fields": [
+      "status_policy": "Capture only explicit post status markers or a settled-ticket label. A displayed possible payout (including stake-to-payout amounts) is not proof of settlement and must not populate reported_status. Keep externally verified outcomes and scores separately from the author's reported status. When no explicit post status exists, reported_status remains null.",
+      "source_link_template": "https://t.me/c/1186883866/{message_id}",
+      "training_examples": "training-examples/hockey_bomond_2026-11-05.jsonl",
+      "rule_evidence": "Ручная сверка сохранённых постов 3140, 3154, 3160, 3177, 3184, 3189 и 3207. Семь одиночных ставок; статусы и OCR купонов проверены по изображениям."
+    },
+    "kflg_kefology": {
+      "source": "KFLG | Кэфология",
+      "aliases": [
+        "KFLG",
+        "Кэфология",
+        "@kefolog",
+        "-1002221674905"
+      ],
+      "parser_profile": "kflg_kefology",
+      "result_mode": "status_odds_only_when_status_visible",
+      "fields": [
         "source_message_id",
         "odds",
-        "reported_status"
+        "reported_status",
+        "event",
+        "selection"
       ],
-      "unsettled_fields": [
+      "stake_required": false,
+      "status_markers": {
+        "✅": "WIN",
+        "✅️": "WIN",
+        "❌": "LOSS"
+      },
+      "odds_strategy": "caption_coefficient_then_reviewed_selection",
+      "stake_policy": "Do not export the author's flat stake or flat profit amounts.",
+      "status_policy": "Use only explicit ✅/❌ author markers. If absent, leave status empty and export the full bet.",
+      "rule_evidence": "Nine manually reviewed saved posts #1316–#1324. Eight have explicit result markers; #1321 has no result marker. Single picks; status-visible TXT keeps Telegram post ID, coefficient and status; unmarked post remains a full bet.",
+      "training_examples": "training-examples/kflg_kefology_2026-11-06.jsonl"
+    },
+    "svbet_esports": {
+      "source": "SV bet",
+      "aliases": [
+        "SVBet_Esports",
+        "@SVBet_Esports",
+        "SV bet",
+        "-1002442890395"
+      ],
+      "parser_profile": "svbet_esports",
+      "result_mode": "status_odds_only_when_status_visible",
+      "fields": [
         "source_message_id",
         "event",
         "selection",
-        "odds"
+        "odds",
+        "reported_status"
       ],
-      "export_policy": "When an explicit status is present, export Telegram post ID, odds and status. When status is absent, retain full event and selection with odds.",
+      "stake_required": false,
+      "status_markers": {
+        "✅": "WIN",
+        "❌": "LOSS",
+        "🔄": "VOID"
+      },
+      "ticket_policy": "Treat each numbered pick as an independent single. Multiple picks in one post stay separate; never combine them into an express.",
+      "odds_strategy": "Use the coefficient stated in the caption; ignore unrelated displayed limits and possible payouts.",
+      "stake_policy": "Do not export flat stake amounts or flat profit amounts.",
+      "status_policy": "✅ is WIN, ❌ is LOSS, and 🔄 is VOID. For post #2225, Aurora won the series 2:0 and map 3 was not played.",
+      "rule_evidence": "Seven reviewed Saved Messages posts #2224–#2230 contain eight independent CS2 picks. Seven picks have explicit ✅/❌ statuses; pick #2225 has 🔄 and remains unsettled. Post #2229 contains two separate singles.",
+      "training_examples": "training-examples/sv_bet_esports_2026-11-06.jsonl"
+    },
+    "best_sports_witch": {
+      "source": "𝔹𝔼𝕊𝕋 𝕊ℙ𝕆ℝ𝕋𝕊 𝕎𝕀𝕋ℂℍ",
+      "aliases": [
+        "𝔹𝔼𝕊𝕋 𝕊ℙ𝕆ℝ𝕋𝕊 𝕎𝕀𝕋ℂℍ",
+        "BEST SPORTS WITCH",
+        "Best Sports Witch",
+        "@chanelsportbest",
+        "-1002087907309"
+      ],
+      "peer_id": -1002087907309,
+      "parser_profile": "best_sports_witch",
+      "result_mode": "status_odds_only_when_status_visible",
+      "fields": [
+        "source_message_id",
+        "event",
+        "selection",
+        "odds",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "status_markers": {
+        "✅": "WIN",
+        "❌": "LOSS",
+        "♻": "REFUND"
+      },
+      "ticket_policy": "Each pick is an independent single. If one post contains separate coupon screenshots, keep each pick as a separate single; never combine them into an express.",
+      "odds_strategy": "Use the odds printed on the coupon. Ignore stake, possible payout, live score, and bookmaker acceptance status.",
+      "stake_policy": "Do not export stakes or possible payouts.",
+      "status_policy": "Only caption markers ✅✅✅, ❌❌❌, or ♻♻♻ are settlement statuses: WIN, LOSS, or REFUND. A dashed ➖➖➖ line is a separator and means no status. The coupon label Принята is not a settled result. If status is absent, preserve the full pick.",
+      "rule_evidence": "Manually reviewed 15 Saved Messages posts #16278–#16298 (including gaps) and 16 coupon picks. Post #16288 contains two separate coupon screenshots. Caption markers are aligned to their pick; coupon text Принята is only bookmaker acceptance.",
+      "training_examples": "training-examples/best_sports_witch_2026-11-06.jsonl"
+    },
+    "bankir_best_express_status": {
+      "source": "BANKIR_BEST⚡️Закрытый канал",
+      "aliases": [
+        "BANKIR_BEST",
+        "@bankir_best",
+        "BANKIR_BEST⚡️Закрытый канал",
+        "-1002170076244"
+      ],
+      "peer_id": -1002170076244,
+      "parser_profile": "bankir_best_express_status",
+      "result_mode": "status_odds_only_when_status_visible",
+      "fields": [
+        "source_message_id",
+        "ticket_number",
+        "ticket_structure",
+        "total_odds",
+        "reported_status",
+        "legs"
+      ],
+      "stake_required": false,
+      "express_legs_as_singles": false,
+      "status_markers": {
+        "✅": "WIN",
+        "❎": "LOSS",
+        "❌": "LOSS",
+        "♻️": "REFUND",
+        "♻": "REFUND"
+      },
+      "ticket_policy": "Keep one bookmaker coupon as one parent record with its ordered legs. Do not emit express legs as individually staked singles. Later posts repeating the same coupon number are settlements, not new coupons.",
+      "ticket_id_policy": "Store the Telegram source_message_id separately from the channel/bookmaker coupon number shown in the image.",
+      "odds_strategy": "Use the express combined coefficient or single coupon coefficient shown on the coupon. Ignore flat stake units, stake amounts, and possible payouts.",
+      "stake_policy": "Do not export 1 ФЛЕТ, stake amounts, flat profit, or possible payout.",
+      "status_policy": "Caption ✅ means WIN, ❎ or ❌ means LOSS, and ♻️ means REFUND. Repeated identical markers are one status. Do not infer settlement from a live score, bookmaker acceptance label, payout, or narrative recap.",
+      "period_policy": "Include a bet according to the placement date printed on its coupon, not the match date or the Telegram publication date. The four coupons dated 18.10 are outside the 19–31.10 import period.",
+      "settlement_policy": "Link later result posts to the existing bet by coupon number; do not create a second bet record.",
+      "returned_leg_odds_policy": "For a coupon with a returned leg, use the final coefficient displayed on the settled coupon for the result/export and retain the original pre-settlement coefficient separately.",
+      "rule_evidence": "Reviewed 113 direct channel posts from 19–31 October 2026 and linked result reposts by coupon number. Four coupons placed on 18.10 are excluded. The period contains 68 express coupons and 6 singles. Eleven express coupons have a final coefficient adjusted after a returned leg; original and settled coefficients are preserved separately. Telegram message IDs and coupon IDs are distinct.",
+      "training_examples": "training-examples/bankir_best_2026-11-06.jsonl"
+    },
+    "prognozysegodnya_match_date": {
+      "source": "Прогнозы на спорт [сегодня] | Точные ставки",
+      "aliases": [
+        "@prognozysegodnya",
+        "prognozysegodnya",
+        "Прогнозы на спорт [сегодня] | Точные ставки"
+      ],
+      "parser_profile": "prognozysegodnya_match_date",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "event",
+        "selection",
+        "odds",
+        "reported_status",
+        "source_message_id",
+        "event_date"
+      ],
+      "stake_required": false,
+      "ticket_policy": "Each article post with one explicit final recommendation is a single bet. Multiple items in a roundup are linked to their detailed source posts and not counted twice.",
+      "period_policy": "Select posts by the match date in the post heading, not Telegram publication date. Include match dates from 2026-10-19 through 2026-10-31 inclusive.",
+      "selection_policy": "Read the recommendation and coefficient from the closing line marked Ставка на матч or Прогноз на матч. Do not extract selections from analysis paragraphs.",
+      "status_policy": "The reviewed posts show no explicit result statuses. Keep reported_status empty; never infer a result.",
+      "deduplication_policy": "The 25 October three-pick roundup in post 1312 repeats detailed picks in posts 1297-1299; retain those source references but do not create duplicate bets.",
+      "rule_evidence": "Reviewed 55 saved posts dated by match headings in 19-31 October 2026. Generic rebuild omitted six explicit recommendation posts and classified 13 valid recommendation posts as text_list. A three-item roundup repeats the detailed picks from posts 1297-1299.",
+      "training_examples": "training-examples/prognozysegodnya_match_date_2026-10-19_2026-10-31.jsonl"
+    },
+    "morskoy": {
+      "aliases": [
+        "Морской",
+        "Morskoy",
+        "c/2059967080",
+        "-1002059967080"
+      ],
+      "parser_profile": "morskoy_forecast",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "source_message_id",
+        "event",
+        "selection",
+        "odds",
+        "event_date",
+        "ticket_structure",
+        "total_odds",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "ticket_policy": "Each source post is one single pick except source post 10918, which is one express with two ordered legs and one combined coefficient. Keep the express parent only; do not emit child singles. Never extract stake or possible payout.",
+      "express_legs_as_singles": false,
+      "status_policy": "The ticket label 'Принята' means accepted/placed, not settled. Leave reported_status null unless an explicit outcome marker is present in a later source post. Never infer outcomes.",
+      "training_examples": "training-examples/morskoy_2026-11-07.jsonl",
+      "rule_evidence": "Manually reviewed 13 saved posts from channel peer -1002059967080 dated 2026-10-19 through 2026-10-31. Captions state the picks; attached tickets confirm event, selection, and odds. Post 10918 has two ordered express legs. Stake and possible payout are intentionally omitted.",
+      "deduplication_policy": "Key each parent record by channel plus source Telegram post ID. Re-imports do not create duplicate bets."
+    },
+    "podzemskiy": {
+      "aliases": [
+        "Podzemskiy",
+        "PODZEMSKIY 🏀",
+        "c/1325735474",
+        "-1001325735474"
+      ],
+      "parser_profile": "podzemskiy_nba_single",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "source_message_id",
+        "event",
+        "competition",
+        "selection",
+        "odds",
+        "ticket_structure",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "ticket_policy": "Each reviewed post is one single bet. Keep only the explicit pick, odds, source Telegram post ID and explicit author outcome. Never read stake, payout, possible winnings, ticket amount or return amount as a pick or coefficient.",
+      "express_legs_as_singles": false,
+      "status_policy": "Capture only explicit outcome markers and result scores in the source post. Ticket labels such as 'В игре' are not settlement. If no explicit settled outcome is shown, leave status null.",
+      "training_examples": "training-examples/podzemskiy_2026-11-07.jsonl",
+      "rule_evidence": "Five manually reviewed post records (IDs 11023, 11027, 11034, 11060, 11074). User-confirmed corrections are applied to 11034 and 11060. Amounts and possible winnings are excluded. Post 11027 has no settled outcome marker and keeps null status.",
+      "deduplication_policy": "Key each bet by channel plus source Telegram post ID; re-imports do not create duplicates."
+    },
+    "vip_room": {
+      "aliases": [
+        "VIP ROOM",
+        "Vip Room",
+        "c/2295132322",
+        "-1002295132322"
+      ],
+      "parser_profile": "vip_room_account2_single",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "source_message_id",
+        "event",
+        "selection",
+        "odds",
+        "ticket_structure",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "ticket_policy": "One single bookmaker coupon per source post. Extract the event, selection and odds from the lower pick card. Ignore stake, possible winnings, coupon number and all monetary amounts.",
+      "express_legs_as_singles": false,
+      "status_policy": "Only a green check or red cross in the Telegram post caption is a settled result. The bookmaker card label Принята means accepted and is not an outcome. If the post caption has no explicit result marker, keep status null and retain the complete event and selection.",
       "training_examples": "training-examples/vip_room_2026-11-07.jsonl",
-      "source_link_template": "https://t.me/c/2295132322/{message_id}",
-      "rule_evidence": "Manually reviewed all 38 saved posts from VIP ROOM on the second Telegram account. 35 captions have explicit WIN/LOSS markers. Posts 4551, 4552 and 4566 have no result marker and keep null status. All stakes and possible payouts are excluded."
+      "rule_evidence": "38 manually reviewed VIP ROOM posts from the second Telegram account. 35 captions have explicit WIN/LOSS icons; posts 4551, 4552 and 4566 have no result marker and keep null status. Six cards omitted by the generic parser were restored from review. All monetary fields are excluded.",
+      "deduplication_policy": "One record per channel plus Telegram source post ID; imports do not create duplicate bets."
     }
   },
   "global_export_policy": {
