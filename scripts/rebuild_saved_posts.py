@@ -1347,6 +1347,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_tokarev = parser_profile == "tokarev_coupon"
     is_makson_plussuet = parser_profile == "makson_plussuet"
     is_kedikiim = parser_profile == "kedikiim"
+    is_vip_room_single = parser_profile == "vip_room_single"
     is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
     grouped: dict[int, dict] = {}
     review_state_path = review_state_path or posts_path.with_name("review_state.json")
@@ -1433,11 +1434,19 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_ameneli_text_picks(result, item["texts"], message_id)
         if is_panpopan:
             _apply_panpopan_three_draw_express(result, item["texts"], parse_blocks, message_id)
-        if is_na_step_ahead or is_makson_plussuet or is_lucky_bets or is_masterdraw or is_ameneli or is_tokarev:
+        if is_na_step_ahead or is_makson_plussuet or is_lucky_bets or is_masterdraw or is_ameneli or is_tokarev or is_vip_room_single:
             _apply_na_step_ahead_examples(
                 result, message_id, parse_blocks,
                 channel_rule.get("training_examples") or "training-examples/na_step_ahead_2026-11-03.jsonl",
             )
+        if is_vip_room_single:
+            for money_field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
+                result.pop(money_field, None)
+                (result.get("evidence") or {}).pop(money_field, None)
+            for leg in result.get("legs") or []:
+                for money_field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
+                    leg.pop(money_field, None)
+                    (leg.get("evidence") or {}).pop(money_field, None)
         if is_tokarev:
             # TOKAREV's stake/payout fields are never collected or exported.
             for field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
