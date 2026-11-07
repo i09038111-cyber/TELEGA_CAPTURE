@@ -693,6 +693,44 @@
       "rule_evidence": "Manually reviewed nine saved posts (#142–#150; source IDs 185–193). Each image contains one three-leg express of X selections. Caption markers align left-to-right to the three legs. Eight displayed total coefficients match the leg products; #142 displays 15.9286 while its visible leg product is 15.92865, and both are preserved separately. Keep nine parent expresses and 27 express-leg singles; ignore stakes.",
       "export_filename": "DRAWXMASTER_PICKS.txt",
       "status_odds_only_export": true
+    },
+    "vip_room": {
+      "source": "VIP ROOM",
+      "aliases": [
+        "VIP ROOM",
+        "Vip Room",
+        "c/2295132322"
+      ],
+      "parser_profile": "vip_room_single",
+      "result_mode": "status_odds_only_when_status_visible",
+      "fields": [
+        "source_message_id",
+        "reported_status",
+        "odds"
+      ],
+      "stake_required": false,
+      "stake_policy": "Ignore stake, possible winnings, and all monetary amounts. Do not collect, store, train, or export them.",
+      "ticket_policy": "Each source post contains one single bookmaker coupon. Extract the event, selection, and odds from the pick card; never classify the card acceptance label as a settled outcome.",
+      "status_markers": {
+        "✅": "WIN",
+        "❌": "LOSS"
+      },
+      "status_policy": "Use only explicit green check or red cross in Telegram caption as settled status. The bookmaker label «Принята» means accepted and is not a result. If the caption has no result marker, leave status null and keep event and selection.",
+      "settled_fields": [
+        "source_message_id",
+        "odds",
+        "reported_status"
+      ],
+      "unsettled_fields": [
+        "source_message_id",
+        "event",
+        "selection",
+        "odds"
+      ],
+      "export_policy": "When an explicit status is present, export Telegram post ID, odds and status. When status is absent, retain full event and selection with odds.",
+      "training_examples": "training-examples/vip_room_2026-11-07.jsonl",
+      "source_link_template": "https://t.me/c/2295132322/{message_id}",
+      "rule_evidence": "Manually reviewed all 38 saved posts from VIP ROOM on the second Telegram account. 35 captions have explicit WIN/LOSS markers. Posts 4551, 4552 and 4566 have no result marker and keep null status. All stakes and possible payouts are excluded."
     }
   },
   "global_export_policy": {
