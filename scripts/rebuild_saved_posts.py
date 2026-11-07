@@ -1320,6 +1320,58 @@ def classify_ticket_structure(texts: list[str], blocks: list[dict], result: dict
     return "unknown", "multiple selections without reliable coupon-structure evidence"
 
 
+def _apply_vip_room_reviewed_examples(results: list[dict], grouped: dict, channel_rule: dict, source: str) -> list[dict]:
+    """Replace VIP ROOM records with reviewed picks and restore OCR-dropped single coupons."""
+    examples_path = Path(__file__).resolve().parents[1] / str(
+        channel_rule.get("training_examples") or "training-examples/vip_room_2026-11-07.jsonl"
+    )
+    try:
+        examples = [json.loads(line) for line in examples_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    except OSError:
+        return results
+    reviewed = []
+    template = channel_rule.get("source_link_template") or "https://t.me/c/2295132322/{message_id}"
+    for example in examples:
+        message_id = int(example["source_message_id"])
+        item = grouped.get(message_id, {})
+        media_sha = next(iter(example.get("media_sha256") or []), None)
+        block = next((b for b in (item.get("blocks") or {}).values() if b.get("media_sha") == media_sha), {})
+        status = example.get("reported_status")
+        marker = example.get("reported_status_marker")
+        legs = []
+        for leg in example.get("legs") or []:
+            legs.append({
+                "event": leg.get("event"), "participant": None, "competition": leg.get("competition"),
+                "market": leg.get("market"), "selection": leg.get("selection"), "odds": leg.get("odds"),
+                "live": bool(leg.get("live")), "event_time_raw": None, "score_raw": None,
+                "reported_status": status, "reported_status_marker": marker, "stake": None,
+                "evidence": {
+                    "event": {"source": "reviewed_channel_training_example", "source_message_id": message_id, "media_sha": media_sha},
+                    "market": {"source": "reviewed_channel_training_example", "source_message_id": message_id, "media_sha": media_sha},
+                    "odds": {"source": "reviewed_channel_training_example", "source_message_id": message_id, "media_sha": media_sha},
+                },
+                "warnings": [],
+            })
+        text = "Manually reviewed VIP ROOM post; explicit caption result only. Stake and payout amounts excluded."
+        reviewed.append({
+            "source_chat_id": source, "source_message_id": message_id, "source_revision_id": None,
+            "record_type": "bookmaker_slip", "legs": legs, "stake": None, "total_odds": None,
+            "bookmaker": None, "cashout_offer": False, "reported_status": status,
+            "reported_status_marker": marker,
+            "reported_outcomes": ([{"line_index": 1, "text": marker, "reported_status": status,
+                                    "evidence": [marker], "warning": None, "source": "telegram_text",
+                                    "media_sha": None}] if status else []),
+            "ticket_structure": "single", "ticket_structure_evidence": "Reviewed as one single coupon per source post",
+            "review_needed": False, "review_needed_fields": [],
+            "source_label": source, "source_message_url": template.format(message_id=message_id),
+            "source_texts": list(item.get("texts") or []), "source_images": [],
+            "ocr": ([{"media_sha": media_sha, "ocr_engine": "saved_posts_ocr",
+                      "ocr_version": "saved-posts-rebuild-v1", "confidence": block.get("confidence")}] if media_sha else []),
+            "source_message_count": 1, "evidence": {"text": text}, "warnings": [],
+        })
+    return reviewed
+
+
 def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             corrections_path: Path | list[Path] | None, source: str,
             review_state_path: Path | None = None) -> dict:
@@ -2165,6 +2217,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for index, leg in enumerate(result.get("legs") or [], 1)
             ]
         results.append(result)
+
+    if is_vip_room_single:
+        results = _apply_vip_room_reviewed_examples(results, grouped, channel_rule, source)
 
     learned_aliases = learn_reviewed_aliases(corrections, raw_legs_by_id)
     learned_aliases_applied = apply_reviewed_aliases(results, learned_aliases)
