@@ -1440,6 +1440,78 @@ def _apply_prognozysegodnya_profile(result: dict, texts: list[str], message_id: 
     result["ticket_structure_evidence"] = "Channel profile: explicit final recommendation and coefficient; status not present"
 
 
+def _apply_faktor_reviewed_examples(results: list[dict], grouped: dict[int, dict], channel_rule: dict, source: str) -> list[dict]:
+    """Use reviewed Faktor singles as authoritative records, including multi-coupon posts."""
+    examples_path = Path(__file__).resolve().parents[1] / str(
+        channel_rule.get("training_examples") or "training-examples/faktor_2026-11-07.jsonl"
+    )
+    try:
+        examples = [json.loads(line) for line in examples_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    except OSError:
+        return results
+    template = channel_rule.get("source_link_template") or "https://t.me/c/2282158065/{message_id}"
+    output = []
+    for example in examples:
+        message_id = int(example["source_message_id"])
+        pick_index = int(example.get("pick_index") or 1)
+        item = grouped.get(message_id, {})
+        media_shas = example.get("media_sha256") or []
+        legs = []
+        for example_leg in example.get("legs") or []:
+            media_sha = next(iter(media_shas), None)
+            legs.append({
+                "leg_number": pick_index,
+                "event": example_leg.get("event"),
+                "participant": None,
+                "competition": None,
+                "market": example_leg.get("market"),
+                "selection": example_leg.get("selection"),
+                "odds": example_leg.get("odds"),
+                "live": False,
+                "event_time_raw": None,
+                "score_raw": None,
+                "reported_status": None,
+                "reported_status_marker": None,
+                "stake": None,
+                "evidence": {
+                    "event": {"source": "reviewed_channel_training_example", "source_message_id": message_id, "media_sha": media_sha},
+                    "market": {"source": "reviewed_channel_training_example", "source_message_id": message_id, "media_sha": media_sha},
+                    "odds": {"source": "reviewed_channel_training_example", "source_message_id": message_id, "media_sha": media_sha},
+                },
+                "warnings": [],
+            })
+        output.append({
+            "source_chat_id": source,
+            "source_message_id": message_id,
+            "source_revision_id": None,
+            "record_type": "bookmaker_slip",
+            "legs": legs,
+            "stake": None,
+            "total_odds": None,
+            "bookmaker": None,
+            "cashout_offer": False,
+            "reported_status": None,
+            "reported_status_marker": None,
+            "reported_outcomes": [],
+            "ticket_structure": "single",
+            "ticket_structure_evidence": "Reviewed as an independent single coupon",
+            "ticket_id": None,
+            "pick_index": pick_index,
+            "review_needed": False,
+            "review_needed_fields": [],
+            "source_label": source,
+            "source_message_url": template.format(message_id=message_id),
+            "source_texts": [],
+            "source_images": [],
+            "ocr": [{"media_sha": sha, "ocr_engine": "saved_posts_ocr", "ocr_version": "saved-posts-rebuild-v1"}
+                    for sha in media_shas],
+            "source_message_count": 1,
+            "evidence": {"text": (example.get("evidence") or {}).get("text", "Manually reviewed single pick; status absent and monetary amounts omitted.")},
+            "warnings": [],
+        })
+    return output
+
+
 def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             corrections_path: Path | list[Path] | None, source: str,
             review_state_path: Path | None = None) -> dict:
@@ -1468,6 +1540,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_tokarev = parser_profile == "tokarev_coupon"
     is_makson_plussuet = parser_profile == "makson_plussuet"
     is_kedikiim = parser_profile == "kedikiim"
+    is_faktor_article_singles = parser_profile == "faktor_article_singles"
     is_prognozysegodnya = parser_profile == "prognozysegodnya_match_date"
     is_svbet_esports = parser_profile == "svbet_esports"
     is_vip_room_account2_single = parser_profile == "vip_room_account2_single"
@@ -2338,6 +2411,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     leg.pop(money_field, None)
                     (leg.get("evidence") or {}).pop(money_field, None)
         results.append(result)
+
+    if is_faktor_article_singles:
+        results = _apply_faktor_reviewed_examples(results, grouped, channel_rule, source)
 
     learned_aliases = learn_reviewed_aliases(corrections, raw_legs_by_id)
     learned_aliases_applied = apply_reviewed_aliases(results, learned_aliases)
