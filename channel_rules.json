@@ -992,6 +992,43 @@
       "training_examples": "training-examples/vip_room_2026-11-07.jsonl",
       "rule_evidence": "38 manually reviewed VIP ROOM posts from the second Telegram account. 35 captions have explicit WIN/LOSS icons; posts 4551, 4552 and 4566 have no result marker and keep null status. Six cards omitted by the generic parser were restored from review. All monetary fields are excluded.",
       "deduplication_policy": "One record per channel plus Telegram source post ID; imports do not create duplicate bets."
+    },
+    "faktor": {
+      "source": "Фактор",
+      "aliases": [
+        "Фактор",
+        "c/2282158065",
+        "-1002282158065"
+      ],
+      "peer_id": 2282158065,
+      "parser_profile": "faktor_article_singles",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "source_message_id",
+        "pick_index",
+        "event",
+        "market",
+        "selection",
+        "odds",
+        "ticket_structure",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "ticket_policy": "Each recommendation in the final «Ставлю» line is one independent single. If a post contains multiple coupons marked «Одинар», emit a separate bet for each; do not combine them into an express.",
+      "selection_source": "Use the final recommendation line beginning «Ставлю» or equivalent. Do not treat analysis prose or bookmaker-card navigation as picks.",
+      "odds_policy": "Use the coefficient explicitly attached to the recommendation; a clear bookmaker coupon may confirm it. Never derive odds from stake or payout.",
+      "stake_policy": "Ignore stake, possible payout, promo bonuses, and all other monetary amounts.",
+      "status_markers": {
+        "✅": "WIN",
+        "❌": "LOSS",
+        "♻️": "REFUND"
+      },
+      "status_policy": "Capture only an explicit settled-result marker in the source caption. The bookmaker label «Принята» is acceptance, not settlement. If no result marker is present, leave author status null; do not infer or externally verify outcomes.",
+      "export_policy": "When status is absent, retain Telegram post ID, event, full selection, and odds. Export each pick from a multi-coupon post as a separate line.",
+      "training_examples": "training-examples/faktor_2026-11-07.jsonl",
+      "source_link_template": "https://t.me/c/2282158065/{message_id}",
+      "deduplication_policy": "Key each single by channel + Telegram source post ID + pick index. Reimports do not create duplicates.",
+      "rule_evidence": "Manually reviewed 12 saved posts (IDs 6701, 6730, 6743, 6759, 6772, 6787, 6799, 6808, 6828, 6845, 6866, 6885) and 13 single coupons. Post 6787 contains two independent singles. No settled result markers appear in the captions; bookmaker «Принята» labels are not outcomes. Stakes, payouts, and promo bonuses are excluded."
     }
   },
   "global_export_policy": {
