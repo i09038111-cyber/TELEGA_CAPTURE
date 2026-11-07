@@ -15,8 +15,71 @@ from telega_capture.parser import parse_message
 from telega_capture.channel_rules import get_channel_rule, normalize_source
 
 
-MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌"}
+MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌", "VOID": "🔄"}
 REUSABLE_FIELDS = ("event", "selection", "odds", "stake", "event_time_raw")
+
+def _apply_svbet_reviewed_examples(result: dict, message_id: int, examples_path: str | None) -> None:
+    """Use manually reviewed SV bet selections; a rotate marker is not a settlement."""
+    path = Path(examples_path or "training-examples/sv_bet_esports_2026-11-06.jsonl")
+    if not path.is_absolute():
+        path = Path(__file__).resolve().parents[1] / path
+    if not path.is_file():
+        return
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        example = json.loads(line)
+        if int(example.get("source_message_id", -1)) == int(message_id):
+            rows.append(example)
+    if not rows:
+        return
+    rows.sort(key=lambda row: int(row.get("leg_index", 0)))
+    legs = []
+    for index, row in enumerate(rows, 1):
+        fields = row.get("fields") or {}
+        status = fields.get("reported_status")
+        if status not in {"WIN", "LOSS", "VOID"}:
+            status = None
+        evidence_text = (row.get("evidence") or {}).get("text", "Reviewed SV bet caption and screenshot")
+        evidence = {
+            name: {"source": "reviewed_channel_training_example", "source_message_id": message_id,
+                   "text": evidence_text}
+            for name in ("event", "selection", "odds")
+        }
+        leg = {
+            "event": fields.get("event"),
+            "selection": fields.get("selection"),
+            "odds": str(fields.get("odds")) if fields.get("odds") is not None else None,
+            "reported_status": status,
+            "reported_status_marker": MARKERS.get(status) if status else None,
+            "author_status": status,
+            "stake": None,
+            "leg_number": index,
+            "series_score": fields.get("series_score"),
+            "verification_note": fields.get("verification_note"),
+            "evidence": evidence,
+            "warnings": [],
+            "reviewed": True,
+        }
+        if status:
+            leg["evidence"]["reported_status"] = {
+                "source": "reviewed_channel_training_example",
+                "source_message_id": message_id,
+                "text": evidence_text,
+            }
+        legs.append(leg)
+    result["legs"] = legs
+    result["ticket_structure"] = "independent_singles" if len(legs) > 1 else "single"
+    result["ticket_structure_evidence"] = "Reviewed SV bet examples; each numbered pick is a separate single"
+    result["record_type"] = "tip_card"
+    result["stake"] = None
+    result["total_odds"] = None
+    result["reported_status"] = None
+    result["review_needed_fields"] = []
+    result["review_needed"] = False
+    (result.get("evidence") or {}).pop("stake", None)
+
 
 
 def _apply_midasbet_status_odds(result: dict, texts: list[str]) -> None:
@@ -879,7 +942,7 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
                   "bonus_multiplier", "initial_bonus_multiplier",
                   "settlement_bonus_multiplier", "calculated_base_total_odds",
                   "settlement_total_odds", "settlement_total_odds_type",
-                  "bonus_evidence", "settlement_source_message_id", "ticket_ids",
+                  "bonus_evidence", "settlement_source_message_id", "ticket_ids", "coupon_number",
                   "coupon_count", "record_key_template", "review_flag", "note"):
         if field in example:
             result[field] = example[field]
@@ -1320,56 +1383,61 @@ def classify_ticket_structure(texts: list[str], blocks: list[dict], result: dict
     return "unknown", "multiple selections without reliable coupon-structure evidence"
 
 
-def _apply_vip_room_reviewed_examples(results: list[dict], grouped: dict, channel_rule: dict, source: str) -> list[dict]:
-    """Replace VIP ROOM records with reviewed picks and restore OCR-dropped single coupons."""
-    examples_path = Path(__file__).resolve().parents[1] / str(
-        channel_rule.get("training_examples") or "training-examples/vip_room_2026-11-07.jsonl"
-    )
-    try:
-        examples = [json.loads(line) for line in examples_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    except OSError:
-        return results
-    reviewed = []
-    template = channel_rule.get("source_link_template") or "https://t.me/c/2295132322/{message_id}"
-    for example in examples:
-        message_id = int(example["source_message_id"])
-        item = grouped.get(message_id, {})
-        media_sha = next(iter(example.get("media_sha256") or []), None)
-        block = next((b for b in (item.get("blocks") or {}).values() if b.get("media_sha") == media_sha), {})
-        status = example.get("reported_status")
-        marker = example.get("reported_status_marker")
-        legs = []
-        for leg in example.get("legs") or []:
-            legs.append({
-                "event": leg.get("event"), "participant": None, "competition": leg.get("competition"),
-                "market": leg.get("market"), "selection": leg.get("selection"), "odds": leg.get("odds"),
-                "live": bool(leg.get("live")), "event_time_raw": None, "score_raw": None,
-                "reported_status": status, "reported_status_marker": marker, "stake": None,
-                "evidence": {
-                    "event": {"source": "reviewed_channel_training_example", "source_message_id": message_id, "media_sha": media_sha},
-                    "market": {"source": "reviewed_channel_training_example", "source_message_id": message_id, "media_sha": media_sha},
-                    "odds": {"source": "reviewed_channel_training_example", "source_message_id": message_id, "media_sha": media_sha},
-                },
-                "warnings": [],
-            })
-        text = "Manually reviewed VIP ROOM post; explicit caption result only. Stake and payout amounts excluded."
-        reviewed.append({
-            "source_chat_id": source, "source_message_id": message_id, "source_revision_id": None,
-            "record_type": "bookmaker_slip", "legs": legs, "stake": None, "total_odds": None,
-            "bookmaker": None, "cashout_offer": False, "reported_status": status,
-            "reported_status_marker": marker,
-            "reported_outcomes": ([{"line_index": 1, "text": marker, "reported_status": status,
-                                    "evidence": [marker], "warning": None, "source": "telegram_text",
-                                    "media_sha": None}] if status else []),
-            "ticket_structure": "single", "ticket_structure_evidence": "Reviewed as one single coupon per source post",
-            "review_needed": False, "review_needed_fields": [],
-            "source_label": source, "source_message_url": template.format(message_id=message_id),
-            "source_texts": list(item.get("texts") or []), "source_images": [],
-            "ocr": ([{"media_sha": media_sha, "ocr_engine": "saved_posts_ocr",
-                      "ocr_version": "saved-posts-rebuild-v1", "confidence": block.get("confidence")}] if media_sha else []),
-            "source_message_count": 1, "evidence": {"text": text}, "warnings": [],
-        })
-    return reviewed
+def _apply_prognozysegodnya_profile(result: dict, texts: list[str], message_id: int) -> None:
+    text = "\n".join(texts)
+    # This date-bounded channel posts editorial analyses; only the closing pick line is the bet.
+    month_expr = r"января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря"
+    heading = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    raw_date = re.search(rf"(?i)\b(\d{{1,2}})\s+({month_expr})(?:\s+(20\d{{2}}))?|\b(\d{{1,2}})[./](\d{{1,2}})[./](20\d{{2}})", heading)
+    event = None
+    date_cut = raw_date.start() if raw_date else len(heading)
+    title = heading[:date_cut].strip(" .,:—-")
+    start = re.match(r"(?i)^Прогноз(?: и ставка)? на матч[:.]\s*(.+)$", title)
+    if start:
+        event = start.group(1).strip(" .,:—-")
+    start = re.match(r"(?i)^Ставка на матч:\s*(.+)$", title)
+    if not event and start:
+        event = start.group(1).strip(" .,:—-")
+    if not event:
+        event = re.split(r"(?i)[:.]?\s*(?:прогноз(?: на матч| на НХЛ| на КХЛ)|ставка на матч)\b", title, maxsplit=1)[0].strip(" .,:—-")
+    bets = []
+    for line_no, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        match = re.search(r"(?i)\b(?:с\s+)?(?:коэффициент(?:ом)?|кф)\s*[:：]?\s*(\d{1,2}[.,]\d{1,4})", line)
+        if not match or not re.search(r"(?i)(?:ставка|прогноз) на матч:|\bкф\b", line):
+            continue
+        odds = match.group(1).replace(",", ".")
+        head = re.split(r"(?i)\b(?:с\s+)?(?:коэффициент(?:ом)?|кф)\b", line, maxsplit=1)[0]
+        if re.search(r"(?i)\bкф\b", line) and not re.search(r"(?i)(?:ставка|прогноз) на матч:", line):
+            continue  # multi-pick recap; the detailed source posts are the canonical bets
+        selection = re.sub(r"(?i)^.*?(?:ставка|прогноз) на матч:\s*", "", head).strip(" .,:—-")
+        if event and selection:
+            bets.append((event, selection, odds, line_no, raw.strip()))
+    if message_id == 1312:
+        bets = []  # roundup repeats picks from detailed posts #1297–#1299
+    result["legs"] = [{
+        "event": event,
+        "participant": None,
+        "competition": None,
+        "market": "Прогноз из текста",
+        "selection": selection,
+        "odds": odds,
+        "live": False,
+        "event_time_raw": None,
+        "score_raw": None,
+        "reported_status": None,
+        "reported_status_marker": None,
+        "stake": None,
+        "warnings": [],
+        "evidence": {"event": {"source": "telegram_text_heading", "source_message_id": message_id, "text": heading},
+                     "selection": {"source": "telegram_text_recommendation", "source_message_id": message_id, "line_index": line_no, "text": source_line},
+                     "odds": {"source": "telegram_text_recommendation", "source_message_id": message_id, "line_index": line_no, "text": source_line}},
+    } for event, selection, odds, line_no, source_line in bets]
+    result["record_type"] = "tip_card" if len(bets) == 1 else ("recap" if not bets else "text_list")
+    result["reported_status"] = None
+    result.pop("reported_status_marker", None)
+    result["ticket_structure"] = "single" if len(bets) <= 1 else "independent_singles"
+    result["ticket_structure_evidence"] = "Channel profile: explicit final recommendation and coefficient; status not present"
 
 
 def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
@@ -1394,12 +1462,18 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_na_step_ahead = parser_profile == "na_step_ahead"
     is_lucky_bets = parser_profile == "lucky_bets_parovoziki"
     is_masterdraw = parser_profile == "masterdraw_express_legs"
+    is_hockey_bomond = parser_profile == "hockey_bomond"
     is_ameneli = parser_profile == "ameneli_bets"
     is_panpopan = parser_profile == "panpopan_three_draw_express"
     is_tokarev = parser_profile == "tokarev_coupon"
     is_makson_plussuet = parser_profile == "makson_plussuet"
     is_kedikiim = parser_profile == "kedikiim"
-    is_vip_room_single = parser_profile == "vip_room_single"
+    is_prognozysegodnya = parser_profile == "prognozysegodnya_match_date"
+    is_svbet_esports = parser_profile == "svbet_esports"
+    is_vip_room_account2_single = parser_profile == "vip_room_account2_single"
+    is_podzemskiy_nba_single = parser_profile == "podzemskiy_nba_single"
+    is_morskoy_forecast = parser_profile == "morskoy_forecast"
+    is_kflg_kefology = parser_profile == "kflg_kefology"
     is_status_odds_only = "status_odds_only" in str(channel_rule.get("result_mode") or "")
     grouped: dict[int, dict] = {}
     review_state_path = review_state_path or posts_path.with_name("review_state.json")
@@ -1486,19 +1560,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_ameneli_text_picks(result, item["texts"], message_id)
         if is_panpopan:
             _apply_panpopan_three_draw_express(result, item["texts"], parse_blocks, message_id)
-        if is_na_step_ahead or is_makson_plussuet or is_lucky_bets or is_masterdraw or is_ameneli or is_tokarev or is_vip_room_single:
+        if is_na_step_ahead or is_makson_plussuet or is_lucky_bets or is_masterdraw or is_ameneli or is_tokarev:
             _apply_na_step_ahead_examples(
                 result, message_id, parse_blocks,
                 channel_rule.get("training_examples") or "training-examples/na_step_ahead_2026-11-03.jsonl",
             )
-        if is_vip_room_single:
-            for money_field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
-                result.pop(money_field, None)
-                (result.get("evidence") or {}).pop(money_field, None)
-            for leg in result.get("legs") or []:
-                for money_field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
-                    leg.pop(money_field, None)
-                    (leg.get("evidence") or {}).pop(money_field, None)
         if is_tokarev:
             # TOKAREV's stake/payout fields are never collected or exported.
             for field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
@@ -1900,6 +1966,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         if not warning.startswith("conflicting primary/alternate OCR odds:")
                     ]
 
+        if is_svbet_esports:
+            _apply_svbet_reviewed_examples(
+                result, message_id, channel_rule.get("training_examples")
+            )
         if is_tokarev:
             # Apply the reviewed TOKAREV example last so previous rebuilds and archived gallery edits
             # cannot restore stale markets or drop a manually restored coupon leg.
@@ -1907,12 +1977,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 result, message_id, parse_blocks,
                 channel_rule.get("training_examples") or "training-examples/tokarev_2026-11-04.jsonl",
             )
-        if is_masterdraw:
-            # Reviewed Masterdraw-format examples must override generic ticket-structure
-            # classification, which can label three X selections as unknown.
+
+        if is_hockey_bomond:
             _apply_na_step_ahead_examples(
                 result, message_id, parse_blocks,
-                channel_rule.get("training_examples") or "training-examples/masterdraw_2026-11-04.jsonl",
+                channel_rule.get("training_examples") or "training-examples/hockey_bomond_2026-11-05.jsonl",
             )
 
         # Never infer a selection coefficient from stake and payout.
@@ -1925,6 +1994,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_panagea_reference(result)
 
         result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
+        if is_prognozysegodnya:
+            _apply_prognozysegodnya_profile(result, item["texts"], message_id)
         if duplicate_count:
             result.setdefault("warnings", []).append(
                 f"collapsed {duplicate_count} repeated OCR leg(s) within this source post"
@@ -1932,6 +2003,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         structure, structure_evidence = classify_ticket_structure(
             item["texts"], list(item["blocks"].values()), result
         )
+        if is_masterdraw and len(result.get("legs") or []) > 1:
+            structure = "express"
+            structure_evidence = "DrawXMaster channel rule: reviewed posts contain ordered express legs"
+        if is_masterdraw and len(result.get("legs") or []) > 1:
+            structure = "express"
+            structure_evidence = "DrawXMaster channel rule: reviewed posts contain ordered express legs"
         result["ticket_structure"] = structure
         result["ticket_structure_evidence"] = structure_evidence
         if is_ameneli:
@@ -2216,10 +2293,51 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 }
                 for index, leg in enumerate(result.get("legs") or [], 1)
             ]
+        if is_svbet_esports:
+            # Apply reviewed picks last so generic OCR/status inference cannot
+            # turn 🔄 into REFUND or collapse two picks from one source post.
+            _apply_svbet_reviewed_examples(
+                result, message_id, channel_rule.get("training_examples")
+            )
+        if is_morskoy_forecast:
+            _apply_na_step_ahead_examples(
+                result, message_id, parse_blocks,
+                channel_rule.get("training_examples") or "training-examples/morskoy_2026-11-07.jsonl",
+            )
+            ignored_money_fields = ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw")
+            for field in ignored_money_fields:
+                result.pop(field, None)
+                (result.get("evidence") or {}).pop(field, None)
+            for trained_leg in result.get("legs") or []:
+                for field in ignored_money_fields:
+                    trained_leg.pop(field, None)
+                    (trained_leg.get("evidence") or {}).pop(field, None)
+        if is_podzemskiy_nba_single:
+            _apply_na_step_ahead_examples(
+                result, message_id, parse_blocks,
+                channel_rule.get("training_examples") or "training-examples/podzemskiy_2026-11-07.jsonl",
+            )
+            ignored_money_fields = ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw")
+            for field in ignored_money_fields:
+                result.pop(field, None)
+                (result.get("evidence") or {}).pop(field, None)
+            for trained_leg in result.get("legs") or []:
+                for field in ignored_money_fields:
+                    trained_leg.pop(field, None)
+                    (trained_leg.get("evidence") or {}).pop(field, None)
+        if is_vip_room_account2_single:
+            _apply_na_step_ahead_examples(
+                result, message_id, parse_blocks,
+                channel_rule.get("training_examples") or "training-examples/vip_room_2026-11-07.jsonl",
+            )
+            for money_field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
+                result.pop(money_field, None)
+                (result.get("evidence") or {}).pop(money_field, None)
+            for leg in result.get("legs") or []:
+                for money_field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
+                    leg.pop(money_field, None)
+                    (leg.get("evidence") or {}).pop(money_field, None)
         results.append(result)
-
-    if is_vip_room_single:
-        results = _apply_vip_room_reviewed_examples(results, grouped, channel_rule, source)
 
     learned_aliases = learn_reviewed_aliases(corrections, raw_legs_by_id)
     learned_aliases_applied = apply_reviewed_aliases(results, learned_aliases)
@@ -2474,7 +2592,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     def status_export_line(item: dict, leg: dict, status: str | None = None,
                            odds: str | None = None, detail: str | None = None) -> str:
         """A visible status export keeps only its source, coefficient and status."""
-        source = item.get("source_message_url") or f"#{item.get('source_message_id') or 'source unknown'}"
+        source = (f"Пост Telegram №{item.get('source_message_id')}" if (is_kflg_kefology or is_svbet_esports) else (item.get("source_message_url") or f"#{item.get('source_message_id') or 'source unknown'}"))
         if detail:
             source = f"{source} ({detail})"
         rendered_status = status or leg.get("reported_status") or leg.get("author_status") or "статус не указан"
@@ -2503,7 +2621,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
     if is_status_odds_only:
         export_lines = []
-        status_labels = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
+        status_labels = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND", "VOID": "VOID"}
         if is_tokarev:
             def tokarev_market_selection(leg: dict) -> str:
                 market = leg.get("market")
@@ -2561,14 +2679,22 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     else:
                         event_label = leg.get("event") or "матч не распознан"
                         selection_label = leg.get("selection") or "исход не распознан"
-                        export_lines.append(
-                            f"{event_label} | {selection_label} | {odds_label}"
-                        )
+                        if is_kflg_kefology or is_svbet_esports:
+                            source_url = f"Пост Telegram №{item.get('source_message_id')}"
+                            export_lines.append(
+                                f"{source_url} | {event_label} | {selection_label} | {odds_label}"
+                            )
+                        else:
+                            export_lines.append(
+                                f"{event_label} | {selection_label} | {odds_label}"
+                            )
             export_name = (
                 "ANTI_GOL_STATUS_ODDS.txt" if is_antigol else
                 "INFINITY_BETS_STATUS_ODDS.txt" if is_infinity else
                 "TT_ELITE_STATUS_ODDS.txt" if is_tt_elite else
                 "KEDIKIM_STATUS_ODDS.txt" if is_kedikiim else
+                "KFLG_KEFOLOGY_STATUS_ODDS.txt" if is_kflg_kefology else
+                "SV_BET_STATUS_ODDS.txt" if is_svbet_esports else
                 "CUPIS_TRADE_STATUS_ODDS.txt"
             )
         export_path = output.with_name(export_name)
@@ -2716,10 +2842,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 source_url = item.get("source_message_url") or (
                     f"https://t.me/{str(source).lstrip('@')}/{item.get('source_message_id')}"
                 )
+                coupon_number = item.get("coupon_number")
+                coupon_label = f"Купон №{coupon_number}" if coupon_number not in (None, "") else "Номер купона не указан"
+                post_label = f"Пост Telegram №{item.get('source_message_id')}"
                 if item.get("ticket_structure") == "express":
                     total_odds = item.get("total_odds")
                     compact_expresses.append(
-                        f"{source_url} | Экспресс | @{total_odds or 'кэф не указан'} | статус не указан"
+                        f"{source_url} | {coupon_label} | {post_label} | Экспресс | @{total_odds or 'кэф не указан'} | статус не указан"
                     )
                     for index, child in enumerate(item.get("express_leg_singles") or [], 1):
                         odds = child.get("odds")
@@ -2727,7 +2856,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                             continue
                         status = child.get("reported_status") or child.get("author_status")
                         detail = f"плечо {child.get('leg_number') or index}"
-                        line = f"{source_url} | {detail} | @{odds}"
+                        line = f"{source_url} | {coupon_label} | {post_label} | {detail} | @{odds}"
                         if status:
                             line += f" | {status}"
                         compact_singles.append(line)
