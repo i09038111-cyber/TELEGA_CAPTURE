@@ -1029,6 +1029,165 @@
       "source_link_template": "https://t.me/c/2282158065/{message_id}",
       "deduplication_policy": "Key each single by channel + Telegram source post ID + pick index. Reimports do not create duplicates.",
       "rule_evidence": "Manually reviewed 12 saved posts (IDs 6701, 6730, 6743, 6759, 6772, 6787, 6799, 6808, 6828, 6845, 6866, 6885) and 13 single coupons. Post 6787 contains two independent singles. No settled result markers appear in the captions; bookmaker «Принята» labels are not outcomes. Stakes, payouts, and promo bonuses are excluded."
+    },
+    "ten_stavok_sport": {
+      "source": "𝟏𝟎 𝐒𝐓𝐀𝐕𝐎𝐊® | 𝐒𝐏𝐎𝐑𝐓",
+      "aliases": [
+        "10 STAVOK® | SPORT",
+        "𝟏𝟎 𝐒𝐓𝐀𝐕𝐎𝐊® | 𝐒𝐏𝐎𝐑𝐓",
+        "-1003381227122"
+      ],
+      "peer_id": -1003381227122,
+      "parser_profile": "ten_stavok_sport",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "source_message_id",
+        "event",
+        "selection",
+        "odds",
+        "reported_status",
+        "ticket_structure"
+      ],
+      "stake_required": false,
+      "stake_policy": "Ignore and omit stake, possible payout, winnings, profit, bonuses and promotional amounts.",
+      "ticket_policy": "Each reviewed coupon is one independent single; do not merge result posts with separate predictions.",
+      "status_markers": {
+        "✅": "WIN",
+        "✅️": "WIN",
+        "❌": "LOSS",
+        "✖️": "LOSS",
+        "✖": "LOSS"
+      },
+      "status_policy": "Use only an explicit final result marker/headline in the same post. Repeated checkmarks are one WIN marker. Prediction posts without a final result marker remain status null. Never infer status from score, match narrative, or bookmaker acceptance.",
+      "odds_policy": "Use the coefficient printed on the ticket. Do not derive odds from stake-to-payout values or use promo figures.",
+      "source_link_template": "https://t.me/c/3381227122/{message_id}",
+      "training_examples": "training-examples/10_stavok_sport_2026-11-07.jsonl",
+      "rule_evidence": "Manually reviewed all 9 saved posts and attached tickets. Five posts carry explicit WIN markers; four are recommendations without a settled status. Coupon odds, event and selection were read from the ticket; all monetary stake/payout/promo fields were excluded."
+    },
+    "statist_nba": {
+      "source": "STATIST",
+      "aliases": [
+        "STATIST",
+        "@STATIST_NBA",
+        "STATIST_NBA",
+        "-1001444054755"
+      ],
+      "peer_id": -1001444054755,
+      "parser_profile": "statist_nba",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "source_message_id",
+        "participant",
+        "event",
+        "market",
+        "selection",
+        "odds",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "stake_policy": "Ignore and omit stake, possible payout, cashout, winnings, profit and promo amounts.",
+      "status_markers": {
+        "✅": "WIN",
+        "✅️": "WIN",
+        "✖️": "LOSS",
+        "✖": "LOSS",
+        "❌": "LOSS"
+      },
+      "status_policy": "Status emoji sequences directly following the pick are explicit author results; repeated identical markers collapse to one result. No marker means status null. A bookmaker label such as «Принят» or «Пари заключено» is acceptance, not settlement.",
+      "odds_strategy": "Extract the actual accepted coupon price from OCR. Numbers attached to player props, such as points 13.5 or rebounds 6.5, are market thresholds and never odds.",
+      "selection_policy": "Keep player as participant; preserve statistic type and over/under threshold in market and selection.",
+      "source_link_template": "https://t.me/STATIST_NBA/{message_id}",
+      "training_examples": "training-examples/statist_nba_2026-11-07.jsonl",
+      "rule_evidence": "Reviewed all 12 saved STATIST posts. Seven WIN, four LOSS, one unsettled; actual coupon odds were separated from prop thresholds and all stake/payout amounts omitted."
+    },
+    "family_room_results": {
+      "source": "FAMILY ROOM",
+      "aliases": [
+        "FAMILY ROOM",
+        "-1002552760015"
+      ],
+      "peer_id": -1002552760015,
+      "parser_profile": "family_room_results",
+      "result_mode": "status_odds_only_when_status_visible",
+      "fields": [
+        "source_message_id",
+        "report_date",
+        "report_category",
+        "odds",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "stake_policy": "Ignore and omit stake, payout, winnings, profit and any money visible on ticket images.",
+      "status_markers": {
+        "✅": "WIN",
+        "✖️": "LOSS",
+        "✖": "LOSS",
+        "♻️": "REFUND",
+        "♻": "REFUND"
+      },
+      "ticket_policy": "Daily recap rows are independent single bets, not an express. Keep each result as a separate ordered leg within its recap post.",
+      "status_alignment": "Read each «Итоги за DD.MM» post in order: first the Линия rows, then Лайв rows. Pair each explicit marker with the coefficient on that row. Ticket screenshots can confirm a corresponding result; do not shift alignment when screenshots are missing.",
+      "odds_strategy": "Use only the explicit coefficient after «КФ:» in the recap. Do not use payout or infer an odds value from stake and return.",
+      "status_policy": "✅ means WIN, ✖️ means LOSS, ♻️ means REFUND. Preserve the report date from the recap heading. If a recap row lacks a marker or coefficient, leave that field null.",
+      "source_link_template": "https://t.me/c/2552760015/{message_id}",
+      "training_examples": "training-examples/family_room_2026-11-07.jsonl",
+      "rule_evidence": "Reviewed 12 daily recap albums dated 19–30 October: 100 ordered result rows (53 WIN, 44 LOSS, 3 REFUND). 96 ticket screenshots were attached; four recap rows had no image but retained explicit marker and coefficient from the post. All stake and payout amounts were omitted."
+    },
+    "parovoz_podzemskiy": {
+      "source": "PAROVOZ от PODZEMSKIY",
+      "aliases": [
+        "PAROVOZ от PODZEMSKIY",
+        "PAROVOZ ot PODZEMSKIY",
+        "PAROVOZ",
+        "-1002005850194"
+      ],
+      "peer_id": -1002005850194,
+      "parser_profile": "parovoz_podzemskiy",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "source_message_id",
+        "ticket_structure",
+        "total_odds",
+        "legs",
+        "event",
+        "selection",
+        "odds",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "stake_policy": "Ignore and omit stake, possible payout, winnings, cashout and profit amounts.",
+      "ticket_policy": "Each slip explicitly labeled Экспресс remains one parent express with ordered legs. Do not emit its legs as separate singles.",
+      "status_policy": "Only explicit terminal WIN/LOSS/REFUND status is a result. «Принят», «В игре» and «Ожидание расчёта» are not settlement statuses; leave reported_status null.",
+      "odds_policy": "Capture explicit leg and combined prices. Never derive a missing leg price or combined coefficient from stake, payout, bonus, or leg-price product.",
+      "source_link_template": "https://t.me/c/2005850194/{message_id}",
+      "training_examples": "training-examples/parovoz_podzemskiy_2026-11-07.jsonl",
+      "rule_evidence": "Reviewed three saved slips: #777 (11 ordered legs), #785 (2 legs) and #786 (5 legs). All were unresolved/in play; clear combined prices 12.42 and 7.09 retained, unclear combined price left empty. Stakes and payouts excluded."
+    },
+    "quickintent": {
+      "source": "QuickIntent",
+      "aliases": [
+        "QuickIntent",
+        "-1002336142909"
+      ],
+      "peer_id": -1002336142909,
+      "parser_profile": "quickintent",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "source_message_id",
+        "event",
+        "market",
+        "selection",
+        "odds",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "stake_policy": "Ignore and omit stake, possible winnings, bonus offers and promotional money amounts.",
+      "ticket_policy": "Each numbered source post is one independent single.",
+      "status_policy": "Bookmaker «Принята» means accepted, not settled. Without an explicit final result marker, reported_status remains null.",
+      "odds_policy": "Use accepted coupon price. Ignore odds mentioned only in the analysis text or promotional copy.",
+      "source_link_template": "https://t.me/c/2336142909/{message_id}",
+      "training_examples": "training-examples/quickintent_2026-11-07.jsonl",
+      "rule_evidence": "Reviewed saved posts #7860 and #7904. Both are single picks with accepted coupon prices 1.58 and 1.807; no final status is present. Stakes, possible winnings and bonus promotions were excluded."
     }
   },
   "global_export_policy": {
