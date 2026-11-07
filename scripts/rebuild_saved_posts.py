@@ -906,9 +906,9 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
             "warnings": [],
         }
         for field in ("leg_number", "ticket_id", "ticket_structure", "stake", "alternate_odds", "event_date", "verified_outcome",
-                      "verified_score", "match_date", "market_period",
-                      "market_period_evidence", "verification_note", "verification_source",
-                      "verification_source_url", "review_flag"):
+                      "verified_score", "match_date", "market_period", "participant", "competition",
+                      "report_date", "report_category", "market_period_evidence", "verification_note",
+                      "verification_source", "verification_source_url", "review_flag"):
             if field in row:
                 leg[field] = row[field]
         leg["author_status"] = status
@@ -946,7 +946,67 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
                   "coupon_count", "record_key_template", "review_flag", "note"):
         if field in example:
             result[field] = example[field]
+    result["ticket_structure_evidence"] = example.get(
+        "ticket_structure_evidence", "Reviewed channel training example"
+    )
+    for field in ("report_date", "report_category", "ticket_number", "ticket_id", "bonus_multiplier"):
+        if field in example:
+            result[field] = example[field]
     result.setdefault("training", {})["source"] = f"{result.get('channel') or 'channel'}_reviewed_training_example"
+
+
+def _apply_remaining_favorites_examples(results: list[dict], grouped: dict[int, dict],
+                                        channel_rule: dict, source: str) -> list[dict]:
+    """Replace generic OCR guesses with reviewed records for the five Favorites channels."""
+    training_rel = str(channel_rule.get("training_examples") or "")
+    training_path = Path(__file__).resolve().parents[1] / training_rel
+    try:
+        examples = read_jsonl(training_path)
+    except OSError:
+        return results
+    ids = list(dict.fromkeys(int(example["source_message_id"]) for example in examples))
+    by_id = {int(record["source_message_id"]): record for record in results
+             if record.get("source_message_id") is not None}
+    for message_id in ids:
+        record = by_id.get(message_id)
+        if record is None:
+            record = {
+                "source_chat_id": source, "source_message_id": message_id,
+                "source_revision_id": None, "legs": [], "evidence": {}, "warnings": [],
+            }
+            by_id[message_id] = record
+        item = grouped.get(message_id, {})
+        blocks = list((item.get("blocks") or {}).values())
+        _apply_na_step_ahead_examples(record, message_id, blocks, training_rel)
+        record["source_chat_id"] = source
+        record["source_message_id"] = message_id
+        record["source_label"] = source
+        record["source_message_count"] = len(item.get("saved_ids") or [])
+        record["source_texts"] = list(item.get("texts") or [])
+        record["source_images"] = [
+            {"media_sha": digest, "ocr_text": block.get("text"),
+             "confidence": block.get("confidence")}
+            for digest, block in (item.get("blocks") or {}).items()
+        ]
+        template = channel_rule.get("source_link_template")
+        record["source_message_url"] = (
+            str(template).format(message_id=message_id)
+            if template else f"https://t.me/{source.lstrip('@')}/{message_id}"
+        )
+        for field in ("stake", "possible_payout", "possible_winnings", "potential_return",
+                      "amount", "amount_raw", "max_bet", "max_bet_amount", "stake_evidence"):
+            record.pop(field, None)
+            (record.get("evidence") or {}).pop(field, None)
+        for leg in record.get("legs") or []:
+            for field in ("stake", "possible_payout", "possible_winnings", "potential_return",
+                          "amount", "amount_raw", "max_bet", "max_bet_amount", "stake_evidence"):
+                leg.pop(field, None)
+                (leg.get("evidence") or {}).pop(field, None)
+    # Keep original source ordering, then append any training-only source records.
+    order = list(grouped)
+    return [by_id[mid] for mid in order if mid in by_id] + [
+        record for mid, record in by_id.items() if mid not in set(order)
+    ]
 
 
 def _is_match_time_text(value: object) -> bool:
@@ -1521,6 +1581,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
     channel_rule = get_channel_rule(source)
     parser_profile = str(channel_rule.get("parser_profile") or "")
+    is_remaining_favorites_profile = parser_profile in {
+        "ten_stavok_sport", "statist_nba", "family_room_results",
+        "parovoz_podzemskiy", "quickintent"
+    }
     is_vseprosport = parser_profile == "vseprosport"
     is_vplus = parser_profile == "vplus"
     is_rvatbukov = parser_profile == "rvatbukov"
@@ -2414,6 +2478,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
     if is_faktor_article_singles:
         results = _apply_faktor_reviewed_examples(results, grouped, channel_rule, source)
+    if is_remaining_favorites_profile:
+        results = _apply_remaining_favorites_examples(results, grouped, channel_rule, source)
 
     learned_aliases = learn_reviewed_aliases(corrections, raw_legs_by_id)
     learned_aliases_applied = apply_reviewed_aliases(results, learned_aliases)
