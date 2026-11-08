@@ -1244,7 +1244,8 @@
         "Post #20's reported marker conflicts with outcome commentary in #23; keep status null.",
         "Post #41 uses an unmapped refresh/cycle emoji; keep status null.",
         "Do not infer bets/statuses from untranscribed audio-only posts #25 and #27."
-      ]
+      ],
+      "source_link_template": "https://t.me/c/3918604784/{message_id}"
     }
   },
   "global_export_policy": {
