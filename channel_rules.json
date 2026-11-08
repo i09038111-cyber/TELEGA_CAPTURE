@@ -1192,6 +1192,59 @@
       "source_link_template": "https://t.me/c/2336142909/{message_id}",
       "training_examples": "training-examples/quickintent_2026-11-07.jsonl",
       "rule_evidence": "Reviewed saved posts #7860 and #7904. Both are single picks with accepted coupon prices 1.58 and 1.807; no final status is present. Stakes, possible winnings and bonus promotions were excluded."
+    },
+    "vip5_flats": {
+      "source": "VIP (+5) флетов",
+      "aliases": [
+        "VIP (+5) флетов",
+        "VIP 5 флэтов",
+        "VIP 5 flats",
+        "c/3918604784",
+        "-1003918604784"
+      ],
+      "peer_id": -1003918604784,
+      "parser_profile": "vip5_flats",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "source_message_id",
+        "event",
+        "selection",
+        "odds",
+        "ticket_structure",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "access_category": "closed",
+      "ticket_policy": "Use one accepted bookmaker coupon per source post. The coupon header «Одинар» or «Экспресс из N событий» is authoritative; preserve a parent express and its ordered legs. A post with no image may still contain a bet in its caption. Do not turn receipts, result recaps, accounting updates, or voice-message attachments into new bets.",
+      "status_markers": {
+        "✅": "WIN",
+        "✔": "WIN",
+        "✔️": "WIN",
+        "❌": "LOSS",
+        "❎": "LOSS",
+        "✖": "LOSS",
+        "✖️": "LOSS"
+      },
+      "status_alignment": "A marker immediately after a sole pick applies to that single. In an express, markers visibly placed after individual numbered picks map to those legs in order. A terminal marker group after all legs applies to the parent only; do not copy it to every leg. Derive parent LOSS if any leg is explicitly LOSS, and parent WIN only if all legs are explicitly WIN; otherwise leave parent unknown. Clear author follow-ups may update an original bet only when the selection and source link are unambiguous; outcome recaps are never new bets.",
+      "unmapped_markers": [
+        "🔄"
+      ],
+      "odds_policy": "Use only the accepted price displayed for the selected leg and the currently accepted coupon total. Ignore struck-through prior prices, stake, possible winnings and payout. Keep any displayed bonus and pre-bonus total separate. A visible LOSS does not require an odds value; never infer one.",
+      "filters": [
+        "ignore_stake_and_possible_winnings",
+        "ignore_bookmaker_accepted_label_as_result",
+        "exclude_result_receipts_and_recap_posts_as_new_bets",
+        "preserve_image_caption_conflicts_for_review",
+        "leave_status_null_when_unmarked_or_ambiguous"
+      ],
+      "training_examples": "training-examples/vip5_flats_2026-11-08.jsonl",
+      "rule_evidence": "Manually reviewed the captured 54-post archive dated from 2026-10-19 local time: 40 bookmaker tickets, 62 ordered legs and 14 non-bet/update/media posts. Statuses are sourced from explicit caption markers or uniquely linked author outcome updates. Express parent-only markers are not propagated to legs. #20 remains unresolved because its green markers conflict with follow-up #23; #41's 🔄 markers are unmapped. Voice messages #25 and #27 were preserved as untranscribed media and excluded from bet/status inference.",
+      "review_notes": [
+        "Post #3 caption uses a shorthand for the three-point market; preserve the attached market wording and flag if market normalization is needed.",
+        "Post #20's reported marker conflicts with outcome commentary in #23; keep status null.",
+        "Post #41 uses an unmapped refresh/cycle emoji; keep status null.",
+        "Do not infer bets/statuses from untranscribed audio-only posts #25 and #27."
+      ]
     }
   },
   "global_export_policy": {
