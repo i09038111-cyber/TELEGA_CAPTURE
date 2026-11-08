@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "telega-capture"
-version = "0.1.0"
+version = "0.1.1"
 description = "Resumable Telegram MTProto source archive for Termux"
 requires-python = ">=3.11"
 dependencies = ["Telethon>=1.37,<2", "tzdata>=2024.1", "Pillow>=10,<13"]
@@ -14,3 +14,6 @@ telega-capture = "telega_capture.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.data-files]
+"share/telega_capture" = ["channel_rules.json"]
