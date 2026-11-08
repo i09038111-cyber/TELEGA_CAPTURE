@@ -1223,12 +1223,11 @@
         "❌": "LOSS",
         "❎": "LOSS",
         "✖": "LOSS",
-        "✖️": "LOSS"
+        "✖️": "LOSS",
+        "🔄": "REFUND"
       },
       "status_alignment": "A marker immediately after a sole pick applies to that single. In an express, markers visibly placed after individual numbered picks map to those legs in order. A terminal marker group after all legs applies to the parent only; do not copy it to every leg. Derive parent LOSS if any leg is explicitly LOSS, and parent WIN only if all legs are explicitly WIN; otherwise leave parent unknown. Clear author follow-ups may update an original bet only when the selection and source link are unambiguous; outcome recaps are never new bets.",
-      "unmapped_markers": [
-        "🔄"
-      ],
+      "unmapped_markers": [],
       "odds_policy": "Use only the accepted price displayed for the selected leg and the currently accepted coupon total. Ignore struck-through prior prices, stake, possible winnings and payout. Keep any displayed bonus and pre-bonus total separate. A visible LOSS does not require an odds value; never infer one.",
       "filters": [
         "ignore_stake_and_possible_winnings",
@@ -1238,11 +1237,9 @@
         "leave_status_null_when_unmarked_or_ambiguous"
       ],
       "training_examples": "training-examples/vip5_flats_2026-11-08.jsonl",
-      "rule_evidence": "Manually reviewed the captured 54-post archive dated from 2026-10-19 local time: 40 bookmaker tickets, 62 ordered legs and 14 non-bet/update/media posts. Statuses are sourced from explicit caption markers or uniquely linked author outcome updates. Express parent-only markers are not propagated to legs. #20 remains unresolved because its green markers conflict with follow-up #23; #41's 🔄 markers are unmapped. Voice messages #25 and #27 were preserved as untranscribed media and excluded from bet/status inference.",
+      "rule_evidence": "Manually reviewed the captured 54-post archive dated from 2026-10-19 local time: 40 bookmaker tickets, 62 ordered legs and 14 non-bet/update/media posts. User confirmed post #20 is a winning express and post #23 concerns another express/bet; user also confirmed 🔄 markers on post #41 mean REFUND. Express parent-only markers are not propagated to legs. Voice messages #25 and #27 were preserved as untranscribed media and excluded from bet/status inference.",
       "review_notes": [
-        "Post #3 caption uses a shorthand for the three-point market; preserve the attached market wording and flag if market normalization is needed.",
-        "Post #20's reported marker conflicts with outcome commentary in #23; keep status null.",
-        "Post #41 uses an unmapped refresh/cycle emoji; keep status null.",
+        "Post #3 caption uses shorthand for the three-point market; preserve the attached market wording if normalization is uncertain.",
         "Do not infer bets/statuses from untranscribed audio-only posts #25 and #27."
       ],
       "source_link_template": "https://t.me/c/3918604784/{message_id}"
