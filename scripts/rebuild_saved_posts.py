@@ -1459,7 +1459,15 @@ def _apply_prognozysegodnya_profile(result: dict, texts: list[str], message_id: 
     if not event and start:
         event = start.group(1).strip(" .,:—-")
     if not event:
-        event = re.split(r"(?i)[:.]?\s*(?:прогноз(?: на матч| на НХЛ| на КХЛ)|ставка на матч)\b", title, maxsplit=1)[0].strip(" .,:—-")
+        # Article headings commonly append an editorial suffix to the matchup,
+        # e.g. "Удинезе — Милан: прогноз и ставка на матч". Keep that suffix
+        # out of the event field while still accepting headings that begin
+        # with "Прогноз на матч: ..." (handled above).
+        event = re.split(
+            r"(?i)\s*[:.]?\s*(?:прогноз(?:\s+и\s+ставка)?(?:\s+на\s+(?:матч|НХЛ|КХЛ))?|ставка\s+на\s+матч)\b",
+            title,
+            maxsplit=1,
+        )[0].strip(" .,:—-")
     bets = []
     for line_no, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
