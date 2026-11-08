@@ -37,8 +37,12 @@
           "peer_id": -1003918604784,
           "account_group": "vip_room_account2",
           "history_since": "2026-10-19",
-          "profile_status": "awaiting_capture_review",
-          "evidence": "Channel ID confirmed by user"
+          "profile_status": "reviewed",
+          "evidence": "54 archived posts from 2026-10-19 local time manually reviewed; channel rules and checked examples added",
+          "parser_profile": "vip5_flats",
+          "training_examples": "training-examples/vip5_flats_2026-11-08.jsonl",
+          "reviewed_posts": 54,
+          "reviewed_on": "2026-11-08"
         }
       ]
     }
