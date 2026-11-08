@@ -860,7 +860,7 @@
       ],
       "peer_id": -1002170076244,
       "parser_profile": "bankir_best_express_status",
-      "result_mode": "status_odds_only_when_status_visible",
+      "result_mode": "full_bet_records",
       "fields": [
         "source_message_id",
         "ticket_number",
