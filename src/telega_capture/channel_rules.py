@@ -5,6 +5,7 @@ from functools import lru_cache
 import json
 from pathlib import Path
 import re
+import sys
 
 
 def normalize_source(value: object) -> str:
@@ -13,12 +14,19 @@ def normalize_source(value: object) -> str:
 
 @lru_cache(maxsize=1)
 def _load_rules() -> dict:
-    path = Path(__file__).resolve().parents[2] / "channel_rules.json"
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {"version": 1, "channels": {}}
-    return value if isinstance(value, dict) else {"version": 1, "channels": {}}
+    candidates = (
+        Path(__file__).resolve().parents[2] / "channel_rules.json",
+        Path(sys.prefix) / "share" / "telega_capture" / "channel_rules.json",
+        Path(__file__).with_name("channel_rules.json"),
+    )
+    for path in candidates:
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(value, dict):
+            return value
+    return {"version": 1, "channels": {}}
 
 
 def get_channel_rule(source: object) -> dict:
