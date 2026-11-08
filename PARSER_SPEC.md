@@ -1,4 +1,4 @@
-# TELEGA_CAPTURE — contract парсера ставок v0.1
+# TELEGA_CAPTURE — contract парсера ставок v0.1.1
 
 ## Назначение и границы
 
@@ -24,7 +24,7 @@ UI Telegram — реакции, просмотры, комментарии, сч
 
 Парсер выдаёт запись-кандидат с полями:
 
-- `source_chat_id`, `source_message_id`, `source_revision_id`;
+- `source_chat_id`, `source_message_id`, `source_revision_id`, `channel_rule_profile` (when a configured channel profile matches);
 - `record_type`: `tip_card`, `bookmaker_slip`, `text_list`, `recap`, `outcome_recap`, `cashout_or_removal`, `commentary` или `unknown`;
 - `legs[]`: событие/участник, соревнование, рынок, выбор, коэффициент, индивидуальные сумма и выплата, prematch/live, дата события, счёт и игровое время, если они распознаны; сумма и выплата связываются с ногой только в локальном блоке карточки;
 - `stake`, `possible_payout`, `total_odds`, `bookmaker`, `cashout_offer`, если распознаны;
@@ -59,12 +59,12 @@ UI Telegram — реакции, просмотры, комментарии, сч
 
 ## Текущая реализация
 
-Чистая функция `telega_capture.parser.parse_message(message, source_chat_id=..., source_revision_id=..., ocr_blocks=...)` принимает Telethon JSON и OCR-блоки вида `{text, media_sha, engine, version, confidence}`. Она возвращает кандидаты без записи в базу. Команда `parse-json` запускает её на одном архивном JSON-снимке и печатает результат в stdout:
+Чистая функция `telega_capture.parser.parse_message(message, source_chat_id=..., source_label=..., source_revision_id=..., ocr_blocks=...)` принимает Telethon JSON и OCR-блоки вида `{text, media_sha, engine, version, confidence}`. Для профилей каналов правила загружаются из `channel_rules.json`. Профиль @prognozysegodnya извлекает единственную заключительную рекомендацию и её коэффициент, очищает название матча от редакционного хвоста заголовка и оставляет статус пустым, как требует правило канала. Она возвращает кандидаты без записи в базу. Команда `parse-json` запускает её на одном архивном JSON-снимке и печатает результат в stdout:
 
 ```bash
 telega-capture parse-json --input data/raw/ab/<sha256>
 telega-capture parse-json --input data/raw/ab/<sha256> \
-  --ocr-json ocr.json --source-chat-id=-1001326889073 --source-revision-id=123
+  --ocr-json ocr.json --source-chat-id=-1001326889073 \\\n  --source-label=@prognozysegodnya --source-revision-id=123
 ```
 
 OCR-файл может быть JSONL (один объект на строку), JSON-массивом блоков или объектом вида `{"blocks": [...]}`. Команда `parse-json` не читает конфигурацию, SQLite и не подключается к Telegram.
