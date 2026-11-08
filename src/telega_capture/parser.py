@@ -5,6 +5,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from .channel_rules import get_channel_rule
 from .outcomes import parse_outcome_line, parse_outcome_lines
 
 
@@ -999,10 +1000,102 @@ def _outcome_lines(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return outcomes
 
 
+def _prognozysegodnya_profile_legs(
+    sources: list[dict[str, Any]], message_id: int | str | None,
+) -> list[dict[str, Any]]:
+    """Parse the reviewed channel's closing recommendation, not its analysis."""
+    telegram = next((source for source in sources if source.get("source") == "telegram_text"), None)
+    if not telegram:
+        return []
+    lines = telegram["text"].splitlines()
+    heading = next((line.strip() for line in lines if line.strip()), "")
+    month_expr = (
+        r"января|февраля|марта|апреля|мая|июня|июля|августа|"
+        r"сентября|октября|ноября|декабря"
+    )
+    raw_date = re.search(
+        rf"(?i)\b(\d{{1,2}})\s+({month_expr})(?:\s+20\d{{2}})?|"
+        rf"\b\d{{1,2}}[./]\d{{1,2}}[./]20\d{{2}}",
+        heading,
+    )
+    title = heading[:raw_date.start() if raw_date else len(heading)].strip(" .,:—-")
+    event = None
+    start = re.match(r"(?i)^Прогноз(?: и ставка)? на матч[:.]\s*(.+)$", title)
+    if start:
+        event = start.group(1).strip(" .,:—-")
+    start = re.match(r"(?i)^Ставка на матч:\s*(.+)$", title)
+    if not event and start:
+        event = start.group(1).strip(" .,:—-")
+    if not event:
+        event = re.split(
+            r"(?i)\s*[:.]?\s*(?:прогноз(?:\s+и\s+ставка)?(?:\s+на\s+(?:матч|НХЛ|КХЛ))?|ставка\s+на\s+матч)\b",
+            title,
+            maxsplit=1,
+        )[0].strip(" .,:—-")
+    if not event:
+        return []
+
+    recommendation = re.compile(
+        r"(?i)\b(?:ставка|прогноз) на матч:\s*(?P<selection>.+?)\s+"
+        r"(?:коэффициент(?:ом)?|кф)\s*[:：]?\s*(?P<odds>\d{1,2}[.,]\d{1,4})\s*\.?$"
+    )
+    matches = []
+    for line_index, line in enumerate(lines, 1):
+        match = recommendation.search(line.strip())
+        if match:
+            matches.append((line_index, line.strip(), match))
+    # Roundups and multi-pick posts need their own linkage rules; do not
+    # collapse them into one misleading single bet here.
+    if len(matches) != 1:
+        return []
+    line_index, source_line, match = matches[0]
+    selection = match.group("selection").strip(" .,:—-")
+    odds = _decimal(match.group("odds"))
+    if not selection or not odds:
+        return []
+    return [{
+        "event": event,
+        "participant": None,
+        "competition": None,
+        "market": "Прогноз из текста",
+        "selection": selection,
+        "odds": odds,
+        "live": False,
+        "event_time_raw": None,
+        "score_raw": None,
+        "reported_status": None,
+        "reported_status_marker": None,
+        "stake": None,
+        "possible_payout": None,
+        "warnings": [],
+        "evidence": {
+            "event": {
+                "source": "telegram_text_heading",
+                "source_message_id": message_id,
+                "text": heading,
+            },
+            "selection": {
+                "source": "telegram_text_recommendation",
+                "source_message_id": message_id,
+                "line_index": line_index,
+                "text": source_line,
+            },
+            "odds": {
+                "source": "telegram_text_recommendation",
+                "source_message_id": message_id,
+                "line_index": line_index,
+                "text": source_line,
+                "raw": match.group("odds"),
+            },
+        },
+    }]
+
+
 def parse_message(
     message: Mapping[str, Any],
     *,
     source_chat_id: int | str | None = None,
+    source_label: str | None = None,
     source_revision_id: int | str | None = None,
     ocr_blocks: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
@@ -1013,11 +1106,17 @@ def parse_message(
     Telethon's serialized Message object.
     """
     body = _text(message.get("message")) or _text(message.get("text"))
+    channel_rule = get_channel_rule(source_label or source_chat_id)
+    parser_profile = str(channel_rule.get("parser_profile") or "")
     telegram_references = _telegram_post_references(body)
     body_outcomes = parse_outcome_lines(body)
     sources = _source_texts(message, ocr_blocks)
     all_text = "\n".join(source["text"] for source in sources)
     legs = [leg for source in sources for leg in _extract_legs(source)]
+    if parser_profile == "prognozysegodnya_match_date":
+        profiled_legs = _prognozysegodnya_profile_legs(sources, message.get("id"))
+        if profiled_legs:
+            legs = profiled_legs
     warnings: list[str] = []
 
     fields: dict[str, Any] = {}
@@ -1129,6 +1228,7 @@ def parse_message(
         "source_chat_id": source_chat_id,
         "source_message_id": message.get("id"),
         "source_revision_id": source_revision_id,
+        "channel_rule_profile": parser_profile or None,
         "record_type": record_type,
         "legs": legs,
         "stake": fields.get("stake"),
