@@ -1623,13 +1623,15 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if not isinstance(post, dict) or not post.get("source_message_id"):
             continue
         message_id = int(post["source_message_id"])
-        target = grouped.setdefault(message_id, {"texts": [], "blocks": {}, "saved_ids": set(), "dates": [], "review_keys": set(), "ocr_alternates": {}})
+        target = grouped.setdefault(message_id, {"texts": [], "blocks": {}, "saved_ids": set(), "dates": [], "source_dates": [], "review_keys": set(), "ocr_alternates": {}})
         if post.get("key"):
             target["review_keys"].add(post["key"])
         target["saved_ids"].update(post.get("saved_message_ids") or [])
         saved_message_total += len(post.get("saved_message_ids") or [])
         if post.get("date"):
             target["dates"].append(post["date"])
+        if post.get("source_date"):
+            target["source_dates"].append(post["source_date"])
         body = str(post.get("text") or "").strip()
         if body and body not in target["texts"]:
             target["texts"].append(body)
@@ -1894,6 +1896,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         result["source_message_url"] = (
             str(link_template).format(message_id=message_id)
             if link_template else f"https://t.me/{source.lstrip('@')}/{message_id}"
+        )
+        result["source_post_date"] = next(
+            (str(value) for value in item.get("source_dates") or [] if value), None
         )
         result["source_texts"] = item["texts"]
         result["source_images"] = [
@@ -2722,6 +2727,39 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 "source_message_id": item["source_message_id"],
                 "record_type": item.get("record_type"),
             })
+
+    def normalize_export_record(record: dict) -> None:
+        allowed_statuses = {"WIN", "LOSS", "REFUND"}
+        if parser_profile == "svbet_esports":
+            allowed_statuses.add("VOID")
+        for field in ("reported_status", "author_status"):
+            value = record.get(field)
+            if value not in allowed_statuses:
+                record[field] = None
+                record.pop("reported_status_marker", None)
+        for field in (
+            "stake", "possible_payout", "payout", "possible_winnings",
+            "potential_payout", "return_amount", "winnings"
+        ):
+            record.pop(field, None)
+        for leg in record.get("legs") or []:
+            normalize_export_record(leg)
+        for child in record.get("express_leg_singles") or []:
+            normalize_export_record(child)
+        legs = record.get("legs") or []
+        if legs and any(leg.get("reported_status") is None for leg in legs):
+            fields = set(record.get("review_needed_fields") or [])
+            fields.add("reported_status")
+            record["review_needed_fields"] = sorted(fields)
+            record["review_needed"] = True
+        elif not legs and record.get("reported_status") is None:
+            fields = set(record.get("review_needed_fields") or [])
+            fields.add("reported_status")
+            record["review_needed_fields"] = sorted(fields)
+            record["review_needed"] = True
+
+    for record in bets:
+        normalize_export_record(record)
 
     output.parent.mkdir(parents=True, exist_ok=True)
     temp = output.with_suffix(output.suffix + ".tmp")
