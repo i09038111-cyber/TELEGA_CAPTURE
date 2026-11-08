@@ -955,6 +955,44 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
     result.setdefault("training", {})["source"] = f"{result.get('channel') or 'channel'}_reviewed_training_example"
 
 
+def _apply_vip5_flats_examples(result: dict, source_message_id: int, blocks: list[dict],
+                              training_examples: str) -> None:
+    """Apply reviewed VIP5 cards and suppress reviewed recap/commentary false positives."""
+    path = Path(__file__).resolve().parents[1] / training_examples
+    try:
+        example = next((row for row in read_jsonl(path)
+                        if int(row.get("source_message_id", -1)) == int(source_message_id)), None)
+    except (OSError, TypeError, ValueError):
+        return
+    if not example:
+        return
+    record_type = str(example.get("record_type") or "")
+    if record_type != "bookmaker_slip":
+        result["legs"] = []
+        result["ticket_structure"] = None
+        result["record_type"] = record_type or "commentary"
+        result["reported_status"] = None
+        result["reported_status_marker"] = None
+        result["author_status"] = None
+        result["total_odds"] = None
+        result["review_needed_fields"] = list(example.get("review_needed_fields") or [])
+        result["review_needed"] = bool(result["review_needed_fields"])
+        result["exclude_from_bet_output"] = True
+        result.setdefault("training", {})["source"] = "vip5_flats_reviewed_training_example"
+        return
+    _apply_na_step_ahead_examples(result, source_message_id, blocks, training_examples)
+    if example.get("raw_status_markers") is not None:
+        result["reported_status_marker"] = example["raw_status_markers"]
+    result["author_status"] = example.get("author_status")
+    result["reported_status_scope"] = example.get("reported_status_scope")
+    if example.get("calculated_base_total_odds") is not None:
+        result["calculated_base_total_odds"] = _decimal(example["calculated_base_total_odds"])
+    if example.get("bonus_multiplier") is not None:
+        result["bonus_multiplier"] = _decimal(example["bonus_multiplier"])
+    result["exclude_from_bet_output"] = False
+    result.setdefault("training", {})["source"] = "vip5_flats_reviewed_training_example"
+
+
 def _apply_remaining_favorites_examples(results: list[dict], grouped: dict[int, dict],
                                         channel_rule: dict, source: str) -> list[dict]:
     """Replace generic OCR guesses with reviewed records for the five Favorites channels."""
@@ -1616,6 +1654,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_prognozysegodnya = parser_profile == "prognozysegodnya_match_date"
     is_svbet_esports = parser_profile == "svbet_esports"
     is_vip_room_account2_single = parser_profile == "vip_room_account2_single"
+    is_vip5_flats = parser_profile == "vip5_flats"
     is_podzemskiy_nba_single = parser_profile == "podzemskiy_nba_single"
     is_morskoy_forecast = parser_profile == "morskoy_forecast"
     is_kflg_kefology = parser_profile == "kflg_kefology"
@@ -2475,6 +2514,18 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for field in ignored_money_fields:
                     trained_leg.pop(field, None)
                     (trained_leg.get("evidence") or {}).pop(field, None)
+        if is_vip5_flats:
+            _apply_vip5_flats_examples(
+                result, message_id, parse_blocks,
+                channel_rule.get("training_examples") or "training-examples/vip5_flats_2026-11-08.jsonl",
+            )
+            for money_field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
+                result.pop(money_field, None)
+                (result.get("evidence") or {}).pop(money_field, None)
+            for leg in result.get("legs") or []:
+                for money_field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
+                    leg.pop(money_field, None)
+                    (leg.get("evidence") or {}).pop(money_field, None)
         if is_vip_room_account2_single:
             _apply_na_step_ahead_examples(
                 result, message_id, parse_blocks,
