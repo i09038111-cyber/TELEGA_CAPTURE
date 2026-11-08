@@ -2723,31 +2723,35 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         allowed_statuses = {"WIN", "LOSS", "REFUND"}
         if parser_profile == "svbet_esports":
             allowed_statuses.add("VOID")
-        for field in ("reported_status", "author_status"):
-            value = record.get(field)
-            if value not in allowed_statuses:
-                record[field] = None
-                record.pop("reported_status_marker", None)
-        for field in (
+        amount_fields = {
             "stake", "possible_payout", "payout", "possible_winnings",
             "potential_payout", "return_amount", "winnings"
-        ):
-            record.pop(field, None)
-        for leg in record.get("legs") or []:
-            normalize_export_record(leg)
-        for child in record.get("express_leg_singles") or []:
-            normalize_export_record(child)
+        }
+
+        def clean_nested(value: object) -> None:
+            if isinstance(value, dict):
+                for field in amount_fields:
+                    value.pop(field, None)
+                for field in ("reported_status", "author_status"):
+                    if field in value and value[field] not in allowed_statuses:
+                        value[field] = None
+                        value.pop("reported_status_marker", None)
+                for nested in value.values():
+                    clean_nested(nested)
+            elif isinstance(value, list):
+                for nested in value:
+                    clean_nested(nested)
+
+        clean_nested(record)
         legs = record.get("legs") or []
+        fields = set(record.get("review_needed_fields") or [])
+        fields.discard("stake")
         if legs and any(leg.get("reported_status") is None for leg in legs):
-            fields = set(record.get("review_needed_fields") or [])
             fields.add("reported_status")
-            record["review_needed_fields"] = sorted(fields)
-            record["review_needed"] = True
         elif not legs and record.get("reported_status") is None:
-            fields = set(record.get("review_needed_fields") or [])
             fields.add("reported_status")
-            record["review_needed_fields"] = sorted(fields)
-            record["review_needed"] = True
+        record["review_needed_fields"] = sorted(fields)
+        record["review_needed"] = bool(fields) or bool(record.get("review_needed"))
 
     for record in bets:
         normalize_export_record(record)
