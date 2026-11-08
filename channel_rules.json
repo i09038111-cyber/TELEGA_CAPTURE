@@ -885,8 +885,8 @@
       "status_policy": "Caption ✅ means WIN, ❎ or ❌ means LOSS, and ♻️ means REFUND. Repeated identical markers are one status. Do not infer settlement from a live score, bookmaker acceptance label, payout, or narrative recap.",
       "period_policy": "Include a bet according to the placement date printed on its coupon, not the match date or the Telegram publication date. The four coupons dated 18.10 are outside the 19–31.10 import period.",
       "settlement_policy": "Link later result posts to the existing bet by coupon number; do not create a second bet record.",
-      "returned_leg_odds_policy": "For a coupon with a returned leg, use the final coefficient displayed on the settled coupon for the result/export and retain the original pre-settlement coefficient separately.",
-      "rule_evidence": "Reviewed 113 direct channel posts from 19–31 October 2026 and linked result reposts by coupon number. Four coupons placed on 18.10 are excluded. The period contains 68 express coupons and 6 singles. Eleven express coupons have a final coefficient adjusted after a returned leg; original and settled coefficients are preserved separately. Telegram message IDs and coupon IDs are distinct.",
+      "returned_leg_odds_policy": "For a coupon with a returned leg, count that leg at multiplier 1.0 when calculating the settled express coefficient. Preserve the original pre-settlement total and the final settled total separately. Keep leg-level statuses blank unless the channel explicitly marks them.",
+      "rule_evidence": "Reviewed 113 direct channel posts from 19–31 October 2026 and linked result reposts by coupon number. Four coupons placed on 18.10 are excluded. The period contains 68 express coupons and 6 singles. Eleven express coupons have a final coefficient adjusted after a returned leg; original and settled coefficients are preserved separately. Telegram message IDs and coupon IDs are distinct. User clarification: every return is calculated at odds 1.0; 11 adjusted totals were arithmetically checked against this rule without assigning leg-level statuses.",
       "training_examples": "training-examples/bankir_best_2026-11-06.jsonl"
     },
     "prognozysegodnya_match_date": {
@@ -1204,6 +1204,7 @@
       "stake",
       "other_details"
     ],
-    "missing_status": "keep_channel_specific_export_fields"
+    "missing_status": "keep_channel_specific_export_fields",
+    "returned_leg_odds_policy": "A refunded or voided bet contributes a settlement multiplier of 1.0. For an express, use 1.0 for the returned leg when recalculating the settled total. Preserve offered leg odds and the pre-settlement total separately; do not assign a leg-level refund status without direct evidence."
   }
 }
