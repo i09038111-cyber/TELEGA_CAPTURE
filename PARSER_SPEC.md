@@ -24,7 +24,7 @@ UI Telegram — реакции, просмотры, комментарии, сч
 
 Парсер выдаёт запись-кандидат с полями:
 
-- `source_chat_id`, `source_message_id`, `source_revision_id`, `channel_rule_profile` (when a configured channel profile matches);
+- `source_chat_id`, `source_message_id`, `source_revision_id`, `channel_rule_profile` (если найден профиль канала);
 - `record_type`: `tip_card`, `bookmaker_slip`, `text_list`, `recap`, `outcome_recap`, `cashout_or_removal`, `commentary` или `unknown`;
 - `legs[]`: событие/участник, соревнование, рынок, выбор, коэффициент, индивидуальные сумма и выплата, prematch/live, дата события, счёт и игровое время, если они распознаны; сумма и выплата связываются с ногой только в локальном блоке карточки;
 - `stake`, `possible_payout`, `total_odds`, `bookmaker`, `cashout_offer`, если распознаны;
@@ -53,7 +53,7 @@ UI Telegram — реакции, просмотры, комментарии, сч
 - Коэффициент, сумма и выплата сохраняются и как исходные строки, и как нормализованные числа; округление не используется для идентификации записи.
 - Время нормализуется только при известном часовом поясе. Исходная строка времени всегда сохраняется.
 
-## Не входит в v0.1
+## Ограничения версии v0.1.1
 
 Автоматическое присвоение WIN/LOSS по результату матча, объединение записей из разных Telegram-сообщений, интерпретация Telegram-реакций, выбор ставки или изменение исходного архива.
 
@@ -63,8 +63,9 @@ UI Telegram — реакции, просмотры, комментарии, сч
 
 ```bash
 telega-capture parse-json --input data/raw/ab/<sha256>
-telega-capture parse-json --input data/raw/ab/<sha256> \
-  --ocr-json ocr.json --source-chat-id=-1001326889073 \\\n  --source-label=@prognozysegodnya --source-revision-id=123
+telega-capture parse-json --input data/raw/ab/<sha256> \\
+  --ocr-json ocr.json --source-chat-id=-1001326889073 \\
+  --source-label=@prognozysegodnya --source-revision-id=123
 ```
 
 OCR-файл может быть JSONL (один объект на строку), JSON-массивом блоков или объектом вида `{"blocks": [...]}`. Команда `parse-json` не читает конфигурацию, SQLite и не подключается к Telegram.
