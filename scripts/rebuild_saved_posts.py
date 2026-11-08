@@ -2683,15 +2683,6 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                               if not leg.get(field)})
             if not (is_vseprosport or is_kedikiim) and item.get("ticket_structure") == "unknown":
                 missing.append("ticket_structure")
-            if channel_rule.get("stake_required", True) and not (is_vseprosport or is_kedikiim or is_vplus or is_rvatbukov):
-                if item.get("ticket_structure") == "express" and not item.get("stake"):
-                    missing.append("stake")
-                if item.get("ticket_structure") == "independent_singles" and any(
-                        not leg.get("stake") for leg in item["legs"]):
-                    missing.append("stake")
-                if item.get("ticket_structure") == "single" and any(
-                        not leg.get("stake") and not item.get("stake") for leg in item["legs"]):
-                    missing.append("stake")
             if item.get("unresolved_coupon_count"):
                 missing.append("additional_coupon")
             if item.get("unresolved_mentioned_selection"):
