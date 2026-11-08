@@ -2751,7 +2751,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         elif not legs and record.get("reported_status") is None:
             fields.add("reported_status")
         record["review_needed_fields"] = sorted(fields)
-        record["review_needed"] = bool(fields) or bool(record.get("review_needed"))
+        record["review_needed"] = bool(fields) or bool(record.get("warnings")) or any(
+            leg.get("warnings") for leg in legs
+        )
 
     for record in bets:
         normalize_export_record(record)
