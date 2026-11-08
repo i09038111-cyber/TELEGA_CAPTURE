@@ -63,8 +63,8 @@ UI Telegram — реакции, просмотры, комментарии, сч
 
 ```bash
 telega-capture parse-json --input data/raw/ab/<sha256>
-telega-capture parse-json --input data/raw/ab/<sha256> \\
-  --ocr-json ocr.json --source-chat-id=-1001326889073 \\
+telega-capture parse-json --input data/raw/ab/<sha256> \
+  --ocr-json ocr.json --source-chat-id=-1001326889073 \
   --source-label=@prognozysegodnya --source-revision-id=123
 ```
 
