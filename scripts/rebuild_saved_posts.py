@@ -989,6 +989,8 @@ def _apply_vip5_flats_examples(result: dict, source_message_id: int, blocks: lis
         result["calculated_base_total_odds"] = _decimal(example["calculated_base_total_odds"])
     if example.get("bonus_multiplier") is not None:
         result["bonus_multiplier"] = _decimal(example["bonus_multiplier"])
+    if example.get("bonus_percent") is not None:
+        result["bonus_percent"] = example["bonus_percent"]
     result["exclude_from_bet_output"] = False
     result.setdefault("training", {})["source"] = "vip5_flats_reviewed_training_example"
 
