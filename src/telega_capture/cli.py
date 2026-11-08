@@ -313,6 +313,7 @@ def parse_archive(args):
             result = parse_message(
                 message,
                 source_chat_id=row["chat_id"],
+                source_label=source_row["label"],
                 source_revision_id=row["id"],
                 ocr_blocks=blocks,
             )
@@ -455,6 +456,7 @@ def main(argv=None):
     parse_json.add_argument("--input", type=Path, required=True, help="Path to one raw Telegram JSON snapshot")
     parse_json.add_argument("--ocr-json", type=Path, help="Optional OCR JSON list or object with a blocks list")
     parse_json.add_argument("--source-chat-id")
+    parse_json.add_argument("--source-label", help="Optional configured channel label for channel-specific parsing rules")
     parse_json.add_argument("--source-revision-id")
     parse_archive_args = sub.add_parser("parse-archive", help="Parse distinct content revisions from a capture database into JSONL")
     parse_archive_args.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
@@ -491,6 +493,7 @@ def main(argv=None):
             emit(parse_message(
                 message,
                 source_chat_id=args.source_chat_id,
+                source_label=args.source_label,
                 source_revision_id=args.source_revision_id,
                 ocr_blocks=ocr_blocks,
             ))
