@@ -382,7 +382,9 @@ def parse_archive(args):
                 # bookmaker slips with visible status as bet records.
                 bet_revision_count += 1
                 parsed_bets.append(result)
-                for single in manual_singles:
+                generated_singles = result.pop("express_singles", [])
+                single_records = manual_singles or generated_singles
+                for single in single_records:
                     single["source_chat_id"] = row["chat_id"]
                     single["source_revision_id"] = row["id"]
                     single["channel_rule_profile"] = "parovoz_podzemskiy"
