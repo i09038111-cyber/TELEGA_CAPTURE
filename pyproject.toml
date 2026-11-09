@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "telega-capture"
-version = "0.1.1"
+version = "0.1.2"
 description = "Resumable Telegram MTProto source archive for Termux"
 requires-python = ">=3.11"
 dependencies = ["Telethon>=1.37,<2", "tzdata>=2024.1", "Pillow>=10,<13"]
