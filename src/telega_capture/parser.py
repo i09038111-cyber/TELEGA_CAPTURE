@@ -1091,6 +1091,116 @@ def _prognozysegodnya_profile_legs(
     }]
 
 
+def _parovoz_slip_legs(sources: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Parse the two reviewed Parovoz bookmaker-slip OCR layouts."""
+    result: list[dict[str, Any]] = []
+    for source in sources:
+        if source.get("source") != "ocr":
+            continue
+        lines = source.get("text", "").splitlines()
+        winner_lines = [
+            (i, re.match(r"(?i)^\s*победитель\s*[-:]\s*(.+?)\s*$", line))
+            for i, line in enumerate(lines)
+        ]
+        winner_lines = [(i, match) for i, match in winner_lines if match]
+        if winner_lines:
+            for index, match in winner_lines:
+                prior = [line.strip() for line in lines[:index] if line.strip()]
+                if len(prior) < 2:
+                    continue
+                left, right = prior[-2:]
+                result.append({
+                    "event": f"{left} — {right}",
+                    "participant": None,
+                    "competition": None,
+                    "market": "Победитель",
+                    "selection": f"Победитель — {match.group(1).strip()}",
+                    "odds": None,
+                    "live": False,
+                    "event_time_raw": None,
+                    "score_raw": None,
+                    "reported_status": None,
+                    "reported_status_marker": None,
+                    "stake": None,
+                    "possible_payout": None,
+                    "evidence": {
+                        "event": {"source": "ocr", "media_sha": source.get("media_sha"), "text": f"{left} — {right}"},
+                        "market": {"source": "ocr", "media_sha": source.get("media_sha"), "line_index": index + 1, "text": lines[index]},
+                    },
+                    "warnings": ["individual odds not shown in OCR"],
+                })
+            if result:
+                continue
+
+        for index, line in enumerate(lines):
+            event = _pair_in_line(line)
+            if not event or not _plausible_event_pair(event):
+                continue
+            previous = index - 1
+            while previous >= 0 and not lines[previous].strip():
+                previous -= 1
+            if previous < 0:
+                continue
+            raw_market = lines[previous].strip()
+            odds_match = re.search(r"(?<!\d)(\d{1,3}[.,]\d{1,3})\s*$", raw_market)
+            odds = _decimal(odds_match.group(1)) if odds_match else None
+            market_text = raw_market[:odds_match.start()].strip() if odds_match else raw_market
+            market = selection = None
+            if re.match(r"(?i)^фора\s*[12]?\b", market_text):
+                market, selection = "Фора", market_text
+            elif re.match(r"(?i)^(?:поб(?:едитель|еда)?|поб)\s*[12]\b", market_text):
+                market, selection = "Победитель", re.sub(r"(?i)^поб(?:едитель|еда)?\s*", "Победа ", market_text)
+            elif re.match(r"(?i)^каждая\s+команда\s+больше\s+\d+(?:[.,]\d+)?", market_text):
+                market, selection = "Каждая команда забьёт", market_text
+            elif re.match(r"(?i)^(?:>|больше)\s*\d+(?:[.,]\d+)?", market_text):
+                threshold = re.search(r"\d+(?:[.,]\d+)?", market_text)
+                market, selection = "Тотал", f"Больше {threshold.group(0)}" if threshold else None
+            warnings = [] if selection else ["market/selection not normalized from OCR"]
+            result.append({
+                "event": event,
+                "participant": None,
+                "competition": None,
+                "market": market,
+                "selection": selection,
+                "odds": odds,
+                "live": False,
+                "event_time_raw": None,
+                "score_raw": None,
+                "reported_status": None,
+                "reported_status_marker": None,
+                "stake": None,
+                "possible_payout": None,
+                "evidence": {
+                    "event": {"source": "ocr", "media_sha": source.get("media_sha"), "line_index": index + 1, "text": line},
+                    "market": {"source": "ocr", "media_sha": source.get("media_sha"), "line_index": previous + 1, "text": raw_market},
+                    **({"odds": {"source": "ocr", "media_sha": source.get("media_sha"), "line_index": previous + 1, "text": raw_market, "raw": odds_match.group(1)}} if odds_match else {}),
+                },
+                "warnings": warnings,
+            })
+    return result
+
+
+def _parovoz_total_odds(sources: Sequence[Mapping[str, Any]]) -> str | None:
+    explicit = re.compile(
+        rf"(?i)(?:общий\s+(?:коэфф(?:ициент)?|кэф)|коэфф(?:ициент)?\s+экспресса|итоговый\s+(?:коэфф(?:ициент)?|кэф))\s*[:：-]?\s*({_ODDS})"
+    )
+    for source in sources:
+        if source.get("source") != "ocr":
+            continue
+        for line in source.get("text", "").splitlines():
+            match = explicit.search(line)
+            if match:
+                return _decimal(match.group(1))
+            if re.search(r"(?:→|->|>)", line):
+                receipt_total = re.fullmatch(
+                    r"\s*\d[\d \u00a0]*(?:→|->|>)\s*\d[\d \u00a0]*\s+(\d{1,3}[.,]\d{2,3})\s*",
+                    line,
+                )
+                if receipt_total:
+                    return _decimal(receipt_total.group(1))
+    return None
+
+
 def parse_message(
     message: Mapping[str, Any],
     *,
@@ -1113,6 +1223,10 @@ def parse_message(
     sources = _source_texts(message, ocr_blocks)
     all_text = "\n".join(source["text"] for source in sources)
     legs = [leg for source in sources for leg in _extract_legs(source)]
+    if parser_profile == "parovoz_podzemskiy":
+        profiled_legs = _parovoz_slip_legs(sources)
+        if profiled_legs:
+            legs = profiled_legs
     if parser_profile == "prognozysegodnya_match_date":
         profiled_legs = _prognozysegodnya_profile_legs(sources, message.get("id"))
         if profiled_legs:
@@ -1197,6 +1311,23 @@ def parse_message(
                 break
 
     record_type = _classify(all_text, legs)
+    parovoz_profile = parser_profile == "parovoz_podzemskiy"
+    if parovoz_profile:
+        fields["stake"] = None
+        fields["possible_payout"] = None
+        fields.get("evidence", {}).pop("stake", None)
+        fields.get("evidence", {}).pop("possible_payout", None)
+        fields.get("evidence", {}).pop("stake_payout_arrow", None)
+        total_odds = _parovoz_total_odds(sources)
+        if total_odds is not None:
+            fields["total_odds"] = total_odds
+        for leg in legs:
+            leg["stake"] = None
+            leg["possible_payout"] = None
+            (leg.get("evidence") or {}).pop("stake", None)
+            (leg.get("evidence") or {}).pop("possible_payout", None)
+        if re.search(r"(?i)\bэкспресс\b", all_text):
+            record_type = "bookmaker_slip"
     if len(legs) == 1:
         leg = legs[0]
         for field in ("stake", "possible_payout"):
@@ -1224,7 +1355,9 @@ def parse_message(
         and all(status == leg_statuses[0] for status in leg_statuses)
         else "unknown"
     )
-    return {
+    if parovoz_profile and message_status == "unknown":
+        message_status = None
+    result = {
         "source_chat_id": source_chat_id,
         "source_message_id": message.get("id"),
         "source_revision_id": source_revision_id,
@@ -1244,4 +1377,28 @@ def parse_message(
         "ocr": ocr_metadata,
         "warnings": warnings,
     }
+    if parovoz_profile:
+        result["ticket_structure"] = "express" if record_type == "bookmaker_slip" else None
+        trigger_phrases = channel_rule.get("express_single_override", {}).get("trigger_phrases", [])
+        explicit_singles = any(str(phrase).casefold() in body.casefold() for phrase in trigger_phrases)
+        if explicit_singles and record_type == "bookmaker_slip" and legs:
+            result["express_singles"] = [
+                {
+                    "source_message_id": message.get("id"),
+                    "record_type": "single",
+                    "ticket_structure": "single",
+                    "express_parent_message_id": message.get("id"),
+                    "express_leg_index": index + 1,
+                    "event": leg.get("event"),
+                    "participant": leg.get("participant"),
+                    "market": leg.get("market"),
+                    "selection": leg.get("selection"),
+                    "odds": leg.get("odds"),
+                    "reported_status": leg.get("reported_status"),
+                    "reported_status_marker": leg.get("reported_status_marker"),
+                    "warnings": list(leg.get("warnings") or []),
+                }
+                for index, leg in enumerate(legs)
+            ]
+    return result
 
