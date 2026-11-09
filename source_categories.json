@@ -43,6 +43,15 @@
           "training_examples": "training-examples/vip5_flats_2026-11-08.jsonl",
           "reviewed_posts": 54,
           "reviewed_on": "2026-11-08"
+        },
+        {
+          "rule_key": "parovoz_podzemskiy",
+          "title": "PAROVOZ от PODZEMSKIY",
+          "peer_id": -1002005850194,
+          "history_since": "2026-11-01",
+          "parser_profile": "parovoz_podzemskiy",
+          "training_examples": "training-examples/parovoz_podzemskiy_2026-11-09.jsonl",
+          "evidence": "User confirmed this source has become a closed channel; collection requested from 2026-11-01."
         }
       ]
     }
