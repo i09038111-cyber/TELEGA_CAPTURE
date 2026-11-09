@@ -1160,12 +1160,21 @@
       ],
       "stake_required": false,
       "stake_policy": "Ignore and omit stake, possible payout, winnings, cashout and profit amounts.",
-      "ticket_policy": "Each slip explicitly labeled Экспресс remains one parent express with ordered legs. Do not emit its legs as separate singles.",
+      "ticket_policy": "Each slip explicitly labeled Экспресс remains one parent express with ordered legs. By default do not emit legs as separate singles. If the same source post explicitly says the express can be taken as singles (including «можете брать одинарами»), keep the express parent and also emit each ordered leg as a separate single record, linked to the same source post and parent. This override applies only to that post.",
       "status_policy": "Only explicit terminal WIN/LOSS/REFUND status is a result. «Принят», «В игре» and «Ожидание расчёта» are not settlement statuses; leave reported_status null.",
       "odds_policy": "Capture explicit leg and combined prices. Never derive a missing leg price or combined coefficient from stake, payout, bonus, or leg-price product.",
       "source_link_template": "https://t.me/c/2005850194/{message_id}",
       "training_examples": "training-examples/parovoz_podzemskiy_2026-11-07.jsonl",
-      "rule_evidence": "Reviewed three saved slips: #777 (11 ordered legs), #785 (2 legs) and #786 (5 legs). All were unresolved/in play; clear combined prices 12.42 and 7.09 retained, unclear combined price left empty. Stakes and payouts excluded."
+      "rule_evidence": "Reviewed three saved slips: #777 (11 ordered legs), #785 (2 legs) and #786 (5 legs). All were unresolved/in play; clear combined prices 12.42 and 7.09 retained, unclear combined price left empty. Stakes and payouts excluded. User clarified that when a post explicitly says «можете брать одинарами», that post's express must be recorded both as an express and as singles; apply this as a post-specific override, not to other expresses.",
+      "express_legs_as_singles": false,
+      "express_single_override": {
+        "trigger_phrases": [
+          "можете брать одинарами"
+        ],
+        "scope": "only the source post containing the explicit instruction",
+        "action": "preserve the express parent and additionally create one single record per ordered express leg",
+        "deduplication": "key child singles by source post ID plus leg number; do not copy the combined express odds to each child"
+      }
     },
     "quickintent": {
       "source": "QuickIntent",
