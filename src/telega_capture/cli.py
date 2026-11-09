@@ -148,6 +148,8 @@ def _load_reviewed_records(path):
 
 
 def _record_has_media(record, media_sha):
+    if media_sha in (record.get("media_sha256") or []):
+        return True
     for item in record.get("ocr", []):
         if isinstance(item, dict) and item.get("media_sha") == media_sha:
             return True
@@ -265,6 +267,7 @@ def parse_archive(args):
     temp_path = None
     count = 0
     bet_count = 0
+    bet_revision_count = 0
     used_ocr_media = set()
     try:
         rows = connection.execute(
@@ -320,39 +323,73 @@ def parse_archive(args):
             # A saved OCR edit may omit a visible event name. Reuse only
             # previously reviewed fields for this exact message/media, and only
             # when the fresh parse left that field empty. Never carry outcomes.
-            previous = next(
-                (item for item in reviewed_by_message.get(str(row["message_id"]), [])
-                 if _record_has_media(item, media_sha)),
+            reviewed_matches = [
+                item for item in reviewed_by_message.get(str(row["message_id"]), [])
+                if media_sha not in excluded_media and _record_has_media(item, media_sha)
+            ]
+            manual_override = next(
+                (item for item in reviewed_matches
+                 if item.get("reviewed_override") and item.get("record_type") != "single"),
                 None,
-            ) if media_sha not in excluded_media else None
-            if previous:
-                previous_legs = previous.get("legs") or []
-                for leg_index, leg in enumerate(result.get("legs", [])):
-                    if leg_index >= len(previous_legs):
-                        break
-                    old_leg = previous_legs[leg_index]
-                    if not isinstance(old_leg, dict):
-                        continue
-                    for field in ("event", "odds", "stake", "event_time_raw"):
-                        if not leg.get(field) and old_leg.get(field):
-                            leg[field] = old_leg[field]
-                            leg.setdefault("evidence", {})[field] = {
-                                "source": "previous_manual_review",
-                                "media_sha": media_sha,
-                                "text": str(old_leg[field]),
-                            }
-                if not result.get("stake") and previous.get("stake"):
-                    result["stake"] = previous["stake"]
+            )
+            manual_singles = []
+            if manual_override:
+                result = json.loads(json.dumps(manual_override))
+                result["source_chat_id"] = row["chat_id"]
+                result["source_revision_id"] = row["id"]
+                result["channel_rule_profile"] = "parovoz_podzemskiy"
+                manual_singles = [
+                    json.loads(json.dumps(item)) for item in reviewed_matches
+                    if item.get("record_type") == "single"
+                    and item.get("express_parent_message_id") == row["message_id"]
+                ]
+            else:
+                previous = next(
+                    (item for item in reviewed_matches
+                     if not item.get("reviewed_override")),
+                    None,
+                )
+                if previous:
+                    previous_legs = previous.get("legs") or []
+                    for leg_index, leg in enumerate(result.get("legs", [])):
+                        if leg_index >= len(previous_legs):
+                            break
+                        old_leg = previous_legs[leg_index]
+                        if not isinstance(old_leg, dict):
+                            continue
+                        for field in ("event", "odds", "stake", "event_time_raw"):
+                            if not leg.get(field) and old_leg.get(field):
+                                leg[field] = old_leg[field]
+                                leg.setdefault("evidence", {})[field] = {
+                                    "source": "previous_manual_review",
+                                    "media_sha": media_sha,
+                                    "text": str(old_leg[field]),
+                                }
+                    if not result.get("stake") and previous.get("stake"):
+                        result["stake"] = previous["stake"]
             result["source_label"] = source_row["label"]
             result["source_message_date"] = row["message_date"]
-            result["source_message_url"] = f"https://t.me/{source_label}/{row['message_id']}"
+            result["source_message_url"] = (
+                f"https://t.me/c/2005850194/{row['message_id']}"
+                if row["chat_id"] == -1002005850194
+                else f"https://t.me/{source_label}/{row['message_id']}"
+            )
             count += 1
             if result.get("record_type") == "outcome_recap":
                 outcome_recaps.append(result)
-            elif result["legs"] and result.get("record_type") != "recap":
+            elif result.get("legs") and result.get("record_type") != "recap":
                 # Plain text recap posts are reports, not new bets. Keep
                 # bookmaker slips with visible status as bet records.
+                bet_revision_count += 1
                 parsed_bets.append(result)
+                for single in manual_singles:
+                    single["source_chat_id"] = row["chat_id"]
+                    single["source_revision_id"] = row["id"]
+                    single["channel_rule_profile"] = "parovoz_podzemskiy"
+                    single["source_label"] = source_row["label"]
+                    single["source_message_date"] = row["message_date"]
+                    single["source_message_url"] = result["source_message_url"]
+                    parsed_bets.append(single)
 
         if count == 0:
             raise ValueError(f"No content revisions found for chat {args.chat_id}")
@@ -360,7 +397,8 @@ def parse_archive(args):
         # Resolve only explicit same-channel post links with one unambiguous outcome.
         by_message_id = {}
         for bet in parsed_bets:
-            by_message_id[bet["source_message_id"]] = bet
+            if bet.get("record_type") != "single":
+                by_message_id[bet["source_message_id"]] = bet
         linked_updates = unmatched_updates = 0
         marker_for = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌"}
         for recap in (outcome_recaps if args.link_outcomes else ()):
@@ -425,7 +463,8 @@ def parse_archive(args):
             "chat_id": args.chat_id,
             "parsed_revisions": count,
             "bet_records": bet_count,
-            "non_bet_revisions_skipped": count - bet_count,
+            "non_bet_revisions_skipped": count - bet_revision_count,
+            "additional_single_records": bet_count - bet_revision_count,
             "ocr_blocks_used": sum(len(ocr_index[media_sha]) for media_sha in used_ocr_media),
             "excluded_ocr_media": len(set(ocr_index) & excluded_media),
             "unmatched_ocr_media": len(set(ocr_index) - used_ocr_media - excluded_media),
@@ -465,7 +504,7 @@ def main(argv=None):
     parse_archive_args.add_argument("--ocr-json", type=Path, help="OCR block list keyed by media_sha")
     parse_archive_args.add_argument("--exclude-json", type=Path, help="Skip OCR blocks listed by the screenshot gallery")
     parse_archive_args.add_argument("--corrections-json", type=Path, help="Override OCR text using gallery corrections")
-    parse_archive_args.add_argument("--reviewed-json", type=Path, help="Use previously reviewed event/odds/stake/date only when the fresh parse lacks that field")
+    parse_archive_args.add_argument("--reviewed-json", type=Path, help="Use reviewed field fills; rows marked reviewed_override replace the parse for the matching source message and media")
     parse_archive_args.add_argument("--link-outcomes", action="store_true", help="Apply explicit linked outcomes from recap posts; disabled by default")
     media_args = sub.add_parser("media-manifest", help="List verified archived media for external OCR")
     media_args.add_argument("--data-dir", type=Path, required=True, help="Capture data directory")
