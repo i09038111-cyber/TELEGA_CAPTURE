@@ -185,29 +185,40 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                 _flag_for_review(row, "reported_status", f"Пост {message_id}: нет подтверждённого итогового статуса")
 
 
-def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats: dict[str, tuple[int, int, int, int]],
-                           output_path: Path, totals: tuple[int, int, int, int, int], status: str) -> None:
-    posts, bets, legs, review, unmatched = totals
+def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats: dict[str, tuple[int, int, int, int, int]],
+                           missing_ids_by_channel: dict[str, list[int]], output_path: Path,
+                           totals: tuple[int, int, int, int, int, int], status: str) -> None:
+    posts, expected_posts, bets, legs, review, unmatched = totals
     lines = [
         "TELEGA_CAPTURE — СВЕРЕННАЯ ВЫГРУЗКА ИЗ ИЗБРАННОГО",
         "Дата набора: 10.11.2026 | Аккаунт: @Ilya0591984",
         f"Статус: {status}",
-        f"Итого: постов {posts}; ставок/купонов {bets}; плеч {legs}; записей на проверку {review}; несвязанных обновлений {unmatched}.",
+        f"Итого: найдено постов {posts}/{expected_posts}; ставок/купонов {bets}; плеч {legs}; записей на проверку {review}; несвязанных обновлений {unmatched}.",
         "Экспресс считается одним купоном; его плечи считаются отдельно.",
         "Неизвестные статусы и конфликтующие поля помечены «НА ПРОВЕРКУ».",
         "",
         "СЧЁТЧИК ПО КАНАЛАМ",
     ]
     for source, slug, _wanted in CHANNELS:
-        channel_posts, channel_bets, channel_legs, channel_review = channel_stats.get(slug, (0, 0, 0, 0))
-        lines.append(f"{source}: постов {channel_posts}; ставок/купонов {channel_bets}; плеч {channel_legs}; записей на проверку {channel_review}")
+        channel_posts, channel_expected, channel_bets, channel_legs, channel_review = channel_stats.get(slug, (0, len(_wanted), 0, 0, 0))
+        missing = missing_ids_by_channel.get(slug, [])
+        missing_text = f"; отсутствуют ID {', '.join(map(str, missing))}" if missing else ""
+        lines.append(f"{source}: постов {channel_posts}/{channel_expected}; ставок/купонов {channel_bets}; плеч {channel_legs}; записей на проверку {channel_review}{missing_text}")
     lines.extend(["", "ЗАПИСИ ПОСТОВ И СТАВОК"])
     for source, slug, _wanted in CHANNELS:
         for record in channel_records.get(slug, []):
             message_id = record.get("source_message_id", "?")
             structure = record.get("ticket_structure") or "не определена"
             record_warnings = record.get("warnings") or []
-            for index, leg in enumerate(record.get("legs") or [], 1):
+            record_legs = record.get("legs") or []
+            if not record_legs:
+                source_texts = record.get("source_texts") or []
+                excerpt = " ".join(str(value).split())[:240] if source_texts else ""
+                note = "Пост найден, ставки не извлечены"
+                if excerpt:
+                    note += f"; текст: {excerpt}"
+                lines.append(f"{source} | Пост {message_id} | {note} | НА ПРОВЕРКУ")
+            for index, leg in enumerate(record_legs, 1):
                 status_value = leg.get("reported_status")
                 settled = status_value if status_value in {"WIN", "LOSS", "REFUND", "VOID"} else "НА ПРОВЕРКУ"
                 odds = str(leg.get("odds")) if leg.get("odds") is not None else "не распознан"
@@ -227,6 +238,8 @@ def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats
                 lines.append(f"{source} | " + " | ".join(details))
             for warning in record_warnings:
                 lines.append(f"{source} | Пост {message_id} | НА ПРОВЕРКУ: {warning}")
+        for message_id in missing_ids_by_channel.get(slug, []):
+            lines.append(f"{source} | Пост {message_id} | исходная запись отсутствует в собранных saved_posts.json | НА ПРОВЕРКУ")
     output_path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
 
 
@@ -276,15 +289,20 @@ def main() -> int:
     failures = []
     diagnostics = []
     total_posts = total_bets = total_legs = total_review = total_unmatched = 0
+    expected_posts = sum(len(wanted) for _source, _slug, wanted in CHANNELS)
     missing_channels = []
+    missing_ids_by_channel: dict[str, list[int]] = {}
     unknown_scope = [source for source, _slug, wanted in CHANNELS if not wanted]
     all_channel_records: dict[str, list[dict]] = {}
-    channel_stats: dict[str, tuple[int, int, int, int]] = {}
+    channel_stats: dict[str, tuple[int, int, int, int, int]] = {}
     for source, slug, wanted in CHANNELS:
         missing_ids = wanted - collected.keys()
         if missing_ids:
             missing_channels.append(source)
         posts = [collected[mid] for mid in sorted(wanted & collected.keys())]
+        missing_ids_by_channel[slug] = sorted(missing_ids)
+        channel_stats[slug] = (len(posts), len(wanted), 0, 0, 0)
+        total_posts += len(posts)
         if posts:
             input_path = output_root / f"{slug}_saved_posts.json"
             parsed_path = output_root / f"{slug}_rebuilt.jsonl"
@@ -297,6 +315,15 @@ def main() -> int:
                 failures.append(source)
                 detail = (run.stderr or run.stdout or f"exit={run.returncode}").strip().splitlines()
                 diagnostics.append(f"{source}: {detail[-1][:240] if detail else 'неизвестная ошибка'}")
+                all_channel_records[slug] = [
+                    {
+                        "source_message_id": row.get("source_message_id"),
+                        "source_texts": [row.get("text", "")],
+                        "legs": [],
+                        "warnings": ["разбор исходного поста завершился ошибкой"],
+                    }
+                    for row in posts
+                ]
                 summaries.append(f"{source}: СБОЙ")
                 continue
             try:
@@ -304,6 +331,15 @@ def main() -> int:
             except (json.JSONDecodeError, IndexError) as exc:
                 failures.append(source)
                 diagnostics.append(f"{source}: некорректный ответ пересборщика ({exc})")
+                all_channel_records[slug] = [
+                    {
+                        "source_message_id": row.get("source_message_id"),
+                        "source_texts": [row.get("text", "")],
+                        "legs": [],
+                        "warnings": ["пересборщик вернул некорректный ответ"],
+                    }
+                    for row in posts
+                ]
                 summaries.append(f"{source}: СБОЙ")
                 continue
             records = [json.loads(line) for line in parsed_path.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -316,20 +352,19 @@ def main() -> int:
             count, leg_count = _bet_and_leg_counts(records)
             review = sum(1 for row in records if row.get("review_needed") or row.get("review_needed_fields"))
             unmatched = int(result.get("unmatched_outcome_updates", 0))
-            total_posts += len(posts)
             total_bets += count
             total_legs += leg_count
             total_review += review
-            channel_stats[slug] = (len(posts), count, leg_count, review)
+            channel_stats[slug] = (len(posts), len(wanted), count, leg_count, review)
             total_unmatched += unmatched
             summaries.append(f"{source}: постов {len(posts)}, ставок/купонов {count}, плеч {leg_count}, на проверку {review}, несвязанных {unmatched}")
         else:
-            summaries.append(f"{source}: постов не найдено")
+            summaries.append(f"{source}: постов 0/{len(wanted)}, пропущены ID {', '.join(map(str, missing_ids_by_channel[slug]))}")
     status = ("СБОЙ" if failures else
               "НЕПОЛНЫЙ РЕЗУЛЬТАТ" if missing_channels or unknown_scope else
               "СОБРАНО, ЕСТЬ ПОМЕТКИ НА ПРОВЕРКУ" if total_review else "ГОТОВО")
     summary = (
-        f"{status} | постов {total_posts}; ставок/купонов {total_bets}; плеч {total_legs}; "
+        f"{status} | найдено постов {total_posts}/{expected_posts}; ставок/купонов {total_bets}; плеч {total_legs}; "
         f"записей на проверку {total_review}; несвязанных {total_unmatched}\n" + "\n".join(summaries)
     )
     if unknown_scope:
@@ -341,8 +376,8 @@ def main() -> int:
     (output_root / "summary.txt").write_text(summary + "\n", encoding="utf-8")
     final_txt = output_root / "TELEGA_CAPTURE_RECONCILED_2026-11-10.txt"
     _render_reconciled_txt(
-        all_channel_records, channel_stats, final_txt,
-        (total_posts, total_bets, total_legs, total_review, total_unmatched), status,
+        all_channel_records, channel_stats, missing_ids_by_channel, final_txt,
+        (total_posts, expected_posts, total_bets, total_legs, total_review, total_unmatched), status,
     )
     print(summary + f"\nTXT: {final_txt}")
     return 1 if failures or missing_channels or unknown_scope else 0
