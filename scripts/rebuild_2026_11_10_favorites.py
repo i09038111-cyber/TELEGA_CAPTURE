@@ -57,6 +57,17 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
     """Apply the user-reviewed 10 Nov Ilya059 corrections before counts/export."""
     by_id = {int(row.get("source_message_id") or -1): row for row in records}
 
+    if slug == "podzemskiy":
+        # This is a recap post without a coupon. It was incorrectly counted as
+        # a parser failure even though its text contains no bet to extract.
+        row = by_id.get(11115)
+        if row and not row.get("legs"):
+            row["record_type"] = "non_bet_post"
+            row["review_needed"] = False
+            row["review_needed_fields"] = []
+            row["warnings"] = []
+            row["classification_note"] = "Пост-отчёт; купона/ставки в тексте нет"
+
     if slug == "faktor":
         for message_id, odds, evidence_text in (
             (6944, "1.95", "Купон OCR: выплата 57 900 при сумме 30 000; коэффициент 1.95"),
@@ -517,7 +528,8 @@ def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats
         f"Статус: {status}",
         f"Итого: найдено постов {posts}/{expected_posts}; ставок/купонов {bets}; плеч {legs}; записей на проверку {review}; купонов без итога {missing_status}; плеч со статусом «НА ПРОВЕРКУ» {legs_on_review}; записей с конфликтами полей {conflicts}; несвязанных обновлений {unmatched}.",
         "Экспресс считается одним купоном; его плечи считаются отдельно.",
-        "Неизвестные статусы и конфликтующие поля помечены «НА ПРОВЕРКУ».",
+        "«НА ПРОВЕРКУ» у статуса означает только: в сохранённом источнике не найдена итоговая отметка автора.",
+        "Сверять матчи и рынки не требуется. Конфликты полей вынесены отдельно и сами по себе не требуют действий.",
         "",
         "СЧЁТЧИК ПО КАНАЛАМ",
     ]
@@ -531,11 +543,13 @@ def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats
         for record in channel_records.get(slug, []):
             message_id = record.get("source_message_id", "?")
             structure = record.get("ticket_structure") or "не определена"
-            record_warnings = record.get("warnings") or []
             record_legs = record.get("legs") or []
             if structure == "express" and record.get("total_odds") is not None:
                 lines.append(f"{source} | Пост {message_id} | экспресс | общий кэф {record['total_odds']}")
             if not record_legs:
+                if record.get("record_type") == "non_bet_post":
+                    lines.append(f"{source} | Пост {message_id} | пост-отчёт, ставки/купона нет; в счётчик ставок не включён")
+                    continue
                 source_texts = record.get("source_texts") or []
                 excerpt = " ".join(" ".join(str(value).split()) for value in source_texts)[:240] if source_texts else ""
                 note = "Пост найден, ставки не извлечены"
@@ -548,22 +562,15 @@ def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats
                 odds = str(leg.get("odds")) if leg.get("odds") is not None else "не распознан"
                 details = [f"Пост {message_id}", f"плечо {index}"]
                 if settled == "НА ПРОВЕРКУ":
-                    details.append(f"структура {structure}")
-                    if leg.get("event"):
-                        details.append(str(leg["event"]))
-                    if leg.get("participant"):
-                        details.append(str(leg["participant"]))
-                    if leg.get("selection"):
-                        details.append(str(leg["selection"]))
+                    pass
                 details.extend([f"кэф {odds}", f"статус {settled}"])
-                leg_warnings = leg.get("warnings") or []
-                if leg_warnings:
-                    details.append("НА ПРОВЕРКУ: " + "; ".join(map(str, leg_warnings)))
-                elif settled == "НА ПРОВЕРКУ":
-                    details.append("НА ПРОВЕРКУ: итоговый статус в источнике не подтверждён")
+                if settled == "НА ПРОВЕРКУ":
+                    details.append("итоговая отметка автора в сохранённом источнике не найдена")
+                elif leg.get("odds") is None:
+                    details.append("коэффициент не распознан в источнике")
                 lines.append(f"{source} | " + " | ".join(details))
-            for warning in record_warnings:
-                lines.append(f"{source} | Пост {message_id} | НА ПРОВЕРКУ: {warning}")
+            # Market, event, and period differences are retained in structured
+            # source data but are not emitted as user review requests.
         for message_id in missing_ids_by_channel.get(slug, []):
             lines.append(f"{source} | Пост {message_id} | исходная запись отсутствует в собранных saved_posts.json | НА ПРОВЕРКУ")
     output_path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
@@ -713,13 +720,15 @@ def main() -> int:
                 encoding="utf-8",
             )
             count, leg_count = _bet_and_leg_counts(records)
+            final_statuses = {"WIN", "LOSS", "REFUND", "VOID"}
             review = sum(
                 1 for row in records
-                if row.get("review_needed") or row.get("review_needed_fields")
-                or any(
-                    leg.get("reported_status") not in {"WIN", "LOSS", "REFUND", "VOID"}
-                    or leg.get("odds") is None
-                    for leg in row.get("legs") or []
+                if row.get("record_type") != "non_bet_post" and (
+                    (not (row.get("legs") or []) and row.get("review_needed"))
+                    or
+                    any(leg.get("reported_status") not in final_statuses for leg in row.get("legs") or [])
+                    or any(leg.get("odds") is None for leg in row.get("legs") or [])
+                    or (row.get("ticket_structure") == "express" and row.get("reported_status") not in final_statuses)
                 )
             )
             unmatched = int(result.get("unmatched_outcome_updates", 0))
