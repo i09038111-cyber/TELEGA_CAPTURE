@@ -1721,6 +1721,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
     channel_rule = get_channel_rule(source)
     parser_profile = str(channel_rule.get("parser_profile") or "")
+    is_family_room_results = parser_profile == "family_room_results"
     is_remaining_favorites_profile = parser_profile in {
         "ten_stavok_sport", "statist_nba", "family_room_results",
         "parovoz_podzemskiy", "quickintent"
@@ -2316,7 +2317,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         elif structure == "unknown":
             result.setdefault("warnings", []).append("coupon structure is unresolved")
 
-        if is_status_odds_only and not is_midasbet and not is_antigol and not is_tokarev:
+        if is_status_odds_only and not is_midasbet and not is_antigol and not is_tokarev and not is_family_room_results:
             # These sources export only their marked status and coefficient.
             # Bookmaker-market OCR is not a prediction coefficient.
             all_texts = list(item["texts"]) + [
@@ -3029,6 +3030,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 "KEDIKIM_STATUS_ODDS.txt" if is_kedikiim else
                 "KFLG_KEFOLOGY_STATUS_ODDS.txt" if is_kflg_kefology else
                 "SV_BET_STATUS_ODDS.txt" if is_svbet_esports else
+                "FAMILY_ROOM_STATUS_ODDS.txt" if is_family_room_results else
                 "CUPIS_TRADE_STATUS_ODDS.txt"
             )
         export_path = output.with_name(export_name)
