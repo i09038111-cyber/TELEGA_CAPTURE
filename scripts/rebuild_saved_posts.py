@@ -31,7 +31,7 @@ def _apply_faktor_caption_pick(result: dict, texts: list[str]) -> bool:
             event, selection = event.strip(), selection.strip()
         else:
             event, selection = None, raw
-        result["legs"] = [{
+        leg = {
             "event": event,
             "selection": selection,
             "odds": odds,
@@ -41,7 +41,16 @@ def _apply_faktor_caption_pick(result: dict, texts: list[str]) -> bool:
                 "odds": {"source": "faktor_explicit_stavlyu_line", "text": odds},
             },
             "warnings": [],
-        }]
+        }
+        asian = re.search(r"(?i)\b(ТМ|ТБ)\s*\(\s*3(?:[.,]0)?\s*\)", selection)
+        if asian:
+            leg["market"] = "Азиатский тотал"
+            leg["market_details"] = (
+                "Возврат при ровно 3 голах; выигрыш при 0–2"
+                if asian.group(1).upper() == "ТМ"
+                else "Возврат при ровно 3 голах; выигрыш при 4 и более"
+            )
+        result["legs"] = [leg]
         result["record_type"] = "tip_card"
         result["ticket_structure"] = "single"
         result["reported_status"] = "unknown"
@@ -51,7 +60,7 @@ def _apply_faktor_caption_pick(result: dict, texts: list[str]) -> bool:
 
 def _apply_quickintent_caption(result: dict, texts: list[str]) -> bool:
     """Use the explicit QuickIntent pick line; bookmaker acceptance is not settlement."""
-    pick_re = re.compile(r"(?im)^\s*(?:☑️?\s*)?Ставка\s*[:：]\s*(.+?)\s*[-–—]\s*(\d+[.,]\d{1,3})")
+    pick_re = re.compile(r"(?im)^\s*(?:☑️?\s*)?Ставка\s*[:：]\s*(.+?)\s+[-–—]\s+(\d+[.,]\d{1,3})")
     for text in texts:
         matches = list(pick_re.finditer(text))
         if not matches:
@@ -68,6 +77,8 @@ def _apply_quickintent_caption(result: dict, texts: list[str]) -> bool:
         result["legs"] = [{
             "event": event,
             "selection": selection,
+            "market": selection,
+            "market_details": selection,
             "odds": odds,
             "reported_status": "unknown",
             "evidence": {
@@ -2680,6 +2691,38 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     if is_remaining_favorites_profile:
         results = _apply_remaining_favorites_examples(results, grouped, channel_rule, source)
 
+    # Reapply text-authoritative profiles after historical examples so the current
+    # saved caption remains the source of truth for this batch.
+    if is_faktor_article_singles or parser_profile == "quickintent":
+        for record in results:
+            message_id = int(record.get("source_message_id") or -1)
+            texts = (grouped.get(message_id) or {}).get("texts") or []
+            if is_faktor_article_singles:
+                _apply_faktor_caption_pick(record, texts)
+            else:
+                _apply_quickintent_caption(record, texts)
+    if is_family_room_results:
+        for record in results:
+            message_id = int(record.get("source_message_id") or -1)
+            texts = (grouped.get(message_id) or {}).get("texts") or []
+            if _apply_family_room_recap(record, texts):
+                record["review_needed_fields"] = []
+                record["review_needed"] = False
+                record["warnings"] = []
+    if is_vip_room_account2_single:
+        for record in results:
+            message_id = int(record.get("source_message_id") or -1)
+            texts = (grouped.get(message_id) or {}).get("texts") or []
+            caption_marker = next((text.strip() for text in texts
+                                   if re.fullmatch(r"(?:✅+|❌+)", text.strip())), None)
+            if caption_marker:
+                status = "WIN" if caption_marker.startswith("✅") else "LOSS"
+                record["reported_status"] = status
+                record["reported_status_marker"] = "✅" if status == "WIN" else "❌"
+                for leg in record.get("legs") or []:
+                    leg["reported_status"] = status
+                    leg["reported_status_marker"] = record["reported_status_marker"]
+
     learned_aliases = learn_reviewed_aliases(corrections, raw_legs_by_id)
     learned_aliases_applied = apply_reviewed_aliases(results, learned_aliases)
 
@@ -2944,6 +2987,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             fields.add("reported_status")
         elif not legs and record.get("reported_status") is None:
             fields.add("reported_status")
+        if parser_profile in {"faktor_article_singles", "quickintent", "vip_room_account2_single",
+                              "ten_stavok_sport", "statist_nba"}:
+            # These profiles explicitly permit unresolved author result status.
+            fields.discard("reported_status")
+        if parser_profile == "quickintent" and any(
+                leg.get("selection") and leg.get("odds") for leg in legs):
+            fields.discard("market_details")
         record["review_needed_fields"] = sorted(fields)
         record["review_needed"] = bool(fields) or bool(record.get("warnings")) or any(
             leg.get("warnings") for leg in legs
