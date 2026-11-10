@@ -250,24 +250,39 @@ def suffix_for_mime(mime: str, path: Path) -> str:
     return suffix or media_suffix(path)
 
 
-async def resolve_source(client, source: str):
-    """Resolve a Telegram source by public handle or exact title in the user's dialogs."""
+async def resolve_source(client, source: str, channel_rule: dict | None = None):
+    """Resolve by public handle, reviewed peer ID, or any known channel alias."""
     try:
         return await client.get_entity(source)
     except (TypeError, ValueError):
-        wanted = source.strip().casefold()
-        matches = []
-        async for dialog in client.iter_dialogs():
-            entity = dialog.entity
-            title = str(getattr(entity, "title", None) or getattr(dialog, "name", None) or "").strip().casefold()
-            username = str(getattr(entity, "username", None) or "").strip().lstrip("@").casefold()
-            if wanted == title or wanted.lstrip("@") == username:
-                matches.append(entity)
-        if len(matches) == 1:
-            return matches[0]
-        if len(matches) > 1:
-            raise RuntimeError(f"Название канала «{source}» совпало с несколькими диалогами; укажите @username")
-        raise RuntimeError(f"Канал «{source}» не найден. Для закрытого канала укажите точное название из списка чатов")
+        pass
+
+    peer_id_value = (channel_rule or {}).get("peer_id")
+    if peer_id_value is not None:
+        try:
+            return await client.get_entity(int(peer_id_value))
+        except (TypeError, ValueError, KeyError):
+            pass
+
+    aliases = [source, *((channel_rule or {}).get("aliases") or [])]
+    wanted = {
+        normalize_source(alias)
+        for alias in aliases
+        if alias and not str(alias).lstrip().startswith("-100")
+        and not str(alias).casefold().startswith("c/")
+    }
+    matches = {}
+    async for dialog in client.iter_dialogs():
+        entity = dialog.entity
+        title = str(getattr(entity, "title", None) or getattr(dialog, "name", None) or "").strip()
+        username = str(getattr(entity, "username", None) or "").strip().lstrip("@")
+        if normalize_source(title) in wanted or normalize_source(username) in wanted:
+            matches[utils.get_peer_id(entity)] = entity
+    if len(matches) == 1:
+        return next(iter(matches.values()))
+    if len(matches) > 1:
+        raise RuntimeError(f"Название канала «{source}» совпало с несколькими диалогами; укажите @username")
+    raise RuntimeError(f"Канал «{source}» не найден. Для закрытого канала укажите точное название из списка чатов")
 
 
 async def collect(config_path: Path, output: Path, source: str,
@@ -291,11 +306,14 @@ async def collect(config_path: Path, output: Path, source: str,
         await client.connect()
         if not await client.is_user_authorized():
             raise RuntimeError("Telegram-сессия не авторизована")
-        target = await resolve_source(client, source)
+        channel_rule = get_channel_rule(source)
+        target = await resolve_source(client, source, channel_rule)
         target_id = utils.get_peer_id(target)
         source_username = str(getattr(target, "username", None) or (f"c/{target.id}" if getattr(target, "id", None) else source.lstrip("@")))
         source_name = str(getattr(target, "title", None) or source_username)
-        source_aliases = (source_name, source_username, source)
+        source_aliases = tuple(dict.fromkeys(
+            [source_name, source_username, source, *(channel_rule.get("aliases") or [])]
+        ))
         groups: list[list] = []
         by_album: dict[tuple, list] = {}
         async for message in client.iter_messages("me", reverse=True):
