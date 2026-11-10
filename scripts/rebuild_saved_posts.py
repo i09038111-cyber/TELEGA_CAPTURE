@@ -2757,7 +2757,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     if is_family_room_results:
         for record in results:
             message_id = int(record.get("source_message_id") or -1)
-            texts = (grouped.get(message_id) or {}).get("texts") or []
+            texts = record.get("source_texts") or (grouped.get(message_id) or {}).get("texts") or []
             _apply_family_room_recap(record, texts)
     if is_vip_room_account2_single:
         for record in results:
