@@ -1004,7 +1004,7 @@ def _apply_remaining_favorites_examples(results: list[dict], grouped: dict[int, 
         examples = read_jsonl(training_path)
     except OSError:
         return results
-    ids = list(dict.fromkeys(int(example["source_message_id"]) for example in examples))
+    ids = list(dict.fromkeys(int(example["source_message_id"]) for example in examples if int(example["source_message_id"]) in grouped))
     by_id = {int(record["source_message_id"]): record for record in results
              if record.get("source_message_id") is not None}
     for message_id in ids:
@@ -1558,9 +1558,19 @@ def _apply_faktor_reviewed_examples(results: list[dict], grouped: dict[int, dict
     except OSError:
         return results
     template = channel_rule.get("source_link_template") or "https://t.me/c/2282158065/{message_id}"
-    output = []
+    active_example_ids = {
+        int(example["source_message_id"])
+        for example in examples
+        if int(example["source_message_id"]) in grouped
+    }
+    output = [
+        record for record in results
+        if int(record.get("source_message_id") or -1) not in active_example_ids
+    ]
     for example in examples:
         message_id = int(example["source_message_id"])
+        if message_id not in grouped:
+            continue
         pick_index = int(example.get("pick_index") or 1)
         item = grouped.get(message_id, {})
         media_shas = example.get("media_sha256") or []
