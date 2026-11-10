@@ -1188,12 +1188,26 @@ def _apply_remaining_favorites_examples(results: list[dict], grouped: dict[int, 
         record["source_message_id"] = message_id
         record["source_label"] = source
         record["source_message_count"] = len(item.get("saved_ids") or [])
-        record["source_texts"] = list(item.get("texts") or [])
+        reviewed_example = next(
+            (row for row in examples if int(row.get("source_message_id", -1)) == message_id), {}
+        )
+        reviewed_media = {str(digest) for digest in reviewed_example.get("media_sha256") or []}
+        record["source_texts"] = (
+            [str(reviewed_example["reviewed_source_text"])]
+            if reviewed_example.get("reviewed_source_text") is not None
+            else list(item.get("texts") or [])
+        )
         record["source_images"] = [
             {"media_sha": digest, "ocr_text": block.get("text"),
              "confidence": block.get("confidence")}
             for digest, block in (item.get("blocks") or {}).items()
+            if not reviewed_media or str(digest) in reviewed_media
         ]
+        if reviewed_media and isinstance(record.get("ocr"), list):
+            record["ocr"] = [
+                block for block in record["ocr"]
+                if not isinstance(block, dict) or str(block.get("media_sha")) in reviewed_media
+            ]
         template = channel_rule.get("source_link_template")
         record["source_message_url"] = (
             str(template).format(message_id=message_id)
