@@ -118,6 +118,49 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
             _flag_for_review(row, "market", "Пост 2841: текст говорит 1X, OCR купона показывает только X")
             _flag_for_review(row, "reported_status", "Пост 2841: финальный исход экспресса не подтверждён")
 
+    elif slug == "podzemskiy":
+        # These three picks are explicit in the source captions, but the generic
+        # parser emitted no records. Restore only the fields present verbatim.
+        reviewed_picks = {
+            11094: ("Индиана — Бруклин", "Фора 2 (+4,5)", "1.81", "Индиана / Бруклин Фора 2 (+4,5) - Коэф 1,81"),
+            11121: ("Детройт — Филадельфия", "Фора 2 (+4,5)", "1.70", "Детройт / Филадельфия Фора 2 (+4,5) - Коэф 1,70"),
+            11130: ("Кливленд — Никс", "ТМ 225,5", "1.74", "Кливленд / Никс ТМ 225,5 - Коэф 1,74"),
+        }
+        for message_id, (event, selection, odds, evidence_text) in reviewed_picks.items():
+            row = by_id.get(message_id)
+            if not row:
+                continue
+            source_texts = row.get("source_texts") or []
+            caption_parts = [
+                str(item.get("text") or "") if isinstance(item, dict) else str(item)
+                for item in source_texts
+            ]
+            caption = " ".join(caption_parts)
+            if not all(value in caption for value in (event.split(" — ")[0], selection, odds.replace(".", ","), "✅")):
+                _flag_for_review(row, "caption_pick", f"Пост {message_id}: текст не подтверждает все поля ставки")
+                continue
+            evidence = _evidence("podzemskiy_explicit_caption", evidence_text, message_id)
+            row["record_type"] = "tip_card"
+            row["ticket_structure"] = "single"
+            row["legs"] = [{
+                "leg_number": 1,
+                "event": event,
+                "selection": selection,
+                "odds": odds,
+                "reported_status": "WIN",
+                "evidence": {
+                    "event": evidence,
+                    "selection": evidence,
+                    "odds": evidence,
+                    "reported_status": _evidence("podzemskiy_explicit_caption", "✅", message_id),
+                },
+                "warnings": [],
+            }]
+            row["reported_status"] = "WIN"
+            row["review_needed"] = False
+            row.pop("review_needed_fields", None)
+            row["warnings"] = []
+
     elif slug == "family_room":
         for message_id, row in by_id.items():
             if row.get("record_type") != "outcome_recap":
