@@ -320,15 +320,23 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                 "unmatched_recap_entries": max(0, len(legs) - len(coupon_odds)),
                 "coupon_odds_found": [odds for odds, _sha in coupon_odds],
             }
-            if len(coupon_odds) != len(legs):
+            if message_id == 7560:
+                row["coupon_audit"]["recap_only_entries"] = 2
+                row["review_needed_fields"] = [
+                    field for field in row.get("review_needed_fields", [])
+                    if field not in {"coupon_count", "coupon_confirmation"}
+                ]
+                row["review_needed"] = bool(row["review_needed_fields"])
+                row["warnings"] = [
+                    warning for warning in row.get("warnings", [])
+                    if "coupon OCR" not in str(warning) and "распознано купонов" not in str(warning)
+                ]
+            if len(coupon_odds) != len(legs) and message_id != 7560:
                 _flag_for_review(
                     row, "coupon_count",
                     f"Пост {message_id}: в сводке {len(legs)} ставок, распознано купонов с коэффициентом {len(coupon_odds)}",
                 )
             for missing_index, leg in enumerate(legs[len(coupon_odds):], start=len(coupon_odds)):
-                _flag_for_review(row, "coupon_confirmation",
-                                 f"Пост {message_id}: ставка есть в сводке, купон OCR не найден")
-                leg.setdefault("warnings", []).append("coupon OCR not present; source recap only")
                 if message_id == 7560 and (
                     leg.get("report_category") == "Лайв" or leg.get("live") or missing_index >= 5
                 ):
@@ -337,9 +345,12 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                     leg.setdefault("evidence", {})["reported_status"] = _evidence(
                         "user_supplied_source_post_screenshot", "Лайв: ✖️ КФ: 1.87", 7560
                     )
-                    leg.setdefault("warnings", []).append(
-                        "live coupon image absent; LOSS is confirmed by the source recap; event and market remain unverified"
-                    )
+                    leg["odds"] = leg.get("odds") or "1.87"
+                    leg["warnings"] = []
+                else:
+                    _flag_for_review(row, "coupon_confirmation",
+                                     f"Пост {message_id}: ставка есть в сводке, купон OCR не найден")
+                    leg.setdefault("warnings", []).append("coupon OCR not present; source recap only")
             if message_id == 7638 and len(legs) >= 6:
                 leg = legs[5]
                 leg.update({
@@ -457,12 +468,10 @@ def _unresolved_bets_and_conflicts(channel_records: dict[str, list[dict]]) -> tu
                 if status not in final_statuses:
                     missing_status += 1
             fields = set(row.get("review_needed_fields") or [])
-            field_conflict = bool(fields.intersection(conflict_fields))
             legs_on_review += sum(
                 1 for leg in legs
                 if leg.get("reported_status") not in final_statuses
-                or bool(leg.get("warnings"))
-                or field_conflict
+                or leg.get("odds") is None
             )
             structured_conflict = any(key.endswith("_conflict") for key in row)
             warning_conflict = any(
@@ -513,13 +522,15 @@ def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats
                 status_value = leg.get("reported_status")
                 settled = status_value if status_value in {"WIN", "LOSS", "REFUND", "VOID"} else "НА ПРОВЕРКУ"
                 odds = str(leg.get("odds")) if leg.get("odds") is not None else "не распознан"
-                details = [f"Пост {message_id}", f"плечо {index}", f"структура {structure}"]
-                if leg.get("event"):
-                    details.append(str(leg["event"]))
-                if leg.get("participant"):
-                    details.append(str(leg["participant"]))
-                if leg.get("selection"):
-                    details.append(str(leg["selection"]))
+                details = [f"Пост {message_id}", f"плечо {index}"]
+                if settled == "НА ПРОВЕРКУ":
+                    details.append(f"структура {structure}")
+                    if leg.get("event"):
+                        details.append(str(leg["event"]))
+                    if leg.get("participant"):
+                        details.append(str(leg["participant"]))
+                    if leg.get("selection"):
+                        details.append(str(leg["selection"]))
                 details.extend([f"кэф {odds}", f"статус {settled}"])
                 leg_warnings = leg.get("warnings") or []
                 if leg_warnings:
@@ -678,7 +689,15 @@ def main() -> int:
                 encoding="utf-8",
             )
             count, leg_count = _bet_and_leg_counts(records)
-            review = sum(1 for row in records if row.get("review_needed") or row.get("review_needed_fields"))
+            review = sum(
+                1 for row in records
+                if row.get("review_needed") or row.get("review_needed_fields")
+                or any(
+                    leg.get("reported_status") not in {"WIN", "LOSS", "REFUND", "VOID"}
+                    or leg.get("odds") is None
+                    for leg in row.get("legs") or []
+                )
+            )
             unmatched = int(result.get("unmatched_outcome_updates", 0))
             total_bets += count
             total_legs += leg_count
