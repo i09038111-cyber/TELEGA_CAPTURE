@@ -95,11 +95,40 @@ def _apply_quickintent_caption(result: dict, texts: list[str]) -> bool:
 
 
 def _apply_family_room_recap(result: dict, texts: list[str]) -> bool:
-    """Expand each recap's ordered Линия/Лайв outcomes into independent rows."""
+    """Parse recap rows, or one explicit pick in a non-recap post."""
     joined = "\n".join(texts)
     heading = re.search(r"(?i)Итоги\s+за\s+(\d{2}\.\d{2})", joined)
     if not heading:
-        return False
+        # Some FAMILY ROOM posts are direct tips rather than daily recaps.
+        pick = re.search(r"(?im)^\s*(.+?\s+ФОРА\s+[+-]?\d+[.,]?\d*)\s*(✅|❌)\s*$", joined)
+        if not pick:
+            return False
+        event_match = re.search(r"(?im)^\s*🏀?\s*WNBA[.]\s*(.+?)[.]\s*$", joined)
+        event = event_match.group(1).strip() if event_match else None
+        marker = pick.group(2)
+        status = "WIN" if marker == "✅" else "LOSS"
+        selection = pick.group(1).strip()
+        result["legs"] = [{
+            "event": event,
+            "selection": selection,
+            "odds": None,
+            "reported_status": status,
+            "reported_status_marker": MARKERS[status],
+            "evidence": {
+                "event": {"source": "family_room_caption", "text": event or ""},
+                "selection": {"source": "family_room_caption", "text": pick.group(0)},
+                "status": {"source": "family_room_caption", "text": marker},
+            },
+            "warnings": [],
+        }]
+        result["record_type"] = "tip_card"
+        result["ticket_structure"] = "single"
+        result["reported_status"] = status
+        result["review_needed_fields"] = ["odds"]
+        result["review_needed"] = True
+        result["warnings"] = []
+        return True
+
     date = heading.group(1)
     line_match = re.search(r"(?is)Линия\s*[:：](.*?)(?=Лайв\s*[:：]|$)", joined)
     live_match = re.search(r"(?is)Лайв\s*[:：](.*)$", joined)
@@ -140,6 +169,9 @@ def _apply_family_room_recap(result: dict, texts: list[str]) -> bool:
     statuses = {row["reported_status"] for row in rows}
     result["reported_status"] = next(iter(statuses)) if len(statuses) == 1 else "unknown"
     result["report_date"] = date
+    result["review_needed_fields"] = []
+    result["review_needed"] = False
+    result["warnings"] = []
     return True
 
 
@@ -2707,10 +2739,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         for record in results:
             message_id = int(record.get("source_message_id") or -1)
             texts = (grouped.get(message_id) or {}).get("texts") or []
-            if _apply_family_room_recap(record, texts):
-                record["review_needed_fields"] = []
-                record["review_needed"] = False
-                record["warnings"] = []
+            _apply_family_room_recap(record, texts)
     if is_vip_room_account2_single:
         for record in results:
             message_id = int(record.get("source_message_id") or -1)
@@ -2874,6 +2903,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             warning for warning in item.get("warnings", [])
             if not warning.startswith("ambiguous possible_payout:")
         ]
+        if parser_profile == "quickintent":
+            item["warnings"] = [
+                warning for warning in item["warnings"]
+                if not re.search(r"(?i)(?:stake|ставк|payout|выплат)", warning)
+            ]
         if not item["warnings"]:
             item.pop("warnings", None)
         for leg in item.get("legs") or []:
@@ -2932,7 +2966,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             if any(re.search(r"(?i)(?:^ол\s|поЖ\s|\s-$|\s(?:©9?|9|ме|па|г\s*ще)$)",
                              str(leg.get("event") or "").strip()) for leg in item["legs"]):
                 missing.append("event_name")
-            if any(re.fullmatch(r"(?i)(?:>\s*\d+(?:[.,]\d+)?|тб\s*\([\d.,]+\))", str(leg.get("selection") or "").strip())
+            if any(not leg.get("market_details") and
+                   re.fullmatch(r"(?i)(?:>\s*\d+(?:[.,]\d+)?|т[бм]\s*\([\d.,]+\))",
+                                str(leg.get("selection") or "").strip())
                    for leg in item["legs"]):
                 missing.append("market_details")
             if is_vseprosport and any(norm(leg.get("event")) in {"прогноз", "матч", "событие"}
