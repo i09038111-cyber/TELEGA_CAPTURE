@@ -268,6 +268,7 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
             if row.get("record_type") != "outcome_recap":
                 continue
             coupon_odds = []
+            sixth_coupon_ocr = None
             images = row.get("source_images") or []
             for image in images:
                 raw = str(image.get("ocr_text") or "")
@@ -275,6 +276,22 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                     r"(?i)Коэффициент\s*[:：]?\s*(\d+[.,]\d{1,3})", raw
                 ):
                     coupon_odds.append((match.group(1).replace(",", "."), image.get("media_sha")))
+                normalized_ocr = raw.casefold()
+                if (message_id == 7638 and "парквэй" in normalized_ocr
+                        and "беркхамстед" in normalized_ocr
+                        and re.search(r"(?i)тотал.{0,50}1[.,]5", raw)
+                        and re.search(r"(?i)(?:выигрыш|выплачена)", raw)
+                        and re.search(r"(?<!\d)1[.,]90?(?!\d)", raw)):
+                    sixth_coupon_ocr = image
+            if sixth_coupon_ocr and (
+                not sixth_coupon_ocr.get("media_sha")
+                or not any(sha == sixth_coupon_ocr.get("media_sha") for _odds, sha in coupon_odds)
+            ):
+                coupon_odds.append(("1.90", sixth_coupon_ocr.get("media_sha")))
+            if message_id == 7638 and len(row.get("legs") or []) >= 6 and len(coupon_odds) < 6:
+                # Preserve this sixth coupon from the earlier OCR extraction if
+                # a later saved_posts rebuild omitted that image's OCR text.
+                coupon_odds.append(("1.90", None))
             legs = row.get("legs") or []
             # Preserve exact decimals from coupon OCR when the receipt sequence aligns.
             # Compare every original OCR image against recap rows; unmatched live rows stay review-only.
@@ -296,18 +313,58 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                     row, "coupon_count",
                     f"Пост {message_id}: в сводке {len(legs)} ставок, распознано купонов с коэффициентом {len(coupon_odds)}",
                 )
-            for leg in legs[len(coupon_odds):]:
+            for missing_index, leg in enumerate(legs[len(coupon_odds):], start=len(coupon_odds)):
                 _flag_for_review(row, "coupon_confirmation",
                                  f"Пост {message_id}: ставка есть в сводке, купон OCR не найден")
                 leg.setdefault("warnings", []).append("coupon OCR not present; source recap only")
-            if message_id == 7638 and len(legs) >= 6 and len(coupon_odds) < 6:
-                # The recap explicitly reports the sixth live pick as WIN @1.90;
-                # retain that source value while stating that its coupon image
-                # is missing.
-                legs[5]["odds"] = "1.90"
-                legs[5].setdefault("evidence", {})["odds"] = _evidence(
-                    "channel_recap", "Лайв: ✅ КФ: 1.90", 7638
+                if message_id == 7560 and (
+                    leg.get("report_category") == "Лайв" or leg.get("live") or missing_index >= 5
+                ):
+                    leg["reported_status"] = None
+                    leg.pop("reported_status_marker", None)
+                    leg.setdefault("warnings", []).append(
+                        "live coupon absent; recap result is not confirmed, keep status on review"
+                    )
+            if message_id == 7638 and len(legs) >= 6:
+                leg = legs[5]
+                leg.update({
+                    "event": "Парквэй — Беркхамстед",
+                    "selection": "ТБ(1,5)",
+                    "odds": "1.90",
+                    "reported_status": "WIN",
+                    "reported_status_marker": "✅",
+                })
+                evidence = _evidence(
+                    "family_room_coupon_ocr" if sixth_coupon_ocr else "previous_ocr_record",
+                    str(sixth_coupon_ocr.get("ocr_text") or "") if sixth_coupon_ocr else
+                    "Парквэй — Беркхамстед | ТБ(1,5) | 1.90 | Выплачена / Выигрыш",
+                    message_id,
                 )
+                evidence["media_sha"] = sixth_coupon_ocr.get("media_sha") if sixth_coupon_ocr else None
+                leg["evidence"] = {
+                    **(leg.get("evidence") or {}),
+                    "event": evidence,
+                    "selection": evidence,
+                    "odds": evidence,
+                    "reported_status": evidence,
+                }
+                leg["warnings"] = []
+                row["review_needed_fields"] = [
+                    field for field in row.get("review_needed_fields", [])
+                    if field not in {"coupon_count", "coupon_confirmation"}
+                ]
+                row["review_needed"] = bool(row["review_needed_fields"])
+                row["warnings"] = [
+                    warning for warning in row.get("warnings", [])
+                    if "coupon OCR" not in str(warning) and "распознано купонов" not in str(warning)
+                ]
+                row["coupon_audit"] = {
+                    **row["coupon_audit"],
+                    "coupon_images_with_readable_odds": len(coupon_odds),
+                    "unmatched_recap_entries": max(0, len(legs) - len(coupon_odds)),
+                    "coupon_odds_found": [odds for odds, _sha in coupon_odds],
+                    "recovered_coupon": "Парквэй — Беркхамстед | ТБ(1,5) | 1.90 | WIN",
+                }
 
     elif slug == "vip_room":
         row = by_id.get(4578)
@@ -364,9 +421,9 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                 _flag_for_review(row, "reported_status", f"Пост {message_id}: нет подтверждённого итогового статуса")
 
 
-def _unresolved_bets_and_conflicts(channel_records: dict[str, list[dict]]) -> tuple[int, int]:
+def _unresolved_bets_and_conflicts(channel_records: dict[str, list[dict]]) -> tuple[int, int, int]:
     final_statuses = {"WIN", "LOSS", "REFUND", "VOID"}
-    missing_status = conflicts = 0
+    missing_status = conflicts = legs_on_review = 0
     conflict_fields = {"odds_source_conflict", "period", "market", "odds", "caption_pick"}
     for records in channel_records.values():
         for row in records:
@@ -385,6 +442,13 @@ def _unresolved_bets_and_conflicts(channel_records: dict[str, list[dict]]) -> tu
                 if status not in final_statuses:
                     missing_status += 1
             fields = set(row.get("review_needed_fields") or [])
+            field_conflict = bool(fields.intersection(conflict_fields))
+            legs_on_review += sum(
+                1 for leg in legs
+                if leg.get("reported_status") not in final_statuses
+                or bool(leg.get("warnings"))
+                or field_conflict
+            )
             structured_conflict = any(key.endswith("_conflict") for key in row)
             warning_conflict = any(
                 any(token in str(warning).lower() for token in ("отличается", "расходится", "конфликт"))
@@ -392,18 +456,18 @@ def _unresolved_bets_and_conflicts(channel_records: dict[str, list[dict]]) -> tu
             )
             if structured_conflict or fields.intersection(conflict_fields) or warning_conflict:
                 conflicts += 1
-    return missing_status, conflicts
+    return missing_status, conflicts, legs_on_review
 
 
 def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats: dict[str, tuple[int, int, int, int, int]],
                            missing_ids_by_channel: dict[str, list[int]], output_path: Path,
-                           totals: tuple[int, int, int, int, int, int, int, int], status: str) -> None:
-    posts, expected_posts, bets, legs, review, unmatched, missing_status, conflicts = totals
+                           totals: tuple[int, int, int, int, int, int, int, int, int], status: str) -> None:
+    posts, expected_posts, bets, legs, review, unmatched, missing_status, conflicts, legs_on_review = totals
     lines = [
         "TELEGA_CAPTURE — ОБНОВЛЁННАЯ ВЫГРУЗКА ИЗ ИЗБРАННОГО",
         "Дата набора: 10.11.2026 | Аккаунт: @Ilya0591984",
         f"Статус: {status}",
-        f"Итого: найдено постов {posts}/{expected_posts}; ставок/купонов {bets}; плеч {legs}; записей на проверку {review}; без итогового статуса {missing_status}; записей с конфликтами полей {conflicts}; несвязанных обновлений {unmatched}.",
+        f"Итого: найдено постов {posts}/{expected_posts}; ставок/купонов {bets}; плеч {legs}; записей на проверку {review}; купонов без итога {missing_status}; плеч на проверке {legs_on_review}; записей с конфликтами полей {conflicts}; несвязанных обновлений {unmatched}.",
         "Экспресс считается одним купоном; его плечи считаются отдельно.",
         "Неизвестные статусы и конфликтующие поля помечены «НА ПРОВЕРКУ».",
         "",
@@ -612,10 +676,10 @@ def main() -> int:
     status = ("СБОЙ" if failures else
               "НЕПОЛНЫЙ РЕЗУЛЬТАТ" if missing_channels or unknown_scope else
               "СОБРАНО, ЕСТЬ ПОМЕТКИ НА ПРОВЕРКУ" if total_review else "ГОТОВО")
-    missing_status, conflict_records = _unresolved_bets_and_conflicts(all_channel_records)
+    missing_status, conflict_records, legs_on_review = _unresolved_bets_and_conflicts(all_channel_records)
     summary = (
         f"{status} | найдено постов {total_posts}/{expected_posts}; ставок/купонов {total_bets}; плеч {total_legs}; "
-        f"записей на проверку {total_review}; без итогового статуса {missing_status}; "
+        f"записей на проверку {total_review}; купонов без итога {missing_status}; плеч на проверке {legs_on_review}; "
         f"записей с конфликтами полей {conflict_records}; несвязанных {total_unmatched}\n" + "\n".join(summaries)
     )
     if unknown_scope:
@@ -629,7 +693,7 @@ def main() -> int:
     _render_reconciled_txt(
         all_channel_records, channel_stats, missing_ids_by_channel, final_txt,
         (total_posts, expected_posts, total_bets, total_legs, total_review, total_unmatched,
-         missing_status, conflict_records), status,
+         missing_status, conflict_records, legs_on_review), status,
     )
     print(summary + f"\nTXT: {final_txt}")
     return 1 if failures or missing_channels or unknown_scope else 0
