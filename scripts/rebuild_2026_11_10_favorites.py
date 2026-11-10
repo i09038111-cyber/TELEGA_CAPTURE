@@ -65,7 +65,11 @@ def main() -> int:
     summaries = []
     failures = []
     total_posts = total_bets = total_review = total_unmatched = 0
+    missing_channels = []
     for source, slug, wanted in CHANNELS:
+        missing_ids = wanted - collected.keys()
+        if missing_ids:
+            missing_channels.append(source)
         posts = [collected[mid] for mid in sorted(wanted & collected.keys())]
         if posts:
             input_path = output_root / f"{slug}_saved_posts.json"
@@ -95,7 +99,7 @@ def main() -> int:
             summaries.append(f"{source}: постов {len(posts)}, ставок {count}, неоднозначных {review}, несвязанных {unmatched}")
         else:
             summaries.append(f"{source}: постов не найдено")
-    status = "ГОТОВО" if not failures and total_posts == 0 or not failures else "НЕПОЛНЫЙ РЕЗУЛЬТАТ"
+    status = "СБОЙ" if failures else ("НЕПОЛНЫЙ РЕЗУЛЬТАТ" if missing_channels else "ГОТОВО")
     if failures:
         status = "СБОЙ"
     summary = (
