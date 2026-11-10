@@ -16,6 +16,88 @@ from telega_capture.channel_rules import get_channel_rule, normalize_source
 
 
 MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌", "VOID": "🔄"}
+
+def _apply_faktor_caption_pick(result: dict, texts: list[str]) -> bool:
+    """Keep only the explicit final pick in Faktor long-form articles."""
+    pattern = re.compile(r"(?im)^\s*Ставлю\s*[:：]\s*(.+?)\s+за\s+(\d+[.,]\d{1,3})\s*[.!]?", re.UNICODE)
+    for text in texts:
+        matches = list(pattern.finditer(text))
+        if not matches:
+            continue
+        raw = matches[-1].group(1).strip().rstrip(".")
+        odds = matches[-1].group(2).replace(",", ".")
+        if "," in raw:
+            event, selection = raw.rsplit(",", 1)
+            event, selection = event.strip(), selection.strip()
+        else:
+            event, selection = None, raw
+        result["legs"] = [{
+            "event": event,
+            "selection": selection,
+            "odds": odds,
+            "reported_status": "unknown",
+            "evidence": {
+                "selection": {"source": "faktor_explicit_stavlyu_line", "text": raw},
+                "odds": {"source": "faktor_explicit_stavlyu_line", "text": odds},
+            },
+            "warnings": [],
+        }]
+        result["record_type"] = "tip_card"
+        result["ticket_structure"] = "single"
+        result["reported_status"] = "unknown"
+        return True
+    return False
+
+
+def _apply_family_room_recap(result: dict, texts: list[str]) -> bool:
+    """Expand each recap's ordered Линия/Лайв outcomes into independent rows."""
+    joined = "\n".join(texts)
+    heading = re.search(r"(?i)Итоги\s+за\s+(\d{2}\.\d{2})", joined)
+    if not heading:
+        return False
+    date = heading.group(1)
+    line_match = re.search(r"(?is)Линия\s*[:：](.*?)(?=Лайв\s*[:：]|$)", joined)
+    live_match = re.search(r"(?is)Лайв\s*[:：](.*)$", joined)
+    rows = []
+    for category, match in (("line", line_match), ("live", live_match)):
+        if not match:
+            continue
+        for item in re.finditer(r"([✅✖❌♻]+)\s*КФ\s*[:：]\s*(\d+[.,]\d{1,3})", match.group(1)):
+            marker = item.group(1)
+            if "✅" in marker:
+                status = "WIN"
+            elif "✖" in marker or "❌" in marker:
+                status = "LOSS"
+            elif "♻" in marker:
+                status = "REFUND"
+            else:
+                continue
+            odds = item.group(2).replace(",", ".")
+            rows.append({
+                "event": None,
+                "selection": None,
+                "odds": odds,
+                "reported_status": status,
+                "reported_status_marker": MARKERS[status],
+                "evidence": {
+                    "status": {"source": "family_room_recap_caption", "text": marker},
+                    "odds": {"source": "family_room_recap_caption", "text": odds},
+                },
+                "report_category": category,
+                "report_date": date,
+                "warnings": [],
+            })
+    if not rows:
+        return False
+    result["legs"] = rows
+    result["record_type"] = "outcome_recap"
+    result["ticket_structure"] = "recap_singles"
+    statuses = {row["reported_status"] for row in rows}
+    result["reported_status"] = next(iter(statuses)) if len(statuses) == 1 else "unknown"
+    result["report_date"] = date
+    return True
+
+
 REUSABLE_FIELDS = ("event", "selection", "odds", "stake", "event_time_raw")
 
 def _apply_svbet_reviewed_examples(result: dict, message_id: int, examples_path: str | None) -> None:
@@ -1747,6 +1829,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             source_chat_id=source,
             ocr_blocks=parse_blocks,
         )
+        if is_faktor_article_singles:
+            _apply_faktor_caption_pick(result, item["texts"])
+        if parser_profile == "family_room_results":
+            _apply_family_room_recap(result, item["texts"])
         if is_midasbet:
             _apply_midasbet_status_odds(result, item["texts"])
             _apply_midasbet_examples(result, message_id)
