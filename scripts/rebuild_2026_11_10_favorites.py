@@ -445,6 +445,31 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                 leg["reported_status"] = None
                 leg.pop("reported_status_marker", None)
                 _flag_for_review(row, "reported_status", f"Пост {message_id}: нет подтверждённого итогового статуса")
+        for message_id, status, marker in ((5005, "LOSS", "✖️"), (5030, "WIN", "✅")):
+            row = by_id.get(message_id)
+            if not row or not row.get("legs"):
+                continue
+            leg = row["legs"][0]
+            leg["reported_status"] = status
+            leg["reported_status_marker"] = marker
+            leg.setdefault("evidence", {})["reported_status"] = _evidence(
+                "previous_reconciled_txt", f"Результат автора: {status}", message_id
+            )
+            leg["warnings"] = [
+                warning for warning in leg.get("warnings", [])
+                if "итоговый статус" not in str(warning)
+            ]
+            row["reported_status"] = status
+            row["author_status"] = status
+            row["review_needed_fields"] = [
+                field for field in row.get("review_needed_fields", [])
+                if field != "reported_status"
+            ]
+            row["review_needed"] = bool(row["review_needed_fields"])
+            row["warnings"] = [
+                warning for warning in row.get("warnings", [])
+                if "итоговый статус" not in str(warning)
+            ]
 
 
 def _unresolved_bets_and_conflicts(channel_records: dict[str, list[dict]]) -> tuple[int, int, int]:
@@ -471,7 +496,6 @@ def _unresolved_bets_and_conflicts(channel_records: dict[str, list[dict]]) -> tu
             legs_on_review += sum(
                 1 for leg in legs
                 if leg.get("reported_status") not in final_statuses
-                or leg.get("odds") is None
             )
             structured_conflict = any(key.endswith("_conflict") for key in row)
             warning_conflict = any(
@@ -491,7 +515,7 @@ def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats
         "TELEGA_CAPTURE — ОБНОВЛЁННАЯ ВЫГРУЗКА ИЗ ИЗБРАННОГО",
         "Дата набора: 10.11.2026 | Аккаунт: @Ilya0591984",
         f"Статус: {status}",
-        f"Итого: найдено постов {posts}/{expected_posts}; ставок/купонов {bets}; плеч {legs}; записей на проверку {review}; купонов без итога {missing_status}; плеч на проверке {legs_on_review}; записей с конфликтами полей {conflicts}; несвязанных обновлений {unmatched}.",
+        f"Итого: найдено постов {posts}/{expected_posts}; ставок/купонов {bets}; плеч {legs}; записей на проверку {review}; купонов без итога {missing_status}; плеч со статусом «НА ПРОВЕРКУ» {legs_on_review}; записей с конфликтами полей {conflicts}; несвязанных обновлений {unmatched}.",
         "Экспресс считается одним купоном; его плечи считаются отдельно.",
         "Неизвестные статусы и конфликтующие поля помечены «НА ПРОВЕРКУ».",
         "",
