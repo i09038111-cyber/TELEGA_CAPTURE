@@ -27,13 +27,16 @@ def marked_peer_id(peer):
         return None
 
 
-async def inspect(config_path: Path, output_path: Path) -> None:
+async def inspect(config_path: Path, output_path: Path, session_override: Path | None = None) -> None:
     api_id = os.environ.get("TELEGRAM_API_ID")
     api_hash = os.environ.get("TELEGRAM_API_HASH")
     if not api_id or not api_hash:
         raise RuntimeError("TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы")
     config = Config.read(config_path.expanduser())
-    client = TelegramClient(str(config.session), int(api_id), api_hash)
+    session_path = session_override.expanduser().resolve() if session_override else config.session
+    if session_override and not session_path.is_file():
+        raise FileNotFoundError(f"Account2 session file not found: {session_path}")
+    client = TelegramClient(str(session_path), int(api_id), api_hash)
     try:
         await client.connect()
         if not await client.is_user_authorized():
@@ -135,8 +138,9 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--session", type=Path, help="Explicit authorized session file; leaves config untouched")
     args = parser.parse_args()
-    asyncio.run(inspect(args.config, args.output))
+    asyncio.run(inspect(args.config, args.output, args.session))
     return 0
 
 
