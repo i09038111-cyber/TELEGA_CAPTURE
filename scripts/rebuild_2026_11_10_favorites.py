@@ -125,26 +125,38 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
             _flag_for_review(row, "reported_status", "Пост 2841: финальный исход экспресса не подтверждён")
 
     elif slug == "podzemskiy":
-        # No archived coupon/caption source was supplied for 11136. Keep the
-        # parser's raw legs visible, but never treat a partial OCR WIN as final.
+        # Restore the single 11136 coupon from the user-supplied slip and post.
         row = by_id.get(11136)
         if row:
-            row["ticket_structure"] = "unknown"
-            row["reported_status"] = None
-            row["review_needed"] = True
-            fields = list(row.get("review_needed_fields") or [])
-            if "reported_status" not in fields:
-                fields.append("reported_status")
-            row["review_needed_fields"] = fields
-            warning = "Пост 11136: исходный купон не приложен; коэффициент и итоговый статус не сверены"
-            warnings = list(row.get("warnings") or [])
-            if warning not in warnings:
-                warnings.append(warning)
-            row["warnings"] = warnings
-            for leg in row.get("legs") or []:
-                leg["reported_status"] = None
-                leg.pop("reported_status_marker", None)
-                leg.setdefault("warnings", []).append("исходный купон отсутствует; статус не подтверждён")
+            evidence_coupon = _evidence(
+                "user_supplied_coupon_screenshot",
+                "Детройт Пистонс — Лос-Анджелес Лейкерс | Фора 1 (-5.5) | 1.73",
+                11136,
+            )
+            evidence_result = _evidence(
+                "user_supplied_post_screenshot", "✖️✖️✖️ (116:121)", 11136
+            )
+            row["record_type"] = "tip_card"
+            row["ticket_structure"] = "single"
+            row["legs"] = [{
+                "leg_number": 1,
+                "event": "Детройт Пистонс — Лос-Анджелес Лейкерс",
+                "selection": "Фора 1 (-5.5)",
+                "odds": "1.73",
+                "reported_status": "LOSS",
+                "reported_status_marker": "✖️",
+                "evidence": {
+                    "event": evidence_coupon,
+                    "selection": evidence_coupon,
+                    "odds": evidence_coupon,
+                    "reported_status": evidence_result,
+                },
+                "warnings": [],
+            }]
+            row["reported_status"] = "LOSS"
+            row["review_needed"] = False
+            row.pop("review_needed_fields", None)
+            row["warnings"] = []
         # These three picks are explicit in the source captions, but the generic
         # parser emitted no records. Restore only the fields present verbatim.
         reviewed_picks = {
@@ -320,10 +332,13 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                 if message_id == 7560 and (
                     leg.get("report_category") == "Лайв" or leg.get("live") or missing_index >= 5
                 ):
-                    leg["reported_status"] = None
-                    leg.pop("reported_status_marker", None)
+                    leg["reported_status"] = "LOSS"
+                    leg["reported_status_marker"] = "✖️"
+                    leg.setdefault("evidence", {})["reported_status"] = _evidence(
+                        "user_supplied_source_post_screenshot", "Лайв: ✖️ КФ: 1.87", 7560
+                    )
                     leg.setdefault("warnings", []).append(
-                        "live coupon absent; recap result is not confirmed, keep status on review"
+                        "live coupon image absent; LOSS is confirmed by the source recap; event and market remain unverified"
                     )
             if message_id == 7638 and len(legs) >= 6:
                 leg = legs[5]
