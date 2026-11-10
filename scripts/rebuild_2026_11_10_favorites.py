@@ -213,7 +213,7 @@ def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats
             record_legs = record.get("legs") or []
             if not record_legs:
                 source_texts = record.get("source_texts") or []
-                excerpt = " ".join(str(value).split())[:240] if source_texts else ""
+                excerpt = " ".join(" ".join(str(value).split()) for value in source_texts)[:240] if source_texts else ""
                 note = "Пост найден, ставки не извлечены"
                 if excerpt:
                     note += f"; текст: {excerpt}"
