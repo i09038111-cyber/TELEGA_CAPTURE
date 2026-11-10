@@ -1072,7 +1072,7 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
         for field in ("leg_number", "ticket_id", "ticket_structure", "stake", "alternate_odds", "event_date", "verified_outcome",
                       "verified_score", "match_date", "market_period", "participant", "competition",
                       "report_date", "report_category", "market_period_evidence", "verification_note",
-                      "verification_source", "verification_source_url", "review_flag"):
+                      "verification_source", "verification_source_url", "review_flag", "odds_optional"):
             if field in row:
                 leg[field] = row[field]
         leg["author_status"] = status
@@ -2958,7 +2958,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 bets.append(item)
                 continue
             missing = sorted({field for leg in item["legs"] for field in ("event", "selection", "odds")
-                              if not leg.get(field)})
+                              if not leg.get(field) and not (field == "odds" and leg.get("odds_optional"))})
+            for leg in item["legs"]:
+                leg.pop("odds_optional", None)
             if not (is_vseprosport or is_kedikiim) and item.get("ticket_structure") == "unknown":
                 missing.append("ticket_structure")
             if item.get("unresolved_coupon_count"):
