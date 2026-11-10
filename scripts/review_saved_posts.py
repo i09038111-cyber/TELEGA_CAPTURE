@@ -288,16 +288,20 @@ async def resolve_source(client, source: str, channel_rule: dict | None = None):
 async def collect(config_path: Path, output: Path, source: str,
                  after_source_message_id: int | None = None,
                  after_saved_message_id: int | None = None,
-                 baseline_signatures: dict[int, tuple[str, tuple[str, ...]]] | None = None
+                 baseline_signatures: dict[int, tuple[str, tuple[str, ...]]] | None = None,
+                 session_override: Path | None = None
                  ) -> tuple[list[dict], Path]:
     if not os.environ.get("TELEGRAM_API_ID") or not os.environ.get("TELEGRAM_API_HASH"):
         raise RuntimeError("TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы в этом окне Termux")
     config = Config.read(config_path.expanduser())
+    session_path = session_override.expanduser().resolve() if session_override else config.session
+    if session_override and not session_path.is_file():
+        raise FileNotFoundError(f"Account2 session file not found: {session_path}")
     output = output.expanduser().resolve()
     media_dir = output / "media"
     media_dir.mkdir(parents=True, exist_ok=True)
     client = TelegramClient(
-        str(config.session), int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"]
+        str(session_path), int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"]
     )
     records: list[dict] = []
     saved_message_count = 0
@@ -306,6 +310,14 @@ async def collect(config_path: Path, output: Path, source: str,
         await client.connect()
         if not await client.is_user_authorized():
             raise RuntimeError("Telegram-сессия не авторизована")
+        if session_override:
+            me = await client.get_me()
+            username = str(getattr(me, "username", None) or "")
+            if username.casefold() != "ilya0591984":
+                raise RuntimeError(
+                    "Account2-сессия не подтвердила @Ilya0591984; "
+                    "сбор остановлен (username=" + (username or "нет") + ")"
+                )
         channel_rule = get_channel_rule(source)
         target = await resolve_source(client, source, channel_rule)
         target_id = utils.get_peer_id(target)
@@ -1599,6 +1611,7 @@ def main() -> int:
     os.umask(0o077)
     parser = argparse.ArgumentParser(description="Сбор и построчная ручная проверка постов из Telegram Избранного")
     parser.add_argument("--config", type=Path, default=Path("../TELEGA_CAPTURE-telega-capture-initial-mtproto-module/config.json"))
+    parser.add_argument("--session", type=Path, help="Explicit session file; identity is checked as @Ilya0591984")
     parser.add_argument("--source", default="@solovyev_project")
     parser.add_argument("--output", type=Path, default=Path.home() / "storage/shared/Download/TELEGA_CAPTURE_MTPROTO/saved-review")
     parser.add_argument("--host", default="127.0.0.1")
@@ -1654,7 +1667,7 @@ def main() -> int:
     if not args.serve_only:
         records, output = asyncio.run(collect(
             args.config, output, args.source, args.after_source_message_id,
-            args.after_saved_message_id, baseline_signatures
+            args.after_saved_message_id, baseline_signatures, args.session
         ))
         if not records:
             return 0
