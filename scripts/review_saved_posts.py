@@ -251,18 +251,18 @@ def suffix_for_mime(mime: str, path: Path) -> str:
 
 
 async def resolve_source(client, source: str, channel_rule: dict | None = None):
-    """Resolve by public handle, reviewed peer ID, or any known channel alias."""
-    try:
-        return await client.get_entity(source)
-    except (TypeError, ValueError):
-        pass
-
+    """Resolve configured channels by their reviewed peer ID before display names."""
     peer_id_value = (channel_rule or {}).get("peer_id")
     if peer_id_value is not None:
         try:
             return await client.get_entity(int(peer_id_value))
         except (TypeError, ValueError, KeyError):
             pass
+
+    try:
+        return await client.get_entity(source)
+    except (TypeError, ValueError):
+        pass
 
     aliases = [source, *((channel_rule or {}).get("aliases") or [])]
     wanted = {
