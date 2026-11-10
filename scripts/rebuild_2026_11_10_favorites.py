@@ -167,6 +167,86 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
             row.pop("review_needed_fields", None)
             row["warnings"] = []
 
+    elif slug == "medvedev":
+        # The Morskoy profile applies to the renamed Medvedev channel. Resolve
+        # these three captures against their captions and attached coupons.
+        reviewed_picks = {
+            11060: {
+                "caption": "Берём: 1X за 1.48",
+                "event": "Гамбург — Боруссия Менхенгладбах",
+                "selection": "Двойной шанс 1X",
+                "caption_odds": "1.48",
+                "coupon_odds": "1.488",
+                "ocr_needles": ("Гамбург", "Боруссия", "Менхенгладбах", "Двойной шанс", "1.488"),
+                "coupon_selection": "Двойной шанс. 1X",
+            },
+            11069: {
+                "caption": "Берём: победа «Штутгарта» за 1.80",
+                "event": "Штутгарт — Вердер",
+                "selection": "1X2. П1",
+                "caption_odds": "1.80",
+                "coupon_odds": "1.805",
+                "ocr_needles": ("Штутгарт", "Вердер", "1.805"),
+                "coupon_selection": "1X2. П1",
+            },
+            11083: {
+                "caption": "Берём: обе забьют за 1.49",
+                "event": "Манчестер Юнайтед — Астон Вилла",
+                "selection": "Обе забьют. Да",
+                "caption_odds": "1.49",
+                "coupon_odds": "1.49",
+                "ocr_needles": ("Манчестер", "Юнайтед", "Астон Вилла", "Обе забьют. Да", "1.49"),
+                "coupon_selection": "Обе забьют. Да 1.49",
+            },
+        }
+        for message_id, pick in reviewed_picks.items():
+            row = by_id.get(message_id)
+            if not row:
+                continue
+            source_texts = row.get("source_texts") or []
+            caption = " ".join(
+                str(item.get("text") or "") if isinstance(item, dict) else str(item)
+                for item in source_texts
+            )
+            images = row.get("source_images") or []
+            ocr = " ".join(
+                " ".join(str(image.get("ocr_text") or "").split())
+                for image in images
+            )
+            if pick["caption"] not in caption or not all(token in ocr for token in pick["ocr_needles"]):
+                _flag_for_review(row, "coupon_confirmation", f"Пост {message_id}: поля не удалось сверить с подписью и купоном")
+                continue
+            coupon_odds = pick["coupon_odds"]
+            evidence_source = "reviewed_coupon_image"
+            evidence_text = f"{pick['event']} | {pick['coupon_selection']} | {coupon_odds}"
+            evidence = _evidence(evidence_source, evidence_text, message_id)
+            warning = []
+            review_fields = ["reported_status"]
+            if pick["caption_odds"] != coupon_odds:
+                warning.append(
+                    f"Коэффициент подписи {pick['caption_odds']} отличается от купона {coupon_odds}; сохранён коэффициент купона"
+                )
+                review_fields.append("odds")
+            row["record_type"] = "tip_card"
+            row["ticket_structure"] = "single"
+            row["legs"] = [{
+                "leg_number": 1,
+                "event": pick["event"],
+                "selection": pick["selection"],
+                "odds": coupon_odds,
+                "reported_status": None,
+                "evidence": {
+                    "event": evidence,
+                    "selection": evidence,
+                    "odds": evidence,
+                },
+                "warnings": [],
+            }]
+            row["reported_status"] = None
+            row["review_needed"] = True
+            row["review_needed_fields"] = review_fields
+            row["warnings"] = warning
+
     elif slug == "family_room":
         for message_id, row in by_id.items():
             if row.get("record_type") != "outcome_recap":
@@ -399,6 +479,15 @@ def main() -> int:
                     records.append({
                         "source_message_id": message_id,
                         "source_texts": [raw.get("text", "")],
+                        "source_images": [
+                            {
+                                "media_sha": attachment.get("sha256"),
+                                "ocr_text": attachment.get("ocr_text") or "",
+                                "confidence": attachment.get("ocr_confidence"),
+                            }
+                            for attachment in raw.get("attachments") or []
+                            if str(attachment.get("mime") or "").startswith("image/")
+                        ],
                         "legs": [],
                         "review_needed": True,
                         "warnings": ["пост присутствует в Избранном, но парсер не создал запись"],
