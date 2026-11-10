@@ -51,7 +51,7 @@ def _apply_faktor_caption_pick(result: dict, texts: list[str]) -> bool:
 
 def _apply_quickintent_caption(result: dict, texts: list[str]) -> bool:
     """Use the explicit QuickIntent pick line; bookmaker acceptance is not settlement."""
-    pick_re = re.compile(r"(?im)^\s*(?:☑️?\s*)?Ставка\s*[:：]\s*(.+?)\s*[-–—]\s*(\d+[.,]\d{1,3})\s*$")
+    pick_re = re.compile(r"(?im)^\s*(?:☑️?\s*)?Ставка\s*[:：]\s*(.+?)\s*[-–—]\s*(\d+[.,]\d{1,3})")
     for text in texts:
         matches = list(pick_re.finditer(text))
         if not matches:
@@ -96,7 +96,7 @@ def _apply_family_room_recap(result: dict, texts: list[str]) -> bool:
     for category, match in (("line", line_match), ("live", live_match)):
         if not match:
             continue
-        for item in re.finditer(r"([✅✖❌♻]+)\s*КФ\s*[:：]\s*(\d+[.,]\d{1,3})", match.group(1)):
+        for item in re.finditer(r"([✅✖❌♻️]+)\s*КФ\s*[:：]\s*(\d+[.,]\d{1,3})", match.group(1)):
             marker = item.group(1)
             if "✅" in marker:
                 status = "WIN"
