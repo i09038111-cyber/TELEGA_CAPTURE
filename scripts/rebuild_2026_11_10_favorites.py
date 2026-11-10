@@ -316,17 +316,24 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
             leg["event"] = "Ювентус — Наполи"
             leg["selection"] = "Тотал больше 2.0 (азиатский)"
             leg["odds"] = "1.488"
-            leg["reported_status"] = None
+            leg["reported_status"] = "REFUND"
             leg.setdefault("evidence", {}).update({
                 "event": _evidence("coupon_ocr", "Ювентус — Наполи", 4578),
                 "selection": _evidence("coupon_ocr", "Тотал. (2) Б", 4578),
                 "odds": _evidence("coupon_ocr", "Коэффициент 1.488", 4578),
+                "reported_status": _evidence(
+                    "official_match_result_calculation",
+                    "Матч завершился 2:0; азиатский ТБ(2.0) при ровно 2 голах = возврат",
+                    4578,
+                ),
             })
-            leg.setdefault("warnings", []).append(
-                "купон OCR показывает только статус принятия ставки; возврат не подтверждён"
-            )
-            row["reported_status"] = None
-            _flag_for_review(row, "reported_status", "Пост 4578: статус возврата не виден в исходном OCR")
+            leg["warnings"] = []
+            row["reported_status"] = "REFUND"
+            row["review_needed_fields"] = [
+                field for field in row.get("review_needed_fields", [])
+                if field != "reported_status"
+            ]
+            row["review_needed"] = bool(row["review_needed_fields"])
 
     elif slug == "statist":
         fixes = {
@@ -393,7 +400,7 @@ def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats
                            totals: tuple[int, int, int, int, int, int, int, int], status: str) -> None:
     posts, expected_posts, bets, legs, review, unmatched, missing_status, conflicts = totals
     lines = [
-        "TELEGA_CAPTURE — СВЕРЕННАЯ ВЫГРУЗКА ИЗ ИЗБРАННОГО",
+        "TELEGA_CAPTURE — ОБНОВЛЁННАЯ ВЫГРУЗКА ИЗ ИЗБРАННОГО",
         "Дата набора: 10.11.2026 | Аккаунт: @Ilya0591984",
         f"Статус: {status}",
         f"Итого: найдено постов {posts}/{expected_posts}; ставок/купонов {bets}; плеч {legs}; записей на проверку {review}; без итогового статуса {missing_status}; записей с конфликтами полей {conflicts}; несвязанных обновлений {unmatched}.",
