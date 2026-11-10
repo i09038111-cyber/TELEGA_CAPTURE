@@ -49,6 +49,40 @@ def _apply_faktor_caption_pick(result: dict, texts: list[str]) -> bool:
     return False
 
 
+def _apply_quickintent_caption(result: dict, texts: list[str]) -> bool:
+    """Use the explicit QuickIntent pick line; bookmaker acceptance is not settlement."""
+    pick_re = re.compile(r"(?im)^\s*(?:☑️?\s*)?Ставка\s*[:：]\s*(.+?)\s*[-–—]\s*(\d+[.,]\d{1,3})\s*$")
+    for text in texts:
+        matches = list(pick_re.finditer(text))
+        if not matches:
+            continue
+        match = matches[-1]
+        selection = match.group(1).strip().rstrip(".")
+        odds = match.group(2).replace(",", ".")
+        event = None
+        pair = re.search(r"[«“\"]([^»”\"]+)[»”\"]\s*[-–—]\s*[«“\"]([^»”\"]+)[»”\"]", text)
+        if not pair:
+            pair = re.search(r"[«“\"]([^»”\"]+)[»”\"]\s+и\s+[«“\"]([^»”\"]+)[»”\"]", text)
+        if pair:
+            event = f"{pair.group(1).strip()} — {pair.group(2).strip()}"
+        result["legs"] = [{
+            "event": event,
+            "selection": selection,
+            "odds": odds,
+            "reported_status": "unknown",
+            "evidence": {
+                "selection": {"source": "quickintent_explicit_pick_line", "text": match.group(0)},
+                "odds": {"source": "quickintent_explicit_pick_line", "text": odds},
+            },
+            "warnings": [],
+        }]
+        result["record_type"] = "tip_card"
+        result["ticket_structure"] = "single"
+        result["reported_status"] = "unknown"
+        return True
+    return False
+
+
 def _apply_family_room_recap(result: dict, texts: list[str]) -> bool:
     """Expand each recap's ordered Линия/Лайв outcomes into independent rows."""
     joined = "\n".join(texts)
@@ -1834,6 +1868,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_faktor_caption_pick(result, item["texts"])
         if parser_profile == "family_room_results":
             _apply_family_room_recap(result, item["texts"])
+        if parser_profile == "quickintent":
+            _apply_quickintent_caption(result, item["texts"])
         if is_midasbet:
             _apply_midasbet_status_odds(result, item["texts"])
             _apply_midasbet_examples(result, message_id)
