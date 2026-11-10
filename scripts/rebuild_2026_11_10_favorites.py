@@ -109,7 +109,7 @@ def main() -> int:
     )
     (output_root / "summary.txt").write_text(summary + "\n", encoding="utf-8")
     print(summary)
-    return 1 if failures else 0
+    return 1 if failures or missing_channels else 0
 
 
 if __name__ == "__main__":
