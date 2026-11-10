@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -35,6 +36,151 @@ def merge_record(old: dict | None, new: dict) -> dict:
     return merged
 
 
+def _flag_for_review(record: dict, field: str, note: str) -> None:
+    fields = list(record.get("review_needed_fields") or [])
+    if field not in fields:
+        fields.append(field)
+    record["review_needed_fields"] = fields
+    record["review_needed"] = True
+    warnings = list(record.get("warnings") or [])
+    if note not in warnings:
+        warnings.append(note)
+    record["warnings"] = warnings
+
+
+def _evidence(source: str, text: str, message_id: int) -> dict:
+    return {"source": source, "source_message_id": message_id, "text": text}
+
+
+def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
+    """Apply the user-reviewed 10 Nov Ilya059 corrections before counts/export."""
+    by_id = {int(row.get("source_message_id") or -1): row for row in records}
+
+    if slug == "faktor":
+        for message_id, odds, evidence_text in (
+            (6944, "1.95", "Купон OCR: выплата 57 900 при сумме 30 000; коэффициент 1.95"),
+            (6974, "1.62", "Купон OCR: коэффициент 1.62; в тексте анализа 1.42"),
+        ):
+            row = by_id.get(message_id)
+            if not row or not row.get("legs"):
+                continue
+            leg = row["legs"][0]
+            leg["odds"] = odds
+            leg.setdefault("evidence", {})["odds"] = _evidence(
+                "reviewed_coupon_ocr", evidence_text, message_id
+            )
+            leg.setdefault("warnings", []).append("caption coefficient differs from coupon; coupon value retained")
+            _flag_for_review(row, "odds_source_conflict", f"Пост {message_id}: коэффициент в купоне отличается от текста")
+
+    elif slug == "ten_stavok_sport":
+        row = by_id.get(2768)
+        if row:
+            row["period_conflict"] = {
+                "caption": "3-й период",
+                "coupon_ocr": "5-й период",
+                "resolution": "unresolved",
+            }
+            _flag_for_review(row, "period", "Пост 2768: в тексте 3-й период, в OCR купона 5-й период")
+        row = by_id.get(2841)
+        if row:
+            legs = [
+                {"event": "Ванкувер — Филадельфия", "selection": "Ванкувер ИТБ(1.5)", "odds": "1.20"},
+                {"event": "Сан-Хосе — Айлендерс", "selection": "ТМ(7.5)", "odds": "1.32"},
+                {"event": "Эдмонтон — Рейнджерс", "selection": "Двойной шанс 1X", "odds": "1.35"},
+            ]
+            row["legs"] = [
+                {**leg, "leg_number": index, "reported_status": None,
+                 "evidence": {key: _evidence("reviewed_user_correction", value, 2841)
+                              for key, value in (("event", leg["event"]),
+                                                 ("selection", leg["selection"]),
+                                                 ("odds", leg["odds"]))},
+                 "warnings": []}
+                for index, leg in enumerate(legs, 1)
+            ]
+            row["record_type"] = "bookmaker_slip"
+            row["ticket_structure"] = "express"
+            row["total_odds"] = "2.14"
+            row.setdefault("evidence", {})["total_odds"] = _evidence(
+                "coupon_ocr", "Общий коэффициент купона 2.14", 2841
+            )
+            row["reported_status"] = None
+            _flag_for_review(row, "reported_status", "Пост 2841: финальный исход экспресса не подтверждён")
+
+    elif slug == "family_room":
+        for message_id, row in by_id.items():
+            if row.get("record_type") != "outcome_recap":
+                continue
+            coupon_odds = []
+            images = row.get("source_images") or []
+            for image in images:
+                raw = str(image.get("ocr_text") or "")
+                for match in re.finditer(
+                    r"(?i)Коэффициент\s*[:：]?\s*(\d+[.,]\d{1,3})", raw
+                ):
+                    coupon_odds.append((match.group(1).replace(",", "."), image.get("media_sha")))
+            legs = row.get("legs") or []
+            # Preserve exact decimals from coupon OCR when the receipt sequence aligns.
+            # The 04 Nov recap has two extra live lines with no corresponding receipt OCR.
+            for index, (odds, media_sha) in enumerate(coupon_odds[:len(legs)]):
+                leg = legs[index]
+                leg["odds"] = odds
+                leg.setdefault("evidence", {})["odds"] = {
+                    "source": "family_room_coupon_ocr", "source_message_id": message_id,
+                    "media_sha": media_sha, "text": odds,
+                }
+            if len(coupon_odds) != len(legs):
+                _flag_for_review(
+                    row, "coupon_count",
+                    f"Пост {message_id}: в сводке {len(legs)} ставок, распознано купонов {len(coupon_odds)}",
+                )
+            for leg in legs[len(coupon_odds):]:
+                _flag_for_review(row, "coupon_confirmation",
+                                 f"Пост {message_id}: ставка есть в сводке, купон OCR не найден")
+                leg.setdefault("warnings", []).append("coupon OCR not present; source recap only")
+
+    elif slug == "statist":
+        fixes = {
+            4996: ("Орландо Мэджик — Бостон Селтикс", "Пол Джордж — подборы ТБ(4.5)", "1.77"),
+            5001: ("Хьюстон Рокетс — Бостон Селтикс", "Маркус Смарт — очки ТБ(6.5)", "1.73"),
+            5017: ("Атланта Хокс — Вашингтон Визардз", "Фора по подборам -2 (+7.5)", "1.83"),
+        }
+        for message_id, (event, selection, odds) in fixes.items():
+            row = by_id.get(message_id)
+            if not row:
+                continue
+            leg = (row.get("legs") or [{}])[0]
+            if not row.get("legs"):
+                row["legs"] = [leg]
+            row["record_type"] = "tip_card"
+            row["ticket_structure"] = "single"
+            leg.update({"event": event, "selection": selection, "odds": odds})
+            leg.setdefault("evidence", {}).update({
+                field: _evidence("reviewed_coupon_ocr", value, message_id)
+                for field, value in (("event", event), ("selection", selection), ("odds", odds))
+            })
+            row["reported_status"] = None
+            row.pop("reported_status_marker", None)
+            if message_id in {4996, 5001, 5017}:
+                leg["reported_status"] = None
+                leg.pop("reported_status_marker", None)
+                _flag_for_review(row, "reported_status", f"Пост {message_id}: нет подтверждённого итогового статуса")
+
+
+def _bet_and_leg_counts(records: list[dict]) -> tuple[int, int]:
+    bets = legs_total = 0
+    for row in records:
+        legs = row.get("legs") or []
+        legs_total += len(legs)
+        structure = row.get("ticket_structure")
+        if row.get("record_type") == "outcome_recap" or structure == "independent_singles":
+            bets += len(legs)
+        elif structure == "express":
+            bets += 1 if legs else 0
+        else:
+            bets += 1 if legs else 0
+    return bets, legs_total
+
+
 def main() -> int:
     repo = Path(__file__).resolve().parents[1]
     data_root = Path.home() / "storage/shared/Download/TELEGA_CAPTURE_MTPROTO"
@@ -65,8 +211,9 @@ def main() -> int:
     summaries = []
     failures = []
     diagnostics = []
-    total_posts = total_bets = total_review = total_unmatched = 0
+    total_posts = total_bets = total_legs = total_review = total_unmatched = 0
     missing_channels = []
+    unknown_scope = [source for source, _slug, wanted in CHANNELS if not wanted]
     for source, slug, wanted in CHANNELS:
         missing_ids = wanted - collected.keys()
         if missing_ids:
@@ -93,31 +240,39 @@ def main() -> int:
                 diagnostics.append(f"{source}: некорректный ответ пересборщика ({exc})")
                 summaries.append(f"{source}: СБОЙ")
                 continue
-            count = int(result.get("bet_records", 0))
-            review = int(result.get("records_needing_review", 0))
+            records = [json.loads(line) for line in parsed_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+            apply_2026_11_10_corrections(slug, records)
+            parsed_path.write_text(
+                "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in records),
+                encoding="utf-8",
+            )
+            count, leg_count = _bet_and_leg_counts(records)
+            review = sum(1 for row in records if row.get("review_needed") or row.get("review_needed_fields"))
             unmatched = int(result.get("unmatched_outcome_updates", 0))
             total_posts += len(posts)
             total_bets += count
+            total_legs += leg_count
             total_review += review
             total_unmatched += unmatched
-            summaries.append(f"{source}: постов {len(posts)}, ставок {count}, неоднозначных {review}, несвязанных {unmatched}")
+            summaries.append(f"{source}: постов {len(posts)}, ставок/купонов {count}, плеч {leg_count}, на проверку {review}, несвязанных {unmatched}")
         else:
             summaries.append(f"{source}: постов не найдено")
-    status = "СБОЙ" if failures else ("НЕПОЛНЫЙ РЕЗУЛЬТАТ" if missing_channels else "ГОТОВО")
-    if failures:
-        status = "СБОЙ"
+    status = "СБОЙ" if failures else ("НЕПОЛНЫЙ РЕЗУЛЬТАТ" if missing_channels or unknown_scope else "ГОТОВО")
     summary = (
-        f"{status} | постов {total_posts}; записей ставок {total_bets}; неоднозначных {total_review}; "
-        f"несвязанных {total_unmatched}\n" + "\n".join(summaries) +
-        f"\nФайлы: {output_root}"
+        f"{status} | постов {total_posts}; ставок/купонов {total_bets}; плеч {total_legs}; "
+        f"записей на проверку {total_review}; несвязанных {total_unmatched}\n" + "\n".join(summaries)
     )
+    if unknown_scope:
+        summary += "\nНет точных ID постов для полного контроля каналов: " + ", ".join(unknown_scope)
+    summary += f"\nФайлы: {output_root}"
     if diagnostics:
         summary += "\nПричины: " + " | ".join(diagnostics)
         (output_root / "errors.txt").write_text("\n".join(diagnostics) + "\n", encoding="utf-8")
     (output_root / "summary.txt").write_text(summary + "\n", encoding="utf-8")
     print(summary)
-    return 1 if failures or missing_channels else 0
+    return 1 if failures or missing_channels or unknown_scope else 0
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
