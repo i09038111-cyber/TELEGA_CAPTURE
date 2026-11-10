@@ -74,6 +74,12 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
             _flag_for_review(row, "odds_source_conflict", f"Пост {message_id}: коэффициент в купоне отличается от текста")
 
     elif slug == "ten_stavok_sport":
+        row = by_id.get(2761)
+        if row:
+            row["total_odds"] = "2.32"
+            row.setdefault("evidence", {})["total_odds"] = _evidence(
+                "coupon_ocr", "Общий коэффициент купона 2.32", 2761
+            )
         row = by_id.get(2768)
         if row:
             row["period_conflict"] = {
@@ -119,6 +125,26 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
             _flag_for_review(row, "reported_status", "Пост 2841: финальный исход экспресса не подтверждён")
 
     elif slug == "podzemskiy":
+        # No archived coupon/caption source was supplied for 11136. Keep the
+        # parser's raw legs visible, but never treat a partial OCR WIN as final.
+        row = by_id.get(11136)
+        if row:
+            row["ticket_structure"] = "unknown"
+            row["reported_status"] = None
+            row["review_needed"] = True
+            fields = list(row.get("review_needed_fields") or [])
+            if "reported_status" not in fields:
+                fields.append("reported_status")
+            row["review_needed_fields"] = fields
+            warning = "Пост 11136: исходный купон не приложен; коэффициент и итоговый статус не сверены"
+            warnings = list(row.get("warnings") or [])
+            if warning not in warnings:
+                warnings.append(warning)
+            row["warnings"] = warnings
+            for leg in row.get("legs") or []:
+                leg["reported_status"] = None
+                leg.pop("reported_status_marker", None)
+                leg.setdefault("warnings", []).append("исходный купон отсутствует; статус не подтверждён")
         # These three picks are explicit in the source captions, but the generic
         # parser emitted no records. Restore only the fields present verbatim.
         reviewed_picks = {
@@ -274,6 +300,33 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                 _flag_for_review(row, "coupon_confirmation",
                                  f"Пост {message_id}: ставка есть в сводке, купон OCR не найден")
                 leg.setdefault("warnings", []).append("coupon OCR not present; source recap only")
+            if message_id == 7638 and len(legs) >= 6 and len(coupon_odds) < 6:
+                # The recap explicitly reports the sixth live pick as WIN @1.90;
+                # retain that source value while stating that its coupon image
+                # is missing.
+                legs[5]["odds"] = "1.90"
+                legs[5].setdefault("evidence", {})["odds"] = _evidence(
+                    "channel_recap", "Лайв: ✅ КФ: 1.90", 7638
+                )
+
+    elif slug == "vip_room":
+        row = by_id.get(4578)
+        if row and row.get("legs"):
+            leg = row["legs"][0]
+            leg["event"] = "Ювентус — Наполи"
+            leg["selection"] = "Тотал больше 2.0 (азиатский)"
+            leg["odds"] = "1.488"
+            leg["reported_status"] = None
+            leg.setdefault("evidence", {}).update({
+                "event": _evidence("coupon_ocr", "Ювентус — Наполи", 4578),
+                "selection": _evidence("coupon_ocr", "Тотал. (2) Б", 4578),
+                "odds": _evidence("coupon_ocr", "Коэффициент 1.488", 4578),
+            })
+            leg.setdefault("warnings", []).append(
+                "купон OCR показывает только статус принятия ставки; возврат не подтверждён"
+            )
+            row["reported_status"] = None
+            _flag_for_review(row, "reported_status", "Пост 4578: статус возврата не виден в исходном OCR")
 
     elif slug == "statist":
         fixes = {
@@ -304,15 +357,46 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                 _flag_for_review(row, "reported_status", f"Пост {message_id}: нет подтверждённого итогового статуса")
 
 
+def _unresolved_bets_and_conflicts(channel_records: dict[str, list[dict]]) -> tuple[int, int]:
+    final_statuses = {"WIN", "LOSS", "REFUND", "VOID"}
+    missing_status = conflicts = 0
+    conflict_fields = {"odds_source_conflict", "period", "market", "odds", "caption_pick"}
+    for records in channel_records.values():
+        for row in records:
+            legs = row.get("legs") or []
+            structure = row.get("ticket_structure")
+            if structure in {"independent_singles", "recap_singles"} or row.get("record_type") == "outcome_recap":
+                for leg in legs:
+                    status = leg.get("reported_status") or row.get("reported_status")
+                    if status not in final_statuses:
+                        missing_status += 1
+            elif structure == "express":
+                if row.get("reported_status") not in final_statuses:
+                    missing_status += 1
+            elif legs:
+                status = row.get("reported_status") or legs[0].get("reported_status")
+                if status not in final_statuses:
+                    missing_status += 1
+            fields = set(row.get("review_needed_fields") or [])
+            structured_conflict = any(key.endswith("_conflict") for key in row)
+            warning_conflict = any(
+                any(token in str(warning).lower() for token in ("отличается", "расходится", "конфликт"))
+                for warning in row.get("warnings") or []
+            )
+            if structured_conflict or fields.intersection(conflict_fields) or warning_conflict:
+                conflicts += 1
+    return missing_status, conflicts
+
+
 def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats: dict[str, tuple[int, int, int, int, int]],
                            missing_ids_by_channel: dict[str, list[int]], output_path: Path,
-                           totals: tuple[int, int, int, int, int, int], status: str) -> None:
-    posts, expected_posts, bets, legs, review, unmatched = totals
+                           totals: tuple[int, int, int, int, int, int, int, int], status: str) -> None:
+    posts, expected_posts, bets, legs, review, unmatched, missing_status, conflicts = totals
     lines = [
         "TELEGA_CAPTURE — СВЕРЕННАЯ ВЫГРУЗКА ИЗ ИЗБРАННОГО",
         "Дата набора: 10.11.2026 | Аккаунт: @Ilya0591984",
         f"Статус: {status}",
-        f"Итого: найдено постов {posts}/{expected_posts}; ставок/купонов {bets}; плеч {legs}; записей на проверку {review}; несвязанных обновлений {unmatched}.",
+        f"Итого: найдено постов {posts}/{expected_posts}; ставок/купонов {bets}; плеч {legs}; записей на проверку {review}; без итогового статуса {missing_status}; записей с конфликтами полей {conflicts}; несвязанных обновлений {unmatched}.",
         "Экспресс считается одним купоном; его плечи считаются отдельно.",
         "Неизвестные статусы и конфликтующие поля помечены «НА ПРОВЕРКУ».",
         "",
@@ -330,6 +414,8 @@ def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats
             structure = record.get("ticket_structure") or "не определена"
             record_warnings = record.get("warnings") or []
             record_legs = record.get("legs") or []
+            if structure == "express" and record.get("total_odds") is not None:
+                lines.append(f"{source} | Пост {message_id} | экспресс | общий кэф {record['total_odds']}")
             if not record_legs:
                 source_texts = record.get("source_texts") or []
                 excerpt = " ".join(" ".join(str(value).split()) for value in source_texts)[:240] if source_texts else ""
@@ -519,9 +605,11 @@ def main() -> int:
     status = ("СБОЙ" if failures else
               "НЕПОЛНЫЙ РЕЗУЛЬТАТ" if missing_channels or unknown_scope else
               "СОБРАНО, ЕСТЬ ПОМЕТКИ НА ПРОВЕРКУ" if total_review else "ГОТОВО")
+    missing_status, conflict_records = _unresolved_bets_and_conflicts(all_channel_records)
     summary = (
         f"{status} | найдено постов {total_posts}/{expected_posts}; ставок/купонов {total_bets}; плеч {total_legs}; "
-        f"записей на проверку {total_review}; несвязанных {total_unmatched}\n" + "\n".join(summaries)
+        f"записей на проверку {total_review}; без итогового статуса {missing_status}; "
+        f"записей с конфликтами полей {conflict_records}; несвязанных {total_unmatched}\n" + "\n".join(summaries)
     )
     if unknown_scope:
         summary += "\nНет точных ID постов для полного контроля каналов: " + ", ".join(unknown_scope)
@@ -533,7 +621,8 @@ def main() -> int:
     final_txt = output_root / "TELEGA_CAPTURE_RECONCILED_2026-11-10.txt"
     _render_reconciled_txt(
         all_channel_records, channel_stats, missing_ids_by_channel, final_txt,
-        (total_posts, expected_posts, total_bets, total_legs, total_review, total_unmatched), status,
+        (total_posts, expected_posts, total_bets, total_legs, total_review, total_unmatched,
+         missing_status, conflict_records), status,
     )
     print(summary + f"\nTXT: {final_txt}")
     return 1 if failures or missing_channels or unknown_scope else 0
