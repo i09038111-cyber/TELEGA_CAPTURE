@@ -15,6 +15,7 @@ CHANNELS = [
     ("VIP ROOM", "vip_room", set(range(4575, 4602)) - {4597}),
     ("10 STAVOK® | SPORT", "ten_stavok_sport", {2761, 2765, 2766, 2768, 2779, 2784, 2786, 2816, 2822, 2827, 2841}),
     ("FAMILY ROOM", "family_room", {7512, 7529, 7545, 7560, 7576, 7595, 7607, 7623, 7638}),
+    # Same saved chat as Morskoy, renamed to Medvedev.
     ("Medvedev", "medvedev", {11060, 11069, 11083}),
     ("STATIST", "statist", {4996, 5001, 5005, 5013, 5017, 5019, 5023, 5030, 5037}),
 ]
