@@ -42,14 +42,19 @@ def _apply_faktor_caption_pick(result: dict, texts: list[str]) -> bool:
             },
             "warnings": [],
         }
-        asian = re.search(r"(?i)\b(ТМ|ТБ)\s*\(\s*3(?:[.,]0)?\s*\)", selection)
-        if asian:
-            leg["market"] = "Азиатский тотал"
-            leg["market_details"] = (
-                "Возврат при ровно 3 голах; выигрыш при 0–2"
-                if asian.group(1).upper() == "ТМ"
-                else "Возврат при ровно 3 голах; выигрыш при 4 и более"
-            )
+        total = re.search(r"(?i)\b(ТМ|ТБ)\s*\(\s*(\d+(?:[.,]\d+)?)\s*\)", selection)
+        if total:
+            line = Decimal(total.group(2).replace(",", "."))
+            if line == line.to_integral_value():
+                leg["market"] = "Азиатский тотал матча"
+                leg["market_details"] = (
+                    f"Возврат при ровно {line:g} голах; выигрыш ниже"
+                    if total.group(1).upper() == "ТМ"
+                    else f"Возврат при ровно {line:g} голах; выигрыш выше"
+                )
+            else:
+                leg["market"] = "Тотал матча"
+                leg["market_details"] = f"{total.group(1).upper()} {line:g}; полуторная линия без возврата"
         result["legs"] = [leg]
         result["record_type"] = "tip_card"
         result["ticket_structure"] = "single"
