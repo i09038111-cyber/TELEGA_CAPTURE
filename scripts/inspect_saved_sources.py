@@ -41,9 +41,19 @@ async def inspect(config_path: Path, output_path: Path) -> None:
         me = await client.get_me()
         username = str(getattr(me, "username", None) or "")
         if username.casefold() != EXPECTED_USERNAME:
+            display_name = " ".join(
+                str(value or "").strip()
+                for value in (
+                    getattr(me, "first_name", None),
+                    getattr(me, "last_name", None),
+                )
+                if str(value or "").strip()
+            )
             raise RuntimeError(
                 "Конфиг открыл не ожидаемый аккаунт: username="
                 + (username or "нет")
+                + "; имя="
+                + (display_name or "нет")
                 + "; сбор остановлен"
             )
 
