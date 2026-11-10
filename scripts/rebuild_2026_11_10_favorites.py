@@ -64,6 +64,7 @@ def main() -> int:
 
     summaries = []
     failures = []
+    diagnostics = []
     total_posts = total_bets = total_review = total_unmatched = 0
     missing_channels = []
     for source, slug, wanted in CHANNELS:
@@ -81,12 +82,15 @@ def main() -> int:
             )
             if run.returncode:
                 failures.append(source)
+                detail = (run.stderr or run.stdout or f"exit={run.returncode}").strip().splitlines()
+                diagnostics.append(f"{source}: {detail[-1][:240] if detail else 'неизвестная ошибка'}")
                 summaries.append(f"{source}: СБОЙ")
                 continue
             try:
                 result = json.loads(run.stdout.strip().splitlines()[-1])
-            except (json.JSONDecodeError, IndexError):
+            except (json.JSONDecodeError, IndexError) as exc:
                 failures.append(source)
+                diagnostics.append(f"{source}: некорректный ответ пересборщика ({exc})")
                 summaries.append(f"{source}: СБОЙ")
                 continue
             count = int(result.get("bet_records", 0))
@@ -107,6 +111,9 @@ def main() -> int:
         f"несвязанных {total_unmatched}\n" + "\n".join(summaries) +
         f"\nФайлы: {output_root}"
     )
+    if diagnostics:
+        summary += "\nПричины: " + " | ".join(diagnostics)
+        (output_root / "errors.txt").write_text("\n".join(diagnostics) + "\n", encoding="utf-8")
     (output_root / "summary.txt").write_text(summary + "\n", encoding="utf-8")
     print(summary)
     return 1 if failures or missing_channels else 0
