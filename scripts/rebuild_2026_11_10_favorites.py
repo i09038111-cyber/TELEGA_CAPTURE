@@ -472,6 +472,23 @@ def main() -> int:
                 summaries.append(f"{source}: СБОЙ")
                 continue
             records = [json.loads(line) for line in parsed_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+            if slug == "medvedev":
+                raw_by_id = {int(item["source_message_id"]): item for item in posts}
+                for record in records:
+                    source_id = record.get("source_message_id")
+                    raw = raw_by_id.get(int(source_id)) if source_id is not None else None
+                    if not raw:
+                        continue
+                    record["source_texts"] = [raw.get("text", "")]
+                    record["source_images"] = [
+                        {
+                            "media_sha": attachment.get("sha256"),
+                            "ocr_text": attachment.get("ocr_text") or "",
+                            "confidence": attachment.get("ocr_confidence"),
+                        }
+                        for attachment in raw.get("attachments") or []
+                        if str(attachment.get("mime") or "").startswith("image/")
+                    ]
             parsed_ids = {int(row["source_message_id"]) for row in records if row.get("source_message_id") is not None}
             for raw in posts:
                 message_id = int(raw["source_message_id"])
