@@ -2927,7 +2927,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for field in amount_fields:
                     value.pop(field, None)
                 for field in ("reported_status", "author_status"):
-                    if field in value and value[field] not in allowed_statuses:
+                    if field in value and not (isinstance(value[field], str) and value[field] in allowed_statuses):
                         value[field] = None
                         value.pop("reported_status_marker", None)
                 for nested in value.values():
