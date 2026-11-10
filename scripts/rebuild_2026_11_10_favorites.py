@@ -343,6 +343,17 @@ def main() -> int:
                 summaries.append(f"{source}: СБОЙ")
                 continue
             records = [json.loads(line) for line in parsed_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+            parsed_ids = {int(row["source_message_id"]) for row in records if row.get("source_message_id") is not None}
+            for raw in posts:
+                message_id = int(raw["source_message_id"])
+                if message_id not in parsed_ids:
+                    records.append({
+                        "source_message_id": message_id,
+                        "source_texts": [raw.get("text", "")],
+                        "legs": [],
+                        "review_needed": True,
+                        "warnings": ["пост присутствует в Избранном, но парсер не создал запись"],
+                    })
             apply_2026_11_10_corrections(slug, records)
             all_channel_records[slug] = records
             parsed_path.write_text(
