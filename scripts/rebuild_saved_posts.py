@@ -1062,6 +1062,8 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
     result["reported_status_marker"] = example.get("raw_status_markers")
     result["review_needed_fields"] = list(example.get("review_needed_fields") or [])
     result["review_needed"] = bool(result["review_needed_fields"])
+    # The reviewed example supersedes generic OCR warnings for this same post.
+    result["warnings"] = []
     for field in ("author_status", "verified_ticket_status", "raw_status_markers",
                   "reported_status_scope", "ticket_id", "calculated_total_odds",
                   "total_odds_type", "outcome_update_source_message_id",
