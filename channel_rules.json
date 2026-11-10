@@ -944,7 +944,8 @@
       "status_policy": "The ticket label 'Принята' means accepted/placed, not settled. Leave reported_status null unless an explicit outcome marker is present in a later source post. Never infer outcomes.",
       "training_examples": "training-examples/morskoy_2026-11-07.jsonl",
       "rule_evidence": "Manually reviewed 13 saved posts from channel peer -1002059967080 dated 2026-10-19 through 2026-10-31. Captions state the picks; attached tickets confirm event, selection, and odds. Post 10918 has two ordered express legs. Stake and possible payout are intentionally omitted. User confirmed that Medvedev is the renamed Morskoy channel; both names use the same parser profile and training examples.",
-      "deduplication_policy": "Key each parent record by channel plus source Telegram post ID. Re-imports do not create duplicate bets."
+      "deduplication_policy": "Key each parent record by channel plus source Telegram post ID. Re-imports do not create duplicate bets.",
+      "peer_id": -1002059967080
     },
     "podzemskiy": {
       "aliases": [
@@ -970,7 +971,8 @@
       "status_policy": "Capture only explicit outcome markers and result scores in the source post. Ticket labels such as 'В игре' are not settlement. If no explicit settled outcome is shown, leave status null.",
       "training_examples": "training-examples/podzemskiy_2026-11-07.jsonl",
       "rule_evidence": "Five manually reviewed post records (IDs 11023, 11027, 11034, 11060, 11074). User-confirmed corrections are applied to 11034 and 11060. Amounts and possible winnings are excluded. Post 11027 has no settled outcome marker and keeps null status.",
-      "deduplication_policy": "Key each bet by channel plus source Telegram post ID; re-imports do not create duplicates."
+      "deduplication_policy": "Key each bet by channel plus source Telegram post ID; re-imports do not create duplicates.",
+      "peer_id": -1001325735474
     },
     "vip_room": {
       "aliases": [
