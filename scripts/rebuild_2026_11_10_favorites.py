@@ -81,20 +81,25 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                 "coupon_ocr": "5-й период",
                 "resolution": "unresolved",
             }
+            if row.get("legs"):
+                row["legs"][0]["selection"] = "ТБ(1.5), период: 3-й (текст) / 5-й (OCR)"
+                row["legs"][0].setdefault("warnings", []).append("период не подтверждён: текст и купон расходятся")
             _flag_for_review(row, "period", "Пост 2768: в тексте 3-й период, в OCR купона 5-й период")
         row = by_id.get(2841)
         if row:
             legs = [
                 {"event": "Ванкувер — Филадельфия", "selection": "Ванкувер ИТБ(1.5)", "odds": "1.20"},
                 {"event": "Сан-Хосе — Айлендерс", "selection": "ТМ(7.5)", "odds": "1.32"},
-                {"event": "Эдмонтон — Рейнджерс", "selection": "Двойной шанс 1X", "odds": "1.35"},
+                {"event": "Эдмонтон — Рейнджерс", "selection": "X (по OCR); полный рынок на проверку", "odds": "1.35"},
             ]
             row["legs"] = [
                 {**leg, "leg_number": index, "reported_status": None,
-                 "evidence": {key: _evidence("reviewed_user_correction", value, 2841)
-                              for key, value in (("event", leg["event"]),
-                                                 ("selection", leg["selection"]),
-                                                 ("odds", leg["odds"]))},
+                 "evidence": {
+                     "event": _evidence("coupon_ocr", leg["event"], 2841),
+                     "selection": _evidence("coupon_ocr", "Эдмонтон — Рейнджерс X", 2841)
+                                  if index == 3 else _evidence("reviewed_user_correction", leg["selection"], 2841),
+                     "odds": _evidence("reviewed_user_correction", leg["odds"], 2841),
+                 },
                  "warnings": []}
                 for index, leg in enumerate(legs, 1)
             ]
@@ -105,6 +110,12 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                 "coupon_ocr", "Общий коэффициент купона 2.14", 2841
             )
             row["reported_status"] = None
+            row["market_conflict"] = {
+                "caption": "двойной шанс 1X",
+                "coupon_ocr": "X",
+                "resolution": "unresolved; do not promote 1X to a confirmed market",
+            }
+            _flag_for_review(row, "market", "Пост 2841: текст говорит 1X, OCR купона показывает только X")
             _flag_for_review(row, "reported_status", "Пост 2841: финальный исход экспресса не подтверждён")
 
     elif slug == "family_room":
@@ -121,7 +132,7 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                     coupon_odds.append((match.group(1).replace(",", "."), image.get("media_sha")))
             legs = row.get("legs") or []
             # Preserve exact decimals from coupon OCR when the receipt sequence aligns.
-            # The 04 Nov recap has two extra live lines with no corresponding receipt OCR.
+            # Compare every original OCR image against recap rows; unmatched live rows stay review-only.
             for index, (odds, media_sha) in enumerate(coupon_odds[:len(legs)]):
                 leg = legs[index]
                 leg["odds"] = odds
@@ -129,10 +140,16 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                     "source": "family_room_coupon_ocr", "source_message_id": message_id,
                     "media_sha": media_sha, "text": odds,
                 }
+            row["coupon_audit"] = {
+                "recap_entries": len(legs),
+                "coupon_images_with_readable_odds": len(coupon_odds),
+                "unmatched_recap_entries": max(0, len(legs) - len(coupon_odds)),
+                "coupon_odds_found": [odds for odds, _sha in coupon_odds],
+            }
             if len(coupon_odds) != len(legs):
                 _flag_for_review(
                     row, "coupon_count",
-                    f"Пост {message_id}: в сводке {len(legs)} ставок, распознано купонов {len(coupon_odds)}",
+                    f"Пост {message_id}: в сводке {len(legs)} ставок, распознано купонов с коэффициентом {len(coupon_odds)}",
                 )
             for leg in legs[len(coupon_odds):]:
                 _flag_for_review(row, "coupon_confirmation",
