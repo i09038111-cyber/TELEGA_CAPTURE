@@ -314,16 +314,16 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
         if row and row.get("legs"):
             leg = row["legs"][0]
             leg["event"] = "Ювентус — Наполи"
-            leg["selection"] = "Тотал больше 2.0 (азиатский)"
+            leg["selection"] = "Тотал больше 2"
             leg["odds"] = "1.488"
             leg["reported_status"] = "REFUND"
             leg.setdefault("evidence", {}).update({
                 "event": _evidence("coupon_ocr", "Ювентус — Наполи", 4578),
-                "selection": _evidence("coupon_ocr", "Тотал. (2) Б", 4578),
+                "selection": _evidence("reviewed_user_correction", "В посте явно указан обычный ТБ(2)", 4578),
                 "odds": _evidence("coupon_ocr", "Коэффициент 1.488", 4578),
                 "reported_status": _evidence(
-                    "official_match_result_calculation",
-                    "Матч завершился 2:0; азиатский ТБ(2.0) при ровно 2 голах = возврат",
+                    "reviewed_user_source_confirmation",
+                    "Статус возврата виден в оригинальном источнике",
                     4578,
                 ),
             })
