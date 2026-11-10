@@ -136,7 +136,13 @@ def apply_2026_11_10_corrections(slug: str, records: list[dict]) -> None:
                 for item in source_texts
             ]
             caption = " ".join(caption_parts)
-            if not all(value in caption for value in (event.split(" — ")[0], selection, odds.replace(".", ","), "✅")):
+            event_teams = event.split(" — ")
+            marker = re.search(
+                re.escape(selection) + r"\s*-\s*Коэф\s*" +
+                re.escape(odds.replace(".", ",")) + r"\s*([✅✔☑]+)",
+                caption,
+            )
+            if not all(team in caption for team in event_teams) or not marker:
                 _flag_for_review(row, "caption_pick", f"Пост {message_id}: текст не подтверждает все поля ставки")
                 continue
             evidence = _evidence("podzemskiy_explicit_caption", evidence_text, message_id)
