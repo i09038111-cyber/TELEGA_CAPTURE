@@ -923,7 +923,8 @@
         "Морской",
         "Morskoy",
         "c/2059967080",
-        "-1002059967080"
+        "-1002059967080",
+        "Medvedev"
       ],
       "parser_profile": "morskoy_forecast",
       "result_mode": "full_bet_records",
@@ -942,7 +943,7 @@
       "express_legs_as_singles": false,
       "status_policy": "The ticket label 'Принята' means accepted/placed, not settled. Leave reported_status null unless an explicit outcome marker is present in a later source post. Never infer outcomes.",
       "training_examples": "training-examples/morskoy_2026-11-07.jsonl",
-      "rule_evidence": "Manually reviewed 13 saved posts from channel peer -1002059967080 dated 2026-10-19 through 2026-10-31. Captions state the picks; attached tickets confirm event, selection, and odds. Post 10918 has two ordered express legs. Stake and possible payout are intentionally omitted.",
+      "rule_evidence": "Manually reviewed 13 saved posts from channel peer -1002059967080 dated 2026-10-19 through 2026-10-31. Captions state the picks; attached tickets confirm event, selection, and odds. Post 10918 has two ordered express legs. Stake and possible payout are intentionally omitted. User confirmed that Medvedev is the renamed Morskoy channel; both names use the same parser profile and training examples.",
       "deduplication_policy": "Key each parent record by channel plus source Telegram post ID. Re-imports do not create duplicate bets."
     },
     "podzemskiy": {
