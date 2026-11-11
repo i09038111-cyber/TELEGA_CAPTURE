@@ -39,6 +39,99 @@ copy_phone_to_drive() {
     --exclude '**/capture.lock' \
     "$PHONE" gdrive:
 }
+validate_channel_path() {
+  local rel="$1"
+  case "$rel" in
+    ""|/*|..|../*|*/../*|*/..|*//*)
+      die "Unsafe channel path: $rel"
+      ;;
+  esac
+}
+fetch_channel() {
+  local rel="$1"
+  validate_channel_path "$rel"
+  local local_path="$PHONE/$rel"
+  mkdir -p "$local_path"
+  rclone copy --drive-root-folder-id "$MTPROTO_ID" \
+    --ignore-existing --checksum --stats 1s --stats-one-line \
+    --exclude '**/config.json' \
+    --exclude '**/config_*account*.json' \
+    --exclude '**/*.session*' \
+    --exclude '**/telega_favorites_login_tmp.py' \
+    --exclude '**/*.sqlite3' \
+    --exclude '**/capture.lock' \
+    "gdrive:$rel" "$local_path"
+  rclone check --one-way --drive-root-folder-id "$MTPROTO_ID" \
+    --checksum --stats 1s --stats-one-line \
+    --exclude '**/config.json' \
+    --exclude '**/config_*account*.json' \
+    --exclude '**/*.session*' \
+    --exclude '**/telega_favorites_login_tmp.py' \
+    --exclude '**/*.sqlite3' \
+    --exclude '**/capture.lock' \
+    "$local_path" "gdrive:$rel" ||
+      die "Fetched channel does not match Drive; local copy preserved"
+  printf '%s\n' "$rel" >"$CACHE/active-channel"
+  echo "FETCHED_CHANNEL: $rel"
+}
+archive_channel() {
+  local rel="$1"
+  validate_channel_path "$rel"
+  local local_path="$PHONE/$rel"
+  [[ -e "$local_path" ]] || { echo "LOCAL_CHANNEL_MISSING: $rel"; return 0; }
+  rclone copy --drive-root-folder-id "$MTPROTO_ID" \
+    --update --checksum --stats 1s --stats-one-line \
+    --exclude '**/config.json' \
+    --exclude '**/config_*account*.json' \
+    --exclude '**/*.session*' \
+    --exclude '**/telega_favorites_login_tmp.py' \
+    --exclude '**/*.sqlite3' \
+    --exclude '**/capture.lock' \
+    "$local_path" "gdrive:$rel"
+  rclone check --one-way --drive-root-folder-id "$MTPROTO_ID" \
+    --checksum --stats 1s --stats-one-line \
+    --exclude '**/config.json' \
+    --exclude '**/config_*account*.json' \
+    --exclude '**/*.session*' \
+    --exclude '**/telega_favorites_login_tmp.py' \
+    --exclude '**/*.sqlite3' \
+    --exclude '**/capture.lock' \
+    "$local_path" "gdrive:$rel" ||
+      die "Archive verification failed; local copy retained"
+  rm -rf -- "$local_path"
+  echo "ARCHIVED_AND_VERIFIED: $rel"
+}
+archive_active_channel() {
+  [[ -f "$CACHE/active-channel" ]] || return 0
+  local rel
+  IFS= read -r rel <"$CACHE/active-channel"
+  archive_channel "$rel"
+  rm -f "$CACHE/active-channel"
+}
+archive_all_phone_data() {
+  [[ -d "$PHONE" ]] || { echo "PHONE_SOURCE_MISSING: $PHONE"; return 0; }
+  rclone check --one-way --drive-root-folder-id "$MTPROTO_ID" \
+    --checksum --stats 1s --stats-one-line \
+    --exclude '**/config.json' \
+    --exclude '**/config_*account*.json' \
+    --exclude '**/*.session*' \
+    --exclude '**/telega_favorites_login_tmp.py' \
+    --exclude '**/*.sqlite3' \
+    --exclude '**/capture.lock' \
+    "$PHONE" gdrive: ||
+      die "Phone archive check failed; nothing removed"
+  rclone move --drive-root-folder-id "$MTPROTO_ID" \
+    --checksum --delete-empty-src-dirs --stats 1s --stats-one-line \
+    --exclude '**/config.json' \
+    --exclude '**/config_*account*.json' \
+    --exclude '**/*.session*' \
+    --exclude '**/telega_favorites_login_tmp.py' \
+    --exclude '**/*.sqlite3' \
+    --exclude '**/capture.lock' \
+    "$PHONE" gdrive:
+  echo "PHONE_PROJECT_FILES_ARCHIVED"
+}
+
 push_tracked_project_to_drive() {
   local list="$CACHE/tracked-files.txt"
   git -C "$ROOT" ls-files |
@@ -78,6 +171,7 @@ auto_sync() {
   git -C "$ROOT" rebase origin/main
   git -C "$ROOT" push --progress origin main
   push_tracked_project_to_drive
+  archive_active_channel
 }
 case "$MODE" in
   auto) auto_sync ;;
@@ -87,10 +181,17 @@ case "$MODE" in
     git -C "$ROOT" pull --ff-only origin main
     pull_training_from_drive
     ;;
+  fetch)
+    [[ $# -eq 2 ]] || die "Usage: telega_autosync.sh fetch CHANNEL_PATH"
+    fetch_channel "$2"
+    ;;
+  archive-all)
+    archive_all_phone_data
+    ;;
   status)
     git -C "$ROOT" status --short --branch
     rclone listremotes
     ;;
-  *) die "Usage: telega_autosync.sh {auto|pull|status}" ;;
+  *) die "Usage: telega_autosync.sh {auto|pull|fetch CHANNEL_PATH|archive-all|status}" ;;
 esac
 echo "[$(date -Is)] COMPLETE $MODE"
