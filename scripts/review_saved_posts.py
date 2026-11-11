@@ -59,23 +59,33 @@ def atomic_jsonl(path: Path, records: list[dict]) -> None:
 
 
 def persist_confirmed_corrections(path: Path, parsed_path: Path, posts: list[dict],
-                                  key: str, field_corrections: dict) -> None:
+                                  key: str, field_corrections: dict) -> bool:
     post = next((item for item in posts if item.get("key") == key), None)
     if not post or post.get("source_message_id") is None:
-        return
-    message_id = int(post["source_message_id"])
+        return False
+    try:
+        message_id = int(post["source_message_id"])
+    except (TypeError, ValueError):
+        return False
     parsed = next((item for item in load_jsonl(parsed_path)
                    if item.get("source_message_id") is not None
                    and int(item["source_message_id"]) == message_id), None)
     if not parsed:
-        return
+        return False
     legs = [dict(leg) for leg in parsed.get("legs") or []]
+    if not legs:
+        return False
+    try:
+        correction_indices = [int(raw_index) for raw_index in field_corrections]
+    except (TypeError, ValueError):
+        return False
+    if any(index < 0 or index >= len(legs) for index in correction_indices):
+        return False
     for raw_index, fields in field_corrections.items():
         index = int(raw_index)
-        if 0 <= index < len(legs):
-            for name, value in fields.items():
-                if name in {"event", "selection", "odds", "stake", "reported_status"}:
-                    legs[index][name] = value.strip() or None
+        for name, value in fields.items():
+            if name in {"event", "selection", "odds", "stake", "reported_status"}:
+                legs[index][name] = value.strip() or None
     image_examples = [
         {
             "media_sha": attachment.get("sha256"),
@@ -118,6 +128,7 @@ def persist_confirmed_corrections(path: Path, parsed_path: Path, posts: list[dic
             "learning_evidence": image_examples,
         })
     atomic_jsonl(path, kept)
+    return True
 
 def learned_corrections_path(output: Path, source: str) -> Path:
     rule = get_channel_rule(source)
@@ -130,8 +141,9 @@ def learned_corrections_path(output: Path, source: str) -> Path:
     return output.parent / "learned-corrections" / f"{channel}.jsonl"
 
 
-def backfill_verified_reviews(root: Path) -> int:
+def backfill_verified_reviews(root: Path) -> tuple[int, int]:
     migrated = 0
+    skipped = 0
     folders = [root]
     if root.exists():
         folders.extend(path for path in root.iterdir() if path.is_dir())
@@ -161,12 +173,15 @@ def backfill_verified_reviews(root: Path) -> int:
             atomic_jsonl(learned_path, [])
         for key, review in (state.get("reviews") or {}).items():
             if review.get("status") == "correct":
-                persist_confirmed_corrections(
+                saved = persist_confirmed_corrections(
                     learned_path, parsed_path, posts, key,
                     review.get("field_corrections") or {},
                 )
-                migrated += 1
-    return migrated
+                if saved:
+                    migrated += 1
+                else:
+                    skipped += 1
+    return migrated, skipped
 
 
 def peer_id(value) -> int | None:
@@ -1562,13 +1577,19 @@ def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_id
                 }
                 atomic_json(state_path, state)
                 if status == "correct":
-                    persist_confirmed_corrections(
+                    persisted = persist_confirmed_corrections(
                         learned_corrections_path(output, source),
                         parsed_path,
                         all_posts,
                         key,
                         field_corrections,
                     )
+                    if not persisted:
+                        print(
+                            f"Подтверждение {source} [{key}] сохранено, но не перенесено в learned-corrections: "
+                            "не удалось сопоставить review с текущим постом и плечами.",
+                            flush=True,
+                        )
                 # Rebuild the candidate file immediately so a saved gallery edit
                 # is reflected in the export without another Telegram collection.
                 try:
@@ -1692,9 +1713,14 @@ def main() -> int:
         output / "saved_posts.json", parsed_path, previous_path, corrections, args.source,
         output / "review_state.json",
     )
-    migrated = backfill_verified_reviews(output.parent)
+    migrated, skipped_reviews = backfill_verified_reviews(output.parent)
     if migrated:
         print(f"Проверенные примеры в памяти каналов: {migrated}", flush=True)
+    if skipped_reviews:
+        print(
+            f"Не перенесено подтверждённых отзывов из-за несовпадения постов или индексов плеч: {skipped_reviews}",
+            flush=True,
+        )
     bet_summary = f"Ставок: {summary['bet_records']}"
     if summary.get("express_parent_records") and summary.get("express_leg_single_records"):
         bet_summary += (

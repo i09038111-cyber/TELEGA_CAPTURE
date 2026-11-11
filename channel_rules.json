@@ -89,6 +89,10 @@
     "infinitybets": {
       "source": "@infinitybets",
       "parser_profile": "infinitybets",
+      "status_markers": {
+        "✔️": "WIN",
+        "🔴": "LOSS"
+      },
       "result_mode": "status_odds_only",
       "fields": [
         "reported_status",
@@ -952,7 +956,8 @@
         "Podzemskiy",
         "PODZEMSKIY 🏀",
         "c/1325735474",
-        "-1001325735474"
+        "-1001325735474",
+        "PODZEMSKIY"
       ],
       "parser_profile": "podzemskiy_nba_single",
       "result_mode": "full_bet_records",
