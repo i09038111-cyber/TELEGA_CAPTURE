@@ -17,7 +17,6 @@ need git
 need rclone
 [[ -d "$ROOT/.git" ]] || die "Project checkout not found: $ROOT"
 MODE="\${1:-auto}"
-
 pull_training_from_drive() {
   mkdir -p "$ROOT/training-examples"
   rclone copy --drive-root-folder-id "$TRAINING_ID" \
@@ -30,8 +29,7 @@ pull_training_from_drive() {
 copy_phone_to_drive() {
   [[ -d "$PHONE" ]] || { echo "PHONE_SOURCE_MISSING: $PHONE"; return 0; }
   rclone copy --drive-root-folder-id "$MTPROTO_ID" \
-    --checksum --stats 1s --stats-one-line \
-    --backup-dir "gdrive:SYNC_BACKUPS/$STAMP" \
+    --update --checksum --stats 1s --stats-one-line \
     --exclude '**/config.json' \
     --exclude '**/config_*account*.json' \
     --exclude '**/*.session*' \
@@ -44,8 +42,7 @@ push_tracked_project_to_drive() {
   local list="$CACHE/tracked-files.txt"
   git -C "$ROOT" ls-files >"$list"
   rclone copy --drive-root-folder-id "$REPO_ID" \
-    --files-from "$list" --checksum --stats 1s --stats-one-line \
-    --backup-dir "gdrive:SYNC_BACKUPS/$STAMP" \
+    --files-from "$list" --update --checksum --stats 1s --stats-one-line \
     --exclude '**/config.json' \
     --exclude '**/config_*account*.json' \
     --exclude '**/*.session*' \
