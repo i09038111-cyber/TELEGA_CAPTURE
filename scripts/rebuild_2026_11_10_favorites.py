@@ -526,9 +526,9 @@ def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats
         "TELEGA_CAPTURE — ОБНОВЛЁННАЯ ВЫГРУЗКА ИЗ ИЗБРАННОГО",
         "Дата набора: 10.11.2026 | Аккаунт: @Ilya0591984",
         f"Статус: {status}",
-        f"Итого: найдено постов {posts}/{expected_posts}; ставок/купонов {bets}; плеч {legs}; записей на проверку {review}; купонов без итога {missing_status}; плеч со статусом «НА ПРОВЕРКУ» {legs_on_review}; записей с конфликтами полей {conflicts}; несвязанных обновлений {unmatched}.",
+        f"Итого: найдено постов {posts}/{expected_posts}; ставок/купонов {bets}; плеч {legs}; записей с неполными полями {review}; купонов для расчёта чатом «Телега» {missing_status}; плеч для расчёта чатом «Телега» {legs_on_review}; записей с конфликтами полей {conflicts}; несвязанных обновлений {unmatched}.",
         "Экспресс считается одним купоном; его плечи считаются отдельно.",
-        "«НА ПРОВЕРКУ» у статуса означает только: в сохранённом источнике не найдена итоговая отметка автора.",
+        "Если в источнике нет итогового статуса, ставка предназначена для расчёта только чатом «Телега»; сборщик результат не определяет.",
         "Сверять матчи и рынки не требуется. Конфликты полей вынесены отдельно и сами по себе не требуют действий.",
         "",
         "СЧЁТЧИК ПО КАНАЛАМ",
@@ -537,7 +537,7 @@ def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats
         channel_posts, channel_expected, channel_bets, channel_legs, channel_review = channel_stats.get(slug, (0, len(_wanted), 0, 0, 0))
         missing = missing_ids_by_channel.get(slug, [])
         missing_text = f"; отсутствуют ID {', '.join(map(str, missing))}" if missing else ""
-        lines.append(f"{source}: постов {channel_posts}/{channel_expected}; ставок/купонов {channel_bets}; плеч {channel_legs}; записей на проверку {channel_review}{missing_text}")
+        lines.append(f"{source}: постов {channel_posts}/{channel_expected}; ставок/купонов {channel_bets}; плеч {channel_legs}; записей с неполными полями {channel_review}{missing_text}")
     lines.extend(["", "ЗАПИСИ ПОСТОВ И СТАВОК"])
     for source, slug, _wanted in CHANNELS:
         for record in channel_records.get(slug, []):
@@ -545,7 +545,8 @@ def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats
             structure = record.get("ticket_structure") or "не определена"
             record_legs = record.get("legs") or []
             if structure == "express" and record.get("total_odds") is not None:
-                lines.append(f"{source} | Пост {message_id} | экспресс | общий кэф {record['total_odds']}")
+                express_suffix = " | для расчета чатом телега" if record.get("reported_status") not in {"WIN", "LOSS", "REFUND", "VOID"} else ""
+                lines.append(f"{source} | Пост {message_id} | экспресс | общий кэф {record['total_odds']}{express_suffix}")
             if not record_legs:
                 if record.get("record_type") == "non_bet_post":
                     lines.append(f"{source} | Пост {message_id} | пост-отчёт, ставки/купона нет; в счётчик ставок не включён")
@@ -563,11 +564,14 @@ def _render_reconciled_txt(channel_records: dict[str, list[dict]], channel_stats
                 details = [f"Пост {message_id}", f"плечо {index}"]
                 if settled == "НА ПРОВЕРКУ":
                     pass
-                details.extend([f"кэф {odds}", f"статус {settled}"])
+                details.append(f"кэф {odds}")
                 if settled == "НА ПРОВЕРКУ":
-                    details.append("итоговая отметка автора в сохранённом источнике не найдена")
+                    details.extend(["статус не указан", "для расчета чатом телега"])
                 elif leg.get("odds") is None:
+                    details.append(f"статус {settled}")
                     details.append("коэффициент не распознан в источнике")
+                else:
+                    details.append(f"статус {settled}")
                 lines.append(f"{source} | " + " | ".join(details))
             # Market, event, and period differences are retained in structured
             # source data but are not emitted as user review requests.
@@ -737,16 +741,17 @@ def main() -> int:
             total_review += review
             channel_stats[slug] = (len(posts), len(wanted), count, leg_count, review)
             total_unmatched += unmatched
-            summaries.append(f"{source}: постов {len(posts)}, ставок/купонов {count}, плеч {leg_count}, на проверку {review}, несвязанных {unmatched}")
+            summaries.append(f"{source}: постов {len(posts)}, ставок/купонов {count}, плеч {leg_count}, с неполными полями {review}, несвязанных {unmatched}")
         else:
             summaries.append(f"{source}: постов 0/{len(wanted)}, пропущены ID {', '.join(map(str, missing_ids_by_channel[slug]))}")
     status = ("СБОЙ" if failures else
               "НЕПОЛНЫЙ РЕЗУЛЬТАТ" if missing_channels or unknown_scope else
-              "СОБРАНО, ЕСТЬ ПОМЕТКИ НА ПРОВЕРКУ" if total_review else "ГОТОВО")
+              "СОБРАНО, ЕСТЬ СТАВКИ ДЛЯ РАСЧЁТА ЧАТОМ «ТЕЛЕГА»" if total_review else "ГОТОВО")
     missing_status, conflict_records, legs_on_review = _unresolved_bets_and_conflicts(all_channel_records)
     summary = (
         f"{status} | найдено постов {total_posts}/{expected_posts}; ставок/купонов {total_bets}; плеч {total_legs}; "
-        f"записей на проверку {total_review}; купонов без итога {missing_status}; плеч на проверке {legs_on_review}; "
+        f"записей с неполными полями {total_review}; купонов для расчёта чатом «Телега» {missing_status}; "
+        f"плеч для расчёта чатом «Телега» {legs_on_review}; "
         f"записей с конфликтами полей {conflict_records}; несвязанных {total_unmatched}\n" + "\n".join(summaries)
     )
     if unknown_scope:
