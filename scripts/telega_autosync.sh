@@ -41,13 +41,17 @@ copy_phone_to_drive() {
 }
 push_tracked_project_to_drive() {
   local list="$CACHE/tracked-files.txt"
-  git -C "$ROOT" ls-files >"$list"
+  git -C "$ROOT" ls-files |
+    while IFS= read -r path; do
+      case "$path" in
+        data/*|config.json|*/config.json|config_*account*.json|*/config_*account*.json|*.session*|*/telega_favorites_login_tmp.py|telega_favorites_login_tmp.py|*.sqlite3|*/capture.lock)
+          continue
+          ;;
+      esac
+      printf '%s\n' "$path"
+    done >"$list"
   rclone copy --drive-root-folder-id "$REPO_ID" \
     --files-from "$list" --update --checksum --stats 1s --stats-one-line \
-    --exclude '**/config.json' \
-    --exclude '**/config_*account*.json' \
-    --exclude '**/*.session*' \
-    --exclude 'data/**' \
     "$ROOT" gdrive:
 }
 auto_sync() {
