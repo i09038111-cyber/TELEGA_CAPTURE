@@ -16,7 +16,8 @@ need() { command -v "$1" >/dev/null 2>&1 || die "Required command missing: $1"; 
 need git
 need rclone
 [[ -d "$ROOT/.git" ]] || die "Project checkout not found: $ROOT"
-MODE="\${1:-auto}"
+MODE=auto
+if [[ $# -gt 0 ]]; then MODE="$1"; fi
 pull_training_from_drive() {
   mkdir -p "$ROOT/training-examples"
   rclone copy --drive-root-folder-id "$TRAINING_ID" \
