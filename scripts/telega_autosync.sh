@@ -171,7 +171,6 @@ auto_sync() {
   git -C "$ROOT" rebase origin/main
   git -C "$ROOT" push --progress origin main
   push_tracked_project_to_drive
-  archive_active_channel
 }
 case "$MODE" in
   auto) auto_sync ;;
@@ -185,6 +184,10 @@ case "$MODE" in
     [[ $# -eq 2 ]] || die "Usage: telega_autosync.sh fetch CHANNEL_PATH"
     fetch_channel "$2"
     ;;
+  finish-channel)
+    auto_sync
+    archive_active_channel
+    ;;
   archive-all)
     archive_all_phone_data
     ;;
@@ -192,6 +195,6 @@ case "$MODE" in
     git -C "$ROOT" status --short --branch
     rclone listremotes
     ;;
-  *) die "Usage: telega_autosync.sh {auto|pull|fetch CHANNEL_PATH|archive-all|status}" ;;
+  *) die "Usage: telega_autosync.sh {auto|pull|fetch CHANNEL_PATH|finish-channel|archive-all|status}" ;;
 esac
 echo "[$(date -Is)] COMPLETE $MODE"
