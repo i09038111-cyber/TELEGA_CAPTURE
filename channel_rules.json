@@ -407,7 +407,7 @@
         "✅": "WIN"
       },
       "ticket_policy": "For a ticket screenshot labeled Express (N), capture exactly N ordered legs. Preserve every originally posted single separately; for each express, emit every leg as an additional single record and retain the express parent as its own record. Link outcome updates by ticket ID/source relationship; settlement updates never create additional bets.",
-      "status_alignment": "Keep author marker and checked event result separate. A single marker on an express is parent-only and never assigned to a leg. Align ordered markers only when marker count equals leg count. Partial sequences remain unmapped. Parent is LOSS if any leg is LOSS; parent is WIN when every leg is WIN or REFUND and no leg is unresolved; otherwise unknown.",
+      "status_alignment": "For separate coupons in one screenshot, align one author marker to each coupon in displayed order when the marker count equals the number of distinct coupons. A marker assigned to an express sets the parent status only and never sets its leg statuses. For an express-only result sequence, align markers to legs only when marker count equals leg count. Otherwise leave statuses unmapped. Parent is LOSS if any leg is LOSS; parent is WIN when every leg is WIN or REFUND and no leg is unresolved; otherwise unknown.",
       "odds_policy": "Use the selected accepted price shown on the ticket. When a changed price is shown, choose the highlighted/green accepted price, not the prior value.",
       "filters": [
         "exclude_possible_winnings",
