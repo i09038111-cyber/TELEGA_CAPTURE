@@ -711,13 +711,18 @@ def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_
     result["review_needed_fields"] = []
     result["review_needed"] = False
 
-def _validate_express_leg_count(result: dict, blocks: list[dict]) -> None:
+def _validate_express_leg_count(result: dict, blocks: list[dict], texts: list[str] | None = None) -> None:
     """Flag when a visible Express(N) count differs from the extracted legs."""
     image_text = "\n".join(str(block.get("text") or "") for block in blocks)
-    match = re.search(r"(?i)экспресс\s*(?:\(\s*(\d+)\s*\)|x\s*(\d+))", image_text)
+    all_text = "\n".join([*(texts or []), image_text])
+    # The multiplication sign (×) and Cyrillic х are common in Telegram screenshots.
+    match = re.search(
+        r"(?i)экспресс\s*(?:\(\s*(\d+)\s*\)|[xх×*]\s*(\d+)|(?:из|на)\s*(\d+))",
+        all_text,
+    )
     if not match:
         return
-    declared = int(match.group(1) or match.group(2))
+    declared = int(next(group for group in match.groups() if group is not None))
     actual = len(result.get("legs") or [])
     result["declared_leg_count"] = declared
     if actual != declared:
@@ -726,9 +731,10 @@ def _validate_express_leg_count(result: dict, blocks: list[dict]) -> None:
             fields.append("express_leg_count")
         result["review_needed_fields"] = fields
         result["review_needed"] = True
-        result.setdefault("warnings", []).append(
-            f"visible express count {declared} differs from extracted leg count {actual}"
-        )
+        warning = f"visible express count {declared} differs from extracted leg count {actual}"
+        warnings = result.setdefault("warnings", [])
+        if warning not in warnings:
+            warnings.append(warning)
 
 
 def _apply_masterdraw_status_sequence(result: dict, texts: list[str], source_message_id: int) -> None:
@@ -1677,10 +1683,10 @@ def classify_ticket_structure(texts: list[str], blocks: list[dict], result: dict
     image_text = "\n".join(str(block.get("text") or "") for block in blocks)
     all_text = f"{source_text}\n{image_text}"
     legs = result.get("legs") or []
-    if len(legs) <= 1:
-        return "single", "one parsed selection"
     if re.search(r"(?i)экспресс|тип\s+пари\s*[:：]?\s*экспресс|общий\s+коэфф", all_text):
         return "express", "explicit express label or combined coefficient in source"
+    if len(legs) <= 1:
+        return "single", "one parsed selection"
     if re.search(r"(?i)разделил\s+на\s+\d+\s+событ", source_text):
         return "independent_singles", "post explicitly says stake was split across events"
     if len(re.findall(r"(?i)\bодинар\b|\bординар\b", all_text)) >= len(legs):
@@ -2418,6 +2424,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             result.setdefault("warnings", []).append(
                 f"collapsed {duplicate_count} repeated OCR leg(s) within this source post"
             )
+        if is_na_step_ahead:
+            _validate_express_leg_count(result, list(item["blocks"].values()), item["texts"])
         structure, structure_evidence = classify_ticket_structure(
             item["texts"], list(item["blocks"].values()), result
         )
