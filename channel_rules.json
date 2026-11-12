@@ -444,7 +444,8 @@
       ],
       "period_policy": "For standard football Outcome X markets, use regulation time when the market states it; for hockey draw markets use 60 minutes unless overtime is explicit. «Инд. тотал 1-го» means individual total of team 1, not first half. If the ticket does not specify a period, keep market_period unknown.",
       "total_odds_policy": "Keep author-stated coefficient, base product, bonus factor, and final settlement coefficient as separate fields. Preserve full precision: #12743 final 37.715304 with separate x1.03 bonus; #12748 final 41.1347907 with initial x1.04 and settlement x1.03 after refund of only the Rubin leg. Never round or relabel a settlement coefficient as the original author coefficient.",
-      "bonus_policy": "Store initial ticket bonus and final settlement bonus separately. #12743: bonus x1.03 and final coefficient 37.715304. #12748: initial bonus x1.04; after only the Rubin IT1 leg is refunded, settlement bonus x1.03 and final coefficient 41.1347907. Do not include stake or payout amounts."
+      "bonus_policy": "Store initial ticket bonus and final settlement bonus separately. #12743: bonus x1.03 and final coefficient 37.715304. #12748: initial bonus x1.04; after only the Rubin IT1 leg is refunded, settlement bonus x1.03 and final coefficient 41.1347907. Do not include stake or payout amounts.",
+      "source_link_template": "https://t.me/c/1154202342/{message_id}"
     },
     "makson_plussuet": {
       "source": "МАКСОН ПЛЮСУЕТ",
