@@ -1796,6 +1796,8 @@ def _apply_na_step_ahead_multi_coupon_examples(results: list[dict], grouped: dic
             media_sha = (example.get("media_sha256") or [None])[0]
             for coupon_index, coupon in enumerate(example["coupons"], 1):
                 record = json.loads(json.dumps(original, ensure_ascii=False))
+                coupon_status = coupon.get("reported_status")
+                coupon_marker = MARKERS.get(coupon_status)
                 legs = []
                 for leg_index, row in enumerate(coupon.get("legs") or [], 1):
                     evidence = {"source": "reviewed_multi_coupon_screenshot",
@@ -1806,7 +1808,8 @@ def _apply_na_step_ahead_multi_coupon_examples(results: list[dict], grouped: dic
                         "market": row.get("market") or row.get("selection"),
                         "selection": row.get("selection"), "odds": _decimal(row.get("odds")),
                         "live": False, "event_time_raw": None, "score_raw": None,
-                        "reported_status": None, "reported_status_marker": None,
+                        "reported_status": coupon_status if coupon.get("ticket_structure") == "single" else None,
+                        "reported_status_marker": coupon_marker if coupon.get("ticket_structure") == "single" else None,
                         "ticket_id": coupon.get("ticket_id"), "leg_number": leg_index,
                         "evidence": {field: dict(evidence) for field in ("event", "market", "odds")},
                         "warnings": [],
@@ -1818,9 +1821,11 @@ def _apply_na_step_ahead_multi_coupon_examples(results: list[dict], grouped: dic
                     "ticket_structure_evidence": "Manually reviewed distinct coupon boundary and ticket ID",
                     "ticket_id": coupon.get("ticket_id"), "pick_index": coupon_index,
                     "total_odds": _decimal(coupon.get("total_odds")),
-                    "reported_status": None, "reported_status_marker": None, "reported_outcomes": [],
-                    "review_needed": True, "review_needed_fields": ["status_alignment"],
-                    "warnings": ["Author status markers were not assigned because they do not identify a specific coupon or leg."],
+                    "reported_status": coupon_status, "reported_status_marker": coupon_marker,
+                    "author_status": coupon_status, "reported_outcomes": [],
+                    "review_needed": not bool(coupon_status),
+                    "review_needed_fields": [] if coupon_status else ["status_alignment"],
+                    "warnings": [] if coupon_status else ["Author status markers were not assigned because they do not identify a specific coupon or leg."],
                     "evidence": {**(record.get("evidence") or {}),
                                  "multi_coupon_review": {
                                      "source": "manual_screenshot_review",
