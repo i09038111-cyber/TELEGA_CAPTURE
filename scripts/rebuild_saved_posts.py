@@ -646,9 +646,9 @@ def _apply_antigol_daily_report(result: dict, texts: list[str], source_message_i
 
 def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_message_id: int,
                                            review_keys: set[str], review_state: dict) -> None:
-    """Keep parent-only markers off legs; align complete ordered sequences."""
+    """Apply Na Step Ahead's single-ticket and ordered express marker rules."""
     legs = result.get("legs") or []
-    if result.get("ticket_structure") != "express" or not legs:
+    if not legs:
         return
     manually_reviewed = any(
         isinstance(fields, dict) and "reported_status" in fields
@@ -661,14 +661,51 @@ def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_
     if not lines:
         return
     terminal = lines[-1]
-    marker_pattern = re.compile(r"✅|❌|⛔️?|♻️")
-    matches = list(marker_pattern.finditer(terminal))
-    residue = marker_pattern.sub("", terminal).replace("️", "").strip()
-    if not matches or residue or len(matches) > len(legs):
+    marker_pattern = re.compile(r"✅|❌|⛔️?|♻️?|🔄️?")
+    marker_sequence = [match.group(0) for match in marker_pattern.finditer(terminal)]
+    if not marker_sequence:
         return
-    status_by_marker = {"✅": "WIN", "❌": "LOSS", "⛔": "LOSS", "⛔️": "LOSS", "♻️": "REFUND"}
-    marker_sequence = [match.group(0) for match in matches]
+    status_by_marker = {
+        "✅": "WIN", "❌": "LOSS", "⛔": "LOSS", "⛔️": "LOSS",
+        "♻": "REFUND", "♻️": "REFUND", "🔄": "REFUND", "🔄️": "REFUND",
+    }
+    statuses = [status_by_marker.get(marker) for marker in marker_sequence]
     result["raw_status_markers"] = "".join(marker_sequence)
+
+    if result.get("ticket_structure") != "express":
+        if len(legs) != 1:
+            return
+        if statuses and all(status and status == statuses[0] for status in statuses):
+            status = statuses[0]
+            leg = legs[0]
+            result["reported_status"] = status
+            result["reported_status_marker"] = "".join(marker_sequence)
+            result["reported_status_scope"] = "single_coupon"
+            leg["reported_status"] = status
+            leg["reported_status_marker"] = marker_sequence[0]
+            leg.setdefault("evidence", {})["reported_status"] = {
+                "source": "na_step_ahead_single_coupon_markers",
+                "source_message_id": int(source_message_id),
+                "media_sha": None, "text": terminal, "raw": "".join(marker_sequence),
+            }
+            fields = list(result.get("review_needed_fields") or [])
+            result["review_needed_fields"] = [field for field in fields
+                                              if field not in {"reported_status", "status_alignment"}]
+            result["review_needed"] = bool(result["review_needed_fields"])
+        else:
+            result["reported_status"] = "unknown"
+            result["reported_status_marker"] = "".join(marker_sequence)
+            result["reported_status_scope"] = "conflicting_single_coupon_markers"
+            fields = list(result.get("review_needed_fields") or [])
+            if "status_alignment" not in fields:
+                fields.append("status_alignment")
+            result["review_needed_fields"] = fields
+            result["review_needed"] = True
+        return
+
+    residue = marker_pattern.sub("", terminal).replace("️", "").strip()
+    if residue or len(marker_sequence) > len(legs):
+        return
     if len(marker_sequence) == 1:
         marker = marker_sequence[0]
         result["reported_status"] = status_by_marker.get(marker, "unknown")
@@ -693,11 +730,8 @@ def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_
         leg.setdefault("evidence", {})["reported_status"] = {
             "source": "na_step_ahead_ordered_status_sequence",
             "source_message_id": int(source_message_id),
-            "media_sha": None,
-            "text": terminal,
-            "raw": marker,
+            "media_sha": None, "text": terminal, "raw": marker,
         }
-    statuses = [status_by_marker.get(marker) for marker in marker_sequence]
     if "LOSS" in statuses:
         result["reported_status"] = "LOSS"
     elif all(status == "WIN" for status in statuses):
@@ -1808,8 +1842,8 @@ def _apply_na_step_ahead_multi_coupon_examples(results: list[dict], grouped: dic
                         "market": row.get("market") or row.get("selection"),
                         "selection": row.get("selection"), "odds": _decimal(row.get("odds")),
                         "live": False, "event_time_raw": None, "score_raw": None,
-                        "reported_status": coupon_status if coupon.get("ticket_structure") == "single" else None,
-                        "reported_status_marker": coupon_marker if coupon.get("ticket_structure") == "single" else None,
+                        "reported_status": (coupon.get("leg_statuses") or [coupon_status if coupon.get("ticket_structure") == "single" else None] * len(coupon.get("legs") or []))[leg_index - 1],
+                        "reported_status_marker": MARKERS.get((coupon.get("leg_statuses") or [coupon_status if coupon.get("ticket_structure") == "single" else None] * len(coupon.get("legs") or []))[leg_index - 1]),
                         "ticket_id": coupon.get("ticket_id"), "leg_number": leg_index,
                         "evidence": {field: dict(evidence) for field in ("event", "market", "odds")},
                         "warnings": [],
@@ -3163,7 +3197,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         fields = set(record.get("review_needed_fields") or [])
         fields.discard("stake")
         if legs and any(leg.get("reported_status") is None for leg in legs):
-            fields.add("reported_status")
+            if not (parser_profile == "na_step_ahead"
+                    and record.get("ticket_structure") == "express"
+                    and record.get("reported_status") in allowed_statuses):
+                fields.add("reported_status")
         elif not legs and record.get("reported_status") is None:
             fields.add("reported_status")
         if parser_profile in {"faktor_article_singles", "quickintent", "vip_room_account2_single",
