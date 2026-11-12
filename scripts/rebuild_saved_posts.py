@@ -1764,6 +1764,73 @@ def _apply_prognozysegodnya_profile(result: dict, texts: list[str], message_id: 
     result["ticket_structure_evidence"] = "Channel profile: explicit final recommendation and coefficient; status not present"
 
 
+def _apply_na_step_ahead_multi_coupon_examples(results: list[dict], grouped: dict[int, dict],
+                                                        channel_rule: dict, source: str) -> list[dict]:
+    """Split manually reviewed, distinct coupons captured in one source screenshot."""
+    examples_rel = channel_rule.get("multi_coupon_training_examples")
+    if not examples_rel:
+        return results
+    examples_path = Path(__file__).resolve().parents[1] / str(examples_rel)
+    try:
+        examples = [row for row in read_jsonl(examples_path)
+                    if row.get("source_message_id") is not None and row.get("coupons")]
+    except OSError:
+        return results
+    by_message: dict[int, list[dict]] = defaultdict(list)
+    for example in examples:
+        by_message[int(example["source_message_id"])].append(example)
+    active = set(by_message) & set(grouped)
+    if not active:
+        return results
+    rebuilt = []
+    emitted: set[int] = set()
+    for original in results:
+        message_id = int(original.get("source_message_id") or -1)
+        if message_id not in active:
+            rebuilt.append(original)
+            continue
+        if message_id in emitted:
+            continue
+        emitted.add(message_id)
+        for example in by_message[message_id]:
+            media_sha = (example.get("media_sha256") or [None])[0]
+            for coupon_index, coupon in enumerate(example["coupons"], 1):
+                record = json.loads(json.dumps(original, ensure_ascii=False))
+                legs = []
+                for leg_index, row in enumerate(coupon.get("legs") or [], 1):
+                    evidence = {"source": "reviewed_multi_coupon_screenshot",
+                                "source_message_id": message_id, "media_sha": media_sha,
+                                "ticket_id": coupon.get("ticket_id")}
+                    legs.append({
+                        "event": row.get("event"), "participant": None, "competition": None,
+                        "market": row.get("market") or row.get("selection"),
+                        "selection": row.get("selection"), "odds": _decimal(row.get("odds")),
+                        "live": False, "event_time_raw": None, "score_raw": None,
+                        "reported_status": None, "reported_status_marker": None,
+                        "ticket_id": coupon.get("ticket_id"), "leg_number": leg_index,
+                        "evidence": {field: dict(evidence) for field in ("event", "market", "odds")},
+                        "warnings": [],
+                    })
+                record.update({
+                    "record_type": "bookmaker_slip", "legs": legs,
+                    "ticket_structure": coupon.get("ticket_structure"),
+                    "ticket_structure_evidence": "Manually reviewed distinct coupon boundary and ticket ID",
+                    "ticket_id": coupon.get("ticket_id"), "pick_index": coupon_index,
+                    "total_odds": _decimal(coupon.get("total_odds")),
+                    "reported_status": None, "reported_status_marker": None, "reported_outcomes": [],
+                    "review_needed": True, "review_needed_fields": ["status_alignment"],
+                    "warnings": ["Author status markers were not assigned because they do not identify a specific coupon or leg."],
+                    "evidence": {**(record.get("evidence") or {}),
+                                 "multi_coupon_review": {
+                                     "source": "manual_screenshot_review",
+                                     "source_message_id": message_id, "media_sha": media_sha,
+                                     "raw_status_markers": example.get("raw_status_markers"),
+                                 }},
+                })
+                rebuilt.append(record)
+    return rebuilt
+
+
 def _apply_faktor_reviewed_examples(results: list[dict], grouped: dict[int, dict], channel_rule: dict, source: str) -> list[dict]:
     """Use reviewed Faktor singles as authoritative records, including multi-coupon posts."""
     examples_path = Path(__file__).resolve().parents[1] / str(
@@ -2776,6 +2843,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     leg.pop(money_field, None)
                     (leg.get("evidence") or {}).pop(money_field, None)
         results.append(result)
+
+    if is_na_step_ahead:
+        results = _apply_na_step_ahead_multi_coupon_examples(results, grouped, channel_rule, source)
 
     if is_faktor_article_singles:
         results = _apply_faktor_reviewed_examples(results, grouped, channel_rule, source)

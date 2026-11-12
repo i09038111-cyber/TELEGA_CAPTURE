@@ -417,6 +417,7 @@
         "ignore_channel_stake_amounts"
       ],
       "training_examples": "training-examples/na_step_ahead_2026-11-03.jsonl",
+      "multi_coupon_training_examples": "training-examples/na_step_ahead_multi_coupon_2026-11-12.jsonl",
       "feedback_policy": "Apply corrections by source post ID and coupon ID. Keep every single and each express leg as a single record, plus each express parent separately. Preserve exact bonus multipliers and final coefficients. Settlement updates #12744 and #12752 link to their original tickets and do not increment bet counts.",
       "rule_evidence": "Full recollection: 37 saved cards and 27 source posts. Preserve 47 singles (including all 32 express legs) plus 10 express parent bets. #12744 and #12752 are settlement updates linked to #12743 and #12748 and are never new bets. #12743 matches were on 2026-10-30; Brisbane Roar–Auckland ended 1:1. #12743 final coefficient 37.715304 with bonus x1.03 stored separately. #12748 final coefficient 41.1347907; initial bonus x1.04 and settlement bonus x1.03 stored separately. Rubin «Инд. тотал 1-го» means first-team total, not first half; the ticket does not specify a period.",
       "export_file": "exports/NA_STEP_AHEAD_PICKS.txt",
