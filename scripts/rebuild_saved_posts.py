@@ -1813,6 +1813,7 @@ def _apply_na_step_ahead_multi_coupon_examples(results: list[dict], grouped: dic
                     })
                 record.update({
                     "record_type": "bookmaker_slip", "legs": legs,
+                    "express_leg_singles": [],
                     "ticket_structure": coupon.get("ticket_structure"),
                     "ticket_structure_evidence": "Manually reviewed distinct coupon boundary and ticket ID",
                     "ticket_id": coupon.get("ticket_id"), "pick_index": coupon_index,
