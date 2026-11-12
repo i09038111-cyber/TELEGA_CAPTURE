@@ -3350,7 +3350,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             if is_na_step_ahead:
                 author = record.get("author_status") or record.get("reported_status")
                 verified = record.get("verified_outcome") or record.get("verified_ticket_status")
-                parts = [f"авторский: {author}" if author else "авторский: нет маркера"]
+                parts = [f"авторский: {author}" if author else "Расчет для чата телега"]
                 if verified:
                     parts.append(f"проверенный: {verified}")
                 if record.get("verified_score"):
