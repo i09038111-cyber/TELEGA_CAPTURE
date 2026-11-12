@@ -658,13 +658,11 @@ def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_
     if manually_reviewed:
         return
     lines = [line.strip() for line in "\n".join(texts).splitlines() if line.strip()]
-    if not lines:
-        return
-    terminal = lines[-1]
     marker_pattern = re.compile(r"✅|❌|⛔️?|♻️?|🔄️?")
-    marker_sequence = [match.group(0) for match in marker_pattern.finditer(terminal)]
-    if not marker_sequence:
+    terminal = next((line for line in reversed(lines) if marker_pattern.search(line)), None)
+    if terminal is None:
         return
+    marker_sequence = [match.group(0) for match in marker_pattern.finditer(terminal)]
     status_by_marker = {
         "✅": "WIN", "❌": "LOSS", "⛔": "LOSS", "⛔️": "LOSS",
         "♻": "REFUND", "♻️": "REFUND", "🔄": "REFUND", "🔄️": "REFUND",
@@ -703,8 +701,7 @@ def _apply_na_step_ahead_status_sequence(result: dict, texts: list[str], source_
             result["review_needed"] = True
         return
 
-    residue = marker_pattern.sub("", terminal).replace("️", "").strip()
-    if residue or len(marker_sequence) > len(legs):
+    if len(marker_sequence) > len(legs):
         return
     if len(marker_sequence) == 1:
         marker = marker_sequence[0]
