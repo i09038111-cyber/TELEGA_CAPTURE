@@ -17,7 +17,9 @@
       "correction_archive_prefix": "solovyev_project",
       "aliases": [
         "-1001326889073"
-      ]
+      ],
+      "training_examples": "training-examples/solovyev_project_2026-11-12.jsonl",
+      "stake_user_authorized": true
     },
     "rvatbukov": {
       "source": "@rvatbukov",
