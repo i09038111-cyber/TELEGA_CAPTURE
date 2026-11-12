@@ -2895,6 +2895,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             })
             cross_linked += 1
 
+    solovyev_examples_applied = 0
     if parser_profile == "solovyev_project":
         results, solovyev_examples_applied = _apply_solovyev_reviewed_examples(
             results, channel_rule.get("training_examples")
@@ -3605,6 +3606,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         "output": str(output),
         "learned_aliases": len(learned_aliases),
         "learned_aliases_applied": learned_aliases_applied,
+        "reviewed_training_records_applied": solovyev_examples_applied,
     }
 
 
