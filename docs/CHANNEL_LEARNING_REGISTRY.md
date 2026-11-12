@@ -8,7 +8,7 @@ Global status rule: retain a status only when it is explicitly visible in the so
 
 | Channel | Required output | Stored behavior |
 |---|---|---|
-| `@solovyev_project` | Match, selection, odds, stake when present, status when explicit; preserve express parent/legs | Reviewed correction archives are loaded by source prefix, including the audit archive. Outcomes are linked to original bets instead of exported as new bets. |
+| `@solovyev_project` | Match, selection, odds, user-authorized stake when present, status only when explicit; preserve express parent/legs | Applies training-examples/solovyev_project_2026-11-12.jsonl as exact reviewed records by Telegram post ID, including multiple independent records in one post. Original author status is retained; linked result reports remain evidence and do not populate the bet status. Stake capture is authorized by the user for this channel. Earlier reviewed correction archives remain active. |
 | `@rvatbukov` | Match, selection, odds when shown, explicit status | Per-post reviewed corrections are loaded. Stake is not required. Ignore OCR board fragments and possible winnings. |
 | `@panageabets` / `@d2anal` | Match, selection, odds, stake | `Nu`/unit amounts convert at 1 unit = 500 RUB; bracketed numbers remain odds. |
 | `@cupistrade` | If settled: status and odds; otherwise: match, selection, odds | Keep unsettled picks complete for later calculation. |
@@ -36,6 +36,7 @@ The Oleg audit archive is included automatically along with the main archive. Co
 
 - Active profiles in `channel_rules.json` now cover `@solovyev_project`, `@rvatbukov`, `@panageabets`/`@d2anal`, `@cupistrade`, `@infinitybets`, `@tt_eliteseries`, `@vseprosportvip`, `@vplyuse_alexpigarev`, `@kedikiim`, Goodzon Bet, `@anti_gol`, and WinStreak. Both collection review and rebuild load these profiles on each run.
 - A confirmed gallery correction is appended to the channel's local `learned-corrections/<source>.jsonl` memory. Each example records the source post and leg, corrected fields, image SHA-256, OCR text/alternates, and any detected highlighted odds; exact corrections are reapplied on later rebuilds.
+- Solovyev’s 2026-11-12 verified archive contains 233 exact records from 215 Telegram posts (294 legs). The rebuild replaces OCR output by source post ID with the reviewed record set, preserving multiple bets in one post and avoiding settlement status transfer. Only missing total odds in posts 115958 and 116191 remain flagged.
 - Accumulated image/OCR examples are retained for refining recurring recognition rules. One-off corrections remain exact examples and are not generalized to unrelated posts.
 - TT Elite's 2026-11-02 verified export is archived at `training-examples/tt_eliteseries_2026-11-02.jsonl`: 26 status/odds examples (15 wins, 11 losses). It is an output-format reference only; it has no source message IDs or image hashes and is not used to assign odds to posts.
 
