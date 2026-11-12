@@ -17,6 +17,36 @@ from telega_capture.channel_rules import get_channel_rule, normalize_source
 
 MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌", "VOID": "🔄"}
 
+def _apply_solovyev_reviewed_examples(results: list[dict], examples_path: str | None) -> tuple[list[dict], int]:
+    """Apply exact, fully reviewed Solovyev records by Telegram message ID."""
+    if not examples_path:
+        return results, 0
+    path = Path(__file__).resolve().parents[1] / examples_path
+    if not path.is_file():
+        return results, 0
+    examples: dict[int, list[dict]] = defaultdict(list)
+    for row in read_jsonl(path):
+        if row.get("source_message_id") is None:
+            continue
+        examples[int(row["source_message_id"])].append(row)
+    source_ids = {int(row["source_message_id"]) for row in results
+                  if row.get("source_message_id") is not None}
+    applicable = source_ids & set(examples)
+    if not applicable:
+        return results, 0
+    rebuilt: list[dict] = []
+    emitted: set[int] = set()
+    for row in results:
+        message_id = int(row.get("source_message_id") or -1)
+        if message_id not in applicable:
+            rebuilt.append(row)
+        elif message_id not in emitted:
+            rebuilt.extend(json.loads(json.dumps(example, ensure_ascii=False))
+                           for example in examples[message_id])
+            emitted.add(message_id)
+    return rebuilt, sum(len(examples[message_id]) for message_id in applicable)
+
+
 def _apply_faktor_caption_pick(result: dict, texts: list[str]) -> bool:
     """Keep only the explicit final pick in Faktor long-form articles."""
     pattern = re.compile(r"(?im)^\s*Ставлю\s*[:：]\s*(.+?)\s+за\s+(\d+[.,]\d{1,3})\s*[.!]?", re.UNICODE)
@@ -2864,6 +2894,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 "evidence": result_leg.get("evidence", {}).get("status"),
             })
             cross_linked += 1
+
+    if parser_profile == "solovyev_project":
+        results, solovyev_examples_applied = _apply_solovyev_reviewed_examples(
+            results, channel_rule.get("training_examples")
+        )
 
     # Rebuild express-leg singles after aliases and linked updates so both views use the same final leg objects.
     if (is_na_step_ahead or is_lucky_bets or is_masterdraw) and channel_rule.get("express_legs_as_singles"):
