@@ -1845,6 +1845,9 @@ def _apply_na_step_ahead_multi_coupon_examples(results: list[dict], grouped: dic
                         "evidence": {field: dict(evidence) for field in ("event", "market", "odds")},
                         "warnings": [],
                     })
+                    for field in ("match_date", "event_date", "market_period", "market_period_evidence"):
+                        if field in row:
+                            legs[-1][field] = row[field]
                 record.update({
                     "record_type": "bookmaker_slip", "legs": legs,
                     "express_leg_singles": [],
@@ -1864,6 +1867,13 @@ def _apply_na_step_ahead_multi_coupon_examples(results: list[dict], grouped: dic
                                      "raw_status_markers": example.get("raw_status_markers"),
                                  }},
                 })
+                for field in ("calculated_total_odds", "total_odds_type", "bonus_multiplier",
+                              "calculated_base_total_odds", "bonus_evidence", "note"):
+                    if field in coupon:
+                        value = coupon[field]
+                        if field in {"calculated_total_odds", "bonus_multiplier", "calculated_base_total_odds"}:
+                            value = _decimal(value)
+                        record[field] = value
                 rebuilt.append(record)
     return rebuilt
 
@@ -3231,7 +3241,18 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             source = f"{source} ({detail})"
         rendered_status = status or leg.get("reported_status") or leg.get("author_status") or "статус не указан"
         rendered_odds = odds if odds is not None else (leg.get("odds") or "не распознан")
-        return f"{source} | @{rendered_odds} | {rendered_status}"
+        line = f"{source} | @{rendered_odds} | {rendered_status}"
+        if is_na_step_ahead and detail == "экспресс":
+            formula = []
+            if item.get("calculated_base_total_odds") is not None:
+                formula.append(f"произведение плеч {item['calculated_base_total_odds']}")
+            if item.get("bonus_multiplier") is not None:
+                formula.append(f"бонус ×{item['bonus_multiplier']}")
+            if item.get("calculated_total_odds") is not None:
+                formula.append(f"итог расчёта {item['calculated_total_odds']}")
+            if formula:
+                line += " | " + "; ".join(formula)
+        return line
 
     if is_panpopan:
         export_lines = [
@@ -3353,7 +3374,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 if record.get("verified_score"):
                     parts.append(f"счёт {record['verified_score']}")
                 if record.get("match_date"):
-                    parts.append(f"дата {record['match_date']}")
+                    date_text = str(record["match_date"])
+                    date_match = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", date_text)
+                    if date_match:
+                        date_text = f"{date_match.group(3)}.{date_match.group(2)}.{date_match.group(1)}"
+                    parts.append(f"дата матча {date_text}")
                 if record.get("market_period"):
                     parts.append(f"период {record['market_period']}")
                 elif record.get("market_period_evidence"):
@@ -3408,8 +3433,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                                 f"Экспресс #{source_id}, плечо {index}: экспортные строки расходятся"
                             )
                         has_status = (leg.get("reported_status") or leg.get("author_status")) in status_names
+                        source_url = item.get("source_message_url") or f"#{source_id}"
                         single_lines.append(
-                            rendered if has_status else f"Пост #{source_id}, плечо {index} — {rendered}"
+                            rendered if has_status else f"{source_url} (плечо {index}) — {rendered}"
                         )
                         express_parts.append(
                             rendered if has_status else f"  Плечо {index}: {rendered}"
@@ -3436,8 +3462,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     express_meta.append(f"итоговый коэффициент {item['settlement_total_odds']}")
                 if item.get("settlement_source_message_id"):
                     express_meta.append(f"обновление #{item['settlement_source_message_id']}")
+                parent_odds = item.get("total_odds")
+                if parent_odds is None and item.get("calculated_total_odds") is not None:
+                    parent_odds = f"{item['calculated_total_odds']} (расчётный)"
                 title = (
-                    status_export_line(item, item, parent_author_status, item.get("total_odds"), "экспресс")
+                    status_export_line(item, item, parent_author_status, parent_odds, "экспресс")
                     if parent_author_status in status_names else f"Экспресс #{source_id}"
                 )
                 if item.get("ticket_id") and parent_author_status not in status_names:
@@ -3460,7 +3489,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     rendered = render_leg(leg, item, f"плечо {leg_index}")
                     suffix = f" — {status_text(leg)}" if not is_na_step_ahead and status_text(leg) else ""
                     if is_na_step_ahead:
-                        single_lines.append(f"Пост #{source_id} — {rendered}")
+                        source_url = item.get("source_message_url") or f"#{source_id}"
+                        single_lines.append(f"{source_url} — {rendered}")
                     else:
                         single_lines.append(
                             f"Пост #{source_id}"
