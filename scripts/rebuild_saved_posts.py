@@ -17,6 +17,51 @@ from telega_capture.channel_rules import get_channel_rule, normalize_source
 
 MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌", "VOID": "🔄"}
 
+_MONTH_NUMBERS = {
+    "января": "01", "февраля": "02", "марта": "03", "апреля": "04",
+    "мая": "05", "июня": "06", "июля": "07", "августа": "08",
+    "сентября": "09", "октября": "10", "ноября": "11", "декабря": "12",
+}
+
+
+def _extract_explicit_match_date(texts: list[str], blocks: list[dict]) -> str | None:
+    """Return a match date stated in post text/OCR; never use Telegram publish time."""
+    candidates: list[tuple[str, str]] = []
+    sources = [str(text) for text in texts]
+    sources.extend(str(block.get("text") or "") for block in blocks)
+    numeric = re.compile(r"(?<!\\d)(\\d{1,2})[./](\\d{1,2})(?:[./](20\\d{2}))?(?!\\d)")
+    month_names = "|".join(_MONTH_NUMBERS)
+    russian = re.compile(rf"(?i)(?<!\\d)(\\d{{1,2}})\\s+({month_names})(?:\\s+(20\\d{{2}}))?(?!\\d)")
+    publish_context = re.compile(r"(?i)(?:дата\\s+публикации|опубликован[оа]?|публикация|выложен[оа]?|posted)")
+    match_context = re.compile(r"(?i)(?:дата\\s+(?:матча|игры|встречи)|(?:матч|игра|встреча)\\s+(?:состоится|назначен[ао]?|пройд[её]т)|начало\\s+(?:матча|игры))")
+    for source in sources:
+        for pattern, russian_month in ((numeric, False), (russian, True)):
+            for found in pattern.finditer(source):
+                before, after = found.groups()[:2]
+                if russian_month:
+                    day, month = int(before), _MONTH_NUMBERS[after.casefold()]
+                    year = found.group(3)
+                else:
+                    day, month = int(before), int(after)
+                    year = found.group(3)
+                    if month > 12 and day <= 12:
+                        day, month = month, day
+                    month = f"{month:02d}"
+                if not (1 <= day <= 31 and 1 <= int(month) <= 12):
+                    continue
+                left, right = max(0, found.start() - 65), min(len(source), found.end() + 65)
+                context = source[left:right]
+                if publish_context.search(context):
+                    continue
+                value = f"{day:02d}.{month}" + (f".{year}" if year else "")
+                weight = 2 if match_context.search(context) else 1
+                candidates.append((value, str(weight)))
+    if not candidates:
+        return None
+    strong = {value for value, weight in candidates if weight == "2"}
+    values = strong if strong else {value for value, _ in candidates}
+    return next(iter(values)) if len(values) == 1 else None
+
 def _apply_solovyev_reviewed_examples(results: list[dict], examples_path: str | None) -> tuple[list[dict], int]:
     """Apply exact, fully reviewed Solovyev records by Telegram message ID."""
     if not examples_path:
@@ -2522,6 +2567,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 channel_rule.get("training_examples") or "training-examples/hockey_bomond_2026-11-05.jsonl",
             )
 
+        # Event date comes only from post text/OCR; Telegram publication date stays separate.
+        explicit_match_date = _extract_explicit_match_date(item["texts"], list(item["blocks"].values()))
+        if explicit_match_date:
+            for leg in result.get("legs") or []:
+                if not leg.get("event_date") and not leg.get("match_date"):
+                    leg["event_date"] = explicit_match_date
+
         # Never infer a selection coefficient from stake and payout.
         if is_rvatbukov:
             _apply_rvatbukov_safety(result, item["texts"])
@@ -3260,15 +3312,46 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         stream.flush()
     temp.replace(output)
 
+    def source_for_export(item: dict) -> str:
+        return (f"Пост Telegram №{item.get('source_message_id')}"
+                if (is_kflg_kefology or is_svbet_esports)
+                else (item.get("source_message_url") or f"#{item.get('source_message_id') or 'source unknown'}"))
+
+    def market_selection_text(leg: dict) -> str:
+        market = leg.get("market")
+        if isinstance(market, dict):
+            market = market.get("name") or market.get("value") or market.get("text")
+        market_text = str(market or "").strip()
+        selection_text = str(leg.get("selection") or "").strip()
+        if market_text and selection_text:
+            return selection_text if market_text.casefold() in selection_text.casefold() else f"{market_text}: {selection_text}"
+        return selection_text or market_text or "рынок не распознан"
+
+    def no_status_export_line(item: dict, leg: dict, odds: str | None = None) -> str:
+        """Without a visible status, preserve the matchup, market, period and explicit match date."""
+        source = source_for_export(item)
+        event = leg.get("event") or "матч не распознан"
+        market = market_selection_text(leg)
+        period = leg.get("market_period") or ""
+        event_date = leg.get("event_date") or leg.get("match_date") or ""
+        rendered_odds = odds if odds is not None else (leg.get("odds") or "")
+        return (f"{source} | {event} | {market} | период: {period} | "
+                f"дата матча: {event_date} | @{rendered_odds}")
+
     def status_export_line(item: dict, leg: dict, status: str | None = None,
                            odds: str | None = None, detail: str | None = None) -> str:
-        """A visible status export keeps only its source, coefficient and status."""
-        source = (f"Пост Telegram №{item.get('source_message_id')}" if (is_kflg_kefology or is_svbet_esports) else (item.get("source_message_url") or f"#{item.get('source_message_id') or 'source unknown'}"))
+        """Visible outcomes stay compact; missing outcomes retain the pick details."""
+        source = source_for_export(item)
+        effective_status = status or leg.get("reported_status") or leg.get("author_status")
+        status_aliases = {"WIN ✅": "WIN", "LOSS ❌": "LOSS"}
+        normalized_status = status_aliases.get(effective_status, effective_status)
+        allowed_statuses = {"WIN", "LOSS", "REFUND", "VOID"}
+        if normalized_status not in allowed_statuses:
+            return no_status_export_line(item, leg, odds)
         if detail:
             source = f"{source} ({detail})"
-        rendered_status = status or leg.get("reported_status") or leg.get("author_status") or "статус не указан"
         rendered_odds = odds if odds is not None else (leg.get("odds") or "не распознан")
-        line = f"{source} | @{rendered_odds} | {rendered_status}"
+        line = f"{source} | @{rendered_odds} | {normalized_status}"
         if is_na_step_ahead and detail == "экспресс":
             formula = []
             if item.get("calculated_base_total_odds") is not None:
@@ -3359,17 +3442,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                             f"#{leg.get('source_bet_id')} | статус не указан | {odds_label}"
                         )
                     else:
-                        event_label = leg.get("event") or "матч не распознан"
-                        selection_label = leg.get("selection") or "исход не распознан"
-                        if is_kflg_kefology or is_svbet_esports:
-                            source_url = f"Пост Telegram №{item.get('source_message_id')}"
-                            export_lines.append(
-                                f"{source_url} | {event_label} | {selection_label} | {odds_label}"
-                            )
-                        else:
-                            export_lines.append(
-                                f"{event_label} | {selection_label} | {odds_label}"
-                            )
+                        export_lines.append(no_status_export_line(item, leg, odds_label))
             export_name = (
                 "ANTI_GOL_STATUS_ODDS.txt" if is_antigol else
                 "INFINITY_BETS_STATUS_ODDS.txt" if is_infinity else
