@@ -29,11 +29,11 @@ def _extract_explicit_match_date(texts: list[str], blocks: list[dict]) -> str | 
     candidates: list[tuple[str, str]] = []
     sources = [str(text) for text in texts]
     sources.extend(str(block.get("text") or "") for block in blocks)
-    numeric = re.compile(r"(?<!\\d)(\\d{1,2})[./](\\d{1,2})(?:[./](20\\d{2}))?(?!\\d)")
+    numeric = re.compile(r"(?<!\d)(\d{1,2})[./](\d{1,2})(?:[./](20\d{2}))?(?!\d)")
     month_names = "|".join(_MONTH_NUMBERS)
-    russian = re.compile(rf"(?i)(?<!\\d)(\\d{{1,2}})\\s+({month_names})(?:\\s+(20\\d{{2}}))?(?!\\d)")
-    publish_context = re.compile(r"(?i)(?:дата\\s+публикации|опубликован[оа]?|публикация|выложен[оа]?|posted)")
-    match_context = re.compile(r"(?i)(?:дата\\s+(?:матча|игры|встречи)|(?:матч|игра|встреча)\\s+(?:состоится|назначен[ао]?|пройд[её]т)|начало\\s+(?:матча|игры))")
+    russian = re.compile(rf"(?i)(?<!\d)(\d{{1,2}})\s+({month_names})(?:\s+(20\d{{2}}))?(?!\d)")
+    publish_context = re.compile(r"(?i)(?:дата\s+публикации|опубликован[оа]?|публикация|выложен[оа]?|posted)")
+    match_context = re.compile(r"(?i)(?:дата\s+(?:матча|игры|встречи)|(?:матч|игра|встреча)\s+(?:состоится|назначен[ао]?|пройд[её]т)|начало\s+(?:матча|игры))")
     for source in sources:
         for pattern, russian_month in ((numeric, False), (russian, True)):
             for found in pattern.finditer(source):
