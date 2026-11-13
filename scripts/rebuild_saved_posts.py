@@ -62,6 +62,36 @@ def _extract_explicit_match_date(texts: list[str], blocks: list[dict]) -> str | 
     values = strong if strong else {value for value, _ in candidates}
     return next(iter(values)) if len(values) == 1 else None
 
+
+def _explicit_market_period(leg: dict) -> str | None:
+    """Read a period only from the leg's own visible market/selection evidence."""
+    evidence = leg.get("evidence") or {}
+    selection_evidence = evidence.get("selection") or {}
+    market_evidence = evidence.get("market") or {}
+    parts = [
+        str(leg.get("market") or ""),
+        str(leg.get("selection") or ""),
+        str(selection_evidence.get("text") or ""),
+        str(selection_evidence.get("raw") or ""),
+        str(market_evidence.get("text") or ""),
+        str(market_evidence.get("raw") or ""),
+    ]
+    text = " ".join(parts)
+    patterns = (
+        (r"(?i)\\b(?:1-й|перв(?:ый|ого))\\s+тайм\\b", "1-й тайм"),
+        (r"(?i)\\b(?:2-й|втор(?:ой|ого))\\s+тайм\\b", "2-й тайм"),
+        (r"(?i)\\b(?:1-й|перв(?:ый|ого))\\s+период\\b", "1-й период"),
+        (r"(?i)\\b(?:2-й|втор(?:ой|ого))\\s+период\\b", "2-й период"),
+        (r"(?i)\\b(?:3-й|треть(?:ий|его))\\s+период\\b", "3-й период"),
+        (r"(?i)\\b(?:[1-4]-я|[1-4]\\s+четверть|перв(?:ая|ой)|втор(?:ая|ой)|третья|четвертая)\\s+четверть\\b", "четверть"),
+        (r"(?i)\\bосновное\\s+время\\b", "основное время"),
+        (r"(?i)\\bдополнительное\\s+время\\b", "дополнительное время"),
+    )
+    for pattern, label in patterns:
+        if re.search(pattern, text):
+            return label
+    return None
+
 def _apply_solovyev_reviewed_examples(results: list[dict], examples_path: str | None) -> tuple[list[dict], int]:
     """Apply exact, fully reviewed Solovyev records by Telegram message ID."""
     if not examples_path:
@@ -2573,6 +2603,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             for leg in result.get("legs") or []:
                 if not leg.get("event_date") and not leg.get("match_date"):
                     leg["event_date"] = explicit_match_date
+        for leg in result.get("legs") or []:
+            if not leg.get("market_period"):
+                explicit_period = _explicit_market_period(leg)
+                if explicit_period:
+                    leg["market_period"] = explicit_period
 
         # Never infer a selection coefficient from stake and payout.
         if is_rvatbukov:
