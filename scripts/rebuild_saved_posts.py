@@ -2504,33 +2504,6 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         if not warning.startswith("conflicting primary/alternate OCR odds:")
                     ]
 
-        if is_kedikiim:
-            reviewed_corrections = [
-                correction for correction in corrections
-                if int(correction.get("source_message_id", -1)) == message_id
-                and correction.get("reviewed")
-            ]
-            single_correction = next(
-                (correction for correction in reviewed_corrections
-                 if correction.get("ticket_structure") == "single"),
-                None,
-            )
-            if single_correction and single_correction.get("keep_only_corrected_legs"):
-                kept_indexes = {
-                    int(correction.get("leg_index", 0))
-                    for correction in reviewed_corrections
-                }
-                result["legs"] = [
-                    leg for index, leg in enumerate(result.get("legs") or [])
-                    if index in kept_indexes
-                ]
-                result["ticket_structure"] = "single"
-                result["ticket_structure_evidence"] = "Reviewed single-pick correction"
-                result["warnings"] = [
-                    warning for warning in result.get("warnings") or []
-                    if warning != "coupon structure is unresolved"
-                ]
-
         if is_svbet_esports:
             _apply_svbet_reviewed_examples(
                 result, message_id, channel_rule.get("training_examples")
@@ -2595,6 +2568,33 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 result["stake"] = result["legs"][0]["stake"]
         elif structure == "unknown" and not is_status_odds_only:
             result.setdefault("warnings", []).append("coupon structure is unresolved")
+
+        if is_kedikiim:
+            reviewed_corrections = [
+                correction for correction in corrections
+                if int(correction.get("source_message_id", -1)) == message_id
+                and correction.get("reviewed")
+            ]
+            single_correction = next(
+                (correction for correction in reviewed_corrections
+                 if correction.get("ticket_structure") == "single"),
+                None,
+            )
+            if single_correction and single_correction.get("keep_only_corrected_legs"):
+                kept_indexes = {
+                    int(correction.get("leg_index", 0))
+                    for correction in reviewed_corrections
+                }
+                result["legs"] = [
+                    leg for index, leg in enumerate(result.get("legs") or [])
+                    if index in kept_indexes
+                ]
+                result["ticket_structure"] = "single"
+                result["ticket_structure_evidence"] = "Reviewed single-pick correction"
+                result["warnings"] = [
+                    warning for warning in result.get("warnings") or []
+                    if warning != "coupon structure is unresolved"
+                ]
 
         if is_status_odds_only and not is_midasbet and not is_antigol and not is_tokarev and not is_family_room_results:
             # These sources export only their marked status and coefficient.
