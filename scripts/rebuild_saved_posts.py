@@ -2566,7 +2566,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         elif structure == "single" and len(result.get("legs") or []) == 1:
             if not result.get("stake") and result["legs"][0].get("stake"):
                 result["stake"] = result["legs"][0]["stake"]
-        elif structure == "unknown":
+        elif structure == "unknown" and not is_status_odds_only:
             result.setdefault("warnings", []).append("coupon structure is unresolved")
 
         if is_status_odds_only and not is_midasbet and not is_antigol and not is_tokarev and not is_family_room_results:
