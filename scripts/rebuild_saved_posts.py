@@ -3238,7 +3238,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         elif not legs and record.get("reported_status") is None:
             fields.add("reported_status")
         if parser_profile in {"faktor_article_singles", "quickintent", "vip_room_account2_single",
-                              "ten_stavok_sport", "statist_nba"}:
+                              "ten_stavok_sport", "statist_nba", "vseprosport"}:
             # These profiles explicitly permit unresolved author result status.
             fields.discard("reported_status")
         if parser_profile == "quickintent" and any(
