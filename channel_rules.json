@@ -24,7 +24,7 @@
     "rvatbukov": {
       "source": "@rvatbukov",
       "parser_profile": "rvatbukov",
-      "result_mode": "full_bet_records",
+      "result_mode": "status_odds_only_when_status_visible",
       "fields": [
         "event",
         "selection",
@@ -40,7 +40,8 @@
       "correction_archive_prefix": "rvatbukov",
       "aliases": [
         "-1001308213650"
-      ]
+      ],
+      "training_examples": "training-examples/rvatbukov_2026-11-13.jsonl"
     },
     "panageabets": {
       "source": "@panageabets",
