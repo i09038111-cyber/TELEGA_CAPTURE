@@ -26,7 +26,7 @@ _MONTH_NUMBERS = {
 
 def _extract_explicit_match_date(texts: list[str], blocks: list[dict]) -> str | None:
     """Return a match date stated in post text/OCR; never use Telegram publish time."""
-    candidates: list[tuple[str, str]] = []
+    candidates: list[tuple[str, int]] = []
     sources = [str(text) for text in texts]
     sources.extend(str(block.get("text") or "") for block in blocks)
     numeric = re.compile(r"(?<!\d)(\d{1,2})[./](\d{1,2})(?:[./](20\d{2}))?(?!\d)")
@@ -55,10 +55,10 @@ def _extract_explicit_match_date(texts: list[str], blocks: list[dict]) -> str | 
                     continue
                 value = f"{day:02d}.{month}" + (f".{year}" if year else "")
                 weight = 2 if match_context.search(context) else 1
-                candidates.append((value, str(weight)))
+                candidates.append((value, weight))
     if not candidates:
         return None
-    strong = {value for value, weight in candidates if weight == "2"}
+    strong = {value for value, weight in candidates if weight == 2}
     values = strong if strong else {value for value, _ in candidates}
     return next(iter(values)) if len(values) == 1 else None
 
@@ -68,6 +68,10 @@ def _explicit_market_period(leg: dict) -> str | None:
     evidence = leg.get("evidence") or {}
     selection_evidence = evidence.get("selection") or {}
     market_evidence = evidence.get("market") or {}
+    if not isinstance(selection_evidence, dict):
+        selection_evidence = {}
+    if not isinstance(market_evidence, dict):
+        market_evidence = {}
     parts = [
         str(leg.get("market") or ""),
         str(leg.get("selection") or ""),
