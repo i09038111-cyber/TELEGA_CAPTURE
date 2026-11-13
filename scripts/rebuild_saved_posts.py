@@ -2799,7 +2799,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     evidence = (leg.get("evidence") or {}).get("odds") or {}
                     if value and (leg.get("reviewed") or evidence.get("source") in {
                             "manual_review_field", "reviewed_correction",
-                            "previous_reviewed_record"}):
+                            "previous_reviewed_record", "reviewed_channel_training_example"}):
                         try:
                             reviewed_odds.setdefault(
                                 format(Decimal(value).normalize(), "f"), value
@@ -2849,6 +2849,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 "evidence": {},
                 "warnings": [],
             }
+            for metadata_field in ("event_date", "market_period"):
+                if selected_leg.get(metadata_field):
+                    compact_leg[metadata_field] = selected_leg[metadata_field]
             if coefficient:
                 source_match = next(
                     (match for text in all_texts
@@ -2871,12 +2874,20 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                                "infinity_caption_coefficient" if is_infinity else
                                "tt_elite_screenshot_or_caption_coefficient" if is_tt_elite else
                                "kedikiim_explicit_coefficient" if is_kedikiim else
-                               "cupis_explicit_coefficient"),
-                    "media_sha": next(
-                        (digest for digest, block in item["blocks"].items()
-                         if used_highlighted_odds
-                         and str(block.get("highlighted_odds") or "").replace(",", ".") == coefficient),
-                        None,
+                               "reviewed_channel_training_example"
+                               if (((selected_leg.get("evidence") or {}).get("odds") or {}).get("source")
+                                   == "reviewed_channel_training_example")
+                               else "cupis_explicit_coefficient"),
+                    "media_sha": (
+                        ((selected_leg.get("evidence") or {}).get("odds") or {}).get("media_sha")
+                        if (((selected_leg.get("evidence") or {}).get("odds") or {}).get("source")
+                            == "reviewed_channel_training_example")
+                        else next(
+                            (digest for digest, block in item["blocks"].items()
+                             if used_highlighted_odds
+                             and str(block.get("highlighted_odds") or "").replace(",", ".") == coefficient),
+                            None,
+                        )
                     ),
                     "text": ((f"Выбранное светлое поле рынка на скриншоте: {coefficient}" if is_tt_elite else
                               f"Выделенное значение коэффициента на скриншоте: {coefficient}")
@@ -2904,6 +2915,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     compact_leg["event"] = full_event
                 if "selection" in fallback_fields:
                     compact_leg["selection"] = full_selection
+                if selected_leg.get("market"):
+                    compact_leg["market"] = selected_leg["market"]
             result["legs"] = [compact_leg]
             result["reported_status"] = status if status in MARKERS else "unknown"
             if status in MARKERS:
