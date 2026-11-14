@@ -1831,6 +1831,36 @@ VPLUS_REVIEWED_SINGLES = {
         "3.4",
         None,
     ),
+    28304: (
+        "АЕК - Реал Мадрид",
+        "П2 и Инд. тотал 2-го: Больше(2.5)",
+        "1.73",
+        None,
+    ),
+    28305: (
+        "Фенербахче - Ливерпуль",
+        "П2 и Инд. тотал 2-го: Меньше(4.5)",
+        "1.76",
+        None,
+    ),
+    28370: (
+        "Газиантеп ББ - Касымпаша",
+        "Касымпаша не проиграет и общий тотал больше 1.5",
+        "1.95",
+        None,
+    ),
+    28408: (
+        "Гент - Кортрийк",
+        "П1 и Инд. тотал 1-го: Меньше(4.5)",
+        "1.67",
+        None,
+    ),
+    28411: (
+        "Ле-Ман - Монако",
+        "П2 и ТМ(5.5)",
+        "1.82",
+        None,
+    ),
 }
 
 
@@ -4227,6 +4257,30 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     formatted_legs.append(line)
                 express_number += 1
                 total_odds = item.get("total_odds") or "не указан"
+                try:
+                    leg_product = Decimal("1")
+                    for leg in legs:
+                        leg_product *= Decimal(str(leg["odds"]).replace(",", "."))
+                    product_label = format(leg_product.quantize(Decimal("0.0001")), "f")
+                except (InvalidOperation, ValueError, TypeError, KeyError):
+                    product_label = "не рассчитан"
+                image_text = "\\n".join(
+                    str(image.get("ocr_text") or "")
+                    for image in item.get("source_images") or []
+                )
+                bonus_match = re.search(
+                    r"(?i)экспресс\\s+бонус\\s*[xх×]?\\s*(1[.,]0\\d+)",
+                    image_text,
+                )
+                bonus_label = bonus_match.group(1).replace(",", ".") if bonus_match else None
+                coupon_odds = _vplus_coupon_odds_from_ocr(item)
+                coupon_odds_label = sorted(coupon_odds)[0] if len(coupon_odds) == 1 else None
+                coefficient_parts = [f"произведение плеч {product_label}"]
+                if coupon_odds_label:
+                    coefficient_parts.append(f"коэффициент OCR на купоне {coupon_odds_label}")
+                if bonus_label:
+                    coefficient_parts.append(f"бонус купона ×{bonus_label}")
+                coefficient_parts.append(f"коэффициент из подписи автора {total_odds}")
                 ticket_stake = item.get("stake")
                 stake_suffix = f" | сумма ставки купона: {ticket_stake} ₽" if ticket_stake is not None else ""
                 source_id = item.get("source_message_id")
@@ -4242,7 +4296,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 )
                 header = (
                     f"ЭКСПРЕСС {express_number} | пост Telegram №{source_id} — "
-                    f"общий коэффициент купона: {total_odds}{stake_suffix}{incomplete_note}"
+                    + "; ".join(coefficient_parts)
+                    + f"{stake_suffix}{incomplete_note}"
                 )
                 # Partial parses can mix caption text, live commentary, and
                 # coupon-total odds. Export legs only when the full declared
@@ -4260,7 +4315,18 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         event = re.sub(r"(?i)^\\s*(?:[#&%$*+~<>|]+\\s*)?\\d{1,2}\\s+", "", event)
                         event = re.sub(r"^\\s*[#&%$*+~<>|]+\\s*", "", event)
                         event = re.sub(r"\\s+\\d{1,2}\\.\\d{1,2}\\.\\d{2}(?:\\s+\\d{1,2}:\\d{2})?$", "", event)
-                        line = f"{event} | {leg['selection']} | {leg['odds']}"
+                        source_id = item.get("source_message_id")
+                        source_url = item.get("source_message_url") or f"https://t.me/vplyuse_alexpigarev/{source_id}"
+                        raw_date = str(item.get("source_post_date") or "")[:10]
+                        date_label = (
+                            f"{raw_date[8:10]}.{raw_date[5:7]}.{raw_date[:4]}"
+                            if re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", raw_date)
+                            else "дата не указана"
+                        )
+                        line = (
+                            f"Пост Telegram №{source_id} | {date_label} | {source_url} | "
+                            f"{event} | {leg['selection']} | {leg['odds']}"
+                        )
                         stake = leg.get("stake") if leg.get("stake") is not None else item.get("stake")
                         if stake is not None:
                             line += f" | сумма ставки: {stake} ₽"
@@ -4268,11 +4334,20 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         if status:
                             line += f" | {status}"
                         single_lines.append(line)
+        review_lines = [
+            "Пост Telegram №28259 | 03.11.2026 | https://t.me/vplyuse_alexpigarev/28259 — "
+            "купон содержит «Галатасарай — Штутгарт», рынок «гол или голевая передача», "
+            "игрок «Алексей Батраков», коэффициент 1.96; имя и матч перенесены с купона без изменений.",
+            "Пост Telegram №28334 | 04.11.2026 | https://t.me/vplyuse_alexpigarev/28334 — "
+            "в купоне указано «Арсенал > 3», подпись автора: «Арсенал ИТБ2(1)»; "
+            "формулировки расходятся, рынок оставлен по купону для ручной сверки.",
+        ]
         sections = []
         if single_lines:
-            sections.append("ОДИНАРЫ\n\n" + "\n\n".join(single_lines))
+            sections.append("ОДИНАРЫ\\n\\n" + "\\n\\n".join(single_lines))
         if express_blocks:
-            sections.append("ЭКСПРЕССЫ\n\n" + "\n\n".join(express_blocks))
+            sections.append("ЭКСПРЕССЫ\\n\\n" + "\\n\\n".join(express_blocks))
+        sections.append("СВЕРИТЬ С ИСТОЧНИКОМ\\n\\n" + "\\n".join(review_lines))
         output.with_name("VPLYUSE_ALEXPIGAREV_PICKS.txt").write_text(
             "\n\n".join(sections) + ("\n" if sections else ""),
             encoding="utf-8",
