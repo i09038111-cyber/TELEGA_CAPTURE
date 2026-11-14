@@ -1585,14 +1585,25 @@ def _extract_vplus_layout_legs(ocr_text: str, media_sha: str | None) -> list[dic
         if not raw:
             continue
         match = event_pattern.search(raw)
-        if not match:
+        if match:
+            home, away = match.group("home").strip(), match.group("away").strip()
+        elif expected == 1:
+            # Live single slips often show "75 Ланс 0:6 Комо" instead of
+            # "Ланс vs Комо". Treat the score as a separator, not as a team.
+            score = re.match(
+                r"(?i)^\\s*(?:\\d{1,2}\\s+)?(?P<home>.+?)\\s+\\d{1,2}\\s*[:–—-]\\s*\\d{1,2}\\s+(?P<away>.+?)\\s*$",
+                raw,
+            )
+            if not score:
+                continue
+            home, away = score.group("home").strip(), score.group("away").strip()
+        else:
             continue
-        home, away = match.group("home").strip(), match.group("away").strip()
-        home = re.sub(r"^[#&%$*+~<>|]+\s*", "", home)
-        home = re.sub(r"^\d{1,2}[#&%$*+~<>|]*\s+", "", home)
-        away = re.sub(r"^[#&%$*+~<>|]+\s*", "", away)
-        away = re.sub(r"\s+\d{1,2}[#&%$*+~<>|]*\s*$", "", away)
-        date_time = re.search(r"\s+\d{1,2}\.\d{1,2}\.\d{2}(?:\s+\d{1,2}:\d{2})?.*$", away)
+        home = re.sub(r"^[#&%$*+~<>|]+\\s*", "", home)
+        home = re.sub(r"^\\d{1,2}[#&%$*+~<>|]*\\s+", "", home)
+        away = re.sub(r"^[#&%$*+~<>|]+\\s*", "", away)
+        away = re.sub(r"\\s+\\d{1,2}[#&%$*+~<>|]*\\s*$", "", away)
+        date_time = re.search(r"\\s+\\d{1,2}\\.\\d{1,2}\\.\\d{2}(?:\\s+\\d{1,2}:\\d{2})?.*$", away)
         if date_time:
             away = away[:date_time.start()].strip()
         home, away = home.strip(" -–—|"), away.strip(" -–—|")
@@ -4093,15 +4104,28 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 ticket_stake = item.get("stake")
                 stake_suffix = f" | сумма ставки купона: {ticket_stake} ₽" if ticket_stake is not None else ""
                 source_id = item.get("source_message_id")
+                expected_match = re.search(
+                    r"(?i)\\bэкспресс\\s*\\(\\s*(\\d+)\\s*\\)",
+                    "\\n".join(str(image.get("ocr_text") or "") for image in item.get("source_images") or []),
+                )
+                expected_legs = int(expected_match.group(1)) if expected_match else len(legs)
+                complete_ticket = len(formatted_legs) == expected_legs
                 incomplete_note = (
-                    " | часть OCR-данных не распознана или неоднозначна; сверить по изображению"
-                    if len(formatted_legs) != len(legs) else ""
+                    " | OCR не подтвердил все плечи; сверить купон по изображению"
+                    if not complete_ticket else ""
                 )
                 header = (
                     f"ЭКСПРЕСС {express_number} | пост Telegram №{source_id} — "
                     f"общий коэффициент купона: {total_odds}{stake_suffix}{incomplete_note}"
                 )
-                body = "\n".join(formatted_legs) if formatted_legs else "Плечи не распознаны; сверить по изображению."
+                # Partial parses can mix caption text, live commentary, and
+                # coupon-total odds. Export legs only when the full declared
+                # ticket is represented.
+                body = (
+                    "\\n".join(formatted_legs)
+                    if complete_ticket
+                    else "Плечи не выведены: распознан неполный состав купона."
+                )
                 express_blocks.append(header + "\n\n" + body)
             else:
                 for leg in legs:
