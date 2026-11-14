@@ -3843,16 +3843,22 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     if leg.get("stake") is not None:
                         line += f" | сумма ставки: {leg['stake']} ₽"
                     formatted_legs.append(line)
-                if len(formatted_legs) != len(legs):
-                    continue
                 express_number += 1
                 total_odds = item.get("total_odds") or "не указан"
                 ticket_stake = item.get("stake")
                 stake_suffix = f" | сумма ставки купона: {ticket_stake} ₽" if ticket_stake is not None else ""
-                express_blocks.append(
-                    f"ЭКСПРЕСС {express_number} — общий коэффициент купона: {total_odds}{stake_suffix}\n\n"
-                    + "\n".join(formatted_legs)
+                source_id = item.get("source_message_id")
+                incomplete_note = (
+                    f" | распознано полных OCR-строк: {len(formatted_legs)} из {len(legs)}; "
+                    "купоны сверить по изображению"
+                    if len(formatted_legs) != len(legs) else ""
                 )
+                header = (
+                    f"ЭКСПРЕСС {express_number} | пост Telegram №{source_id} — "
+                    f"общий коэффициент купона: {total_odds}{stake_suffix}{incomplete_note}"
+                )
+                body = "\\n".join(formatted_legs) if formatted_legs else "Плечи не распознаны; сверить по изображению."
+                express_blocks.append(header + "\\n\\n" + body)
             else:
                 for leg in legs:
                     if leg.get("event") and leg.get("selection") and leg.get("odds"):
