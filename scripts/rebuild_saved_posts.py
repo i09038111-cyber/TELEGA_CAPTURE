@@ -4233,6 +4233,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     if is_vplus:
         single_lines = []
         express_blocks = []
+        express_review_lines = []
         express_number = 0
         for item in bets:
             legs = item.get("legs") or []
@@ -4278,6 +4279,17 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 bonus_label = bonus_match.group(1).replace(",", ".") if bonus_match else None
                 coupon_odds = _vplus_coupon_odds_from_ocr(item)
                 coupon_odds_label = sorted(coupon_odds)[0] if len(coupon_odds) == 1 else None
+                if coupon_odds_label and product_label != "не рассчитан":
+                    try:
+                        coefficient_delta = abs(Decimal(coupon_odds_label) - leg_product)
+                    except (InvalidOperation, ValueError, TypeError):
+                        coefficient_delta = Decimal("0")
+                    if coefficient_delta > Decimal("0.015"):
+                        express_review_lines.append(
+                            f"Пост Telegram №{source_id} | https://t.me/vplyuse_alexpigarev/{source_id} — "
+                            f"произведение плеч {product_label} расходится с коэффициентом OCR "
+                            f"на купоне {coupon_odds_label}; сверить распознанные кэфы плеч."
+                        )
                 coefficient_parts = [f"произведение плеч {product_label}"]
                 if coupon_odds_label:
                     coefficient_parts.append(f"коэффициент OCR на купоне {coupon_odds_label}")
@@ -4338,6 +4350,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                             line += f" | {status}"
                         single_lines.append(line)
         review_lines = [
+            *express_review_lines,
             "Пост Telegram №28259 | 03.11.2026 | https://t.me/vplyuse_alexpigarev/28259 — "
             "купон содержит «Галатасарай — Штутгарт», рынок «гол или голевая передача», "
             "игрок «Алексей Батраков», коэффициент 1.96; имя и матч перенесены с купона без изменений.",
