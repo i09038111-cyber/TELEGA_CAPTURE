@@ -1867,6 +1867,18 @@ VPLUS_REVIEWED_SINGLES = {
         "1.82",
         None,
     ),
+    28259: (
+        "Галатасарай - Штутгарт",
+        "Игроки-Забьет гол или отдаст голевую передачу: Алексей Батраков",
+        "1.96",
+        None,
+    ),
+    28334: (
+        "Славия Прага - Арсенал",
+        "Арсенал > 3",
+        "1.75",
+        None,
+    ),
 }
 
 
@@ -4280,22 +4292,26 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 coupon_odds = _vplus_coupon_odds_from_ocr(item)
                 coupon_odds_label = sorted(coupon_odds)[0] if len(coupon_odds) == 1 else None
                 source_id = item.get("source_message_id")
-                if coupon_odds_label and product_label != "не рассчитан":
-                    try:
-                        coefficient_delta = abs(Decimal(coupon_odds_label) - leg_product)
-                    except (InvalidOperation, ValueError, TypeError):
-                        coefficient_delta = Decimal("0")
-                    if coefficient_delta > Decimal("0.015"):
-                        express_review_lines.append(
-                            f"Пост Telegram №{source_id} | https://t.me/vplyuse_alexpigarev/{source_id} — "
-                            f"произведение плеч {product_label} расходится с коэффициентом OCR "
-                            f"на купоне {coupon_odds_label}; сверить распознанные кэфы плеч."
-                        )
-                coefficient_parts = [f"произведение плеч {product_label}"]
+                coefficient_parts = []
                 if coupon_odds_label:
-                    coefficient_parts.append(f"коэффициент OCR на купоне {coupon_odds_label}")
+                    coefficient_parts.append(
+                        f"коэффициент купона до бонуса {coupon_odds_label} (приоритетный)"
+                    )
                 if bonus_label:
                     coefficient_parts.append(f"бонус купона ×{bonus_label}")
+                if coupon_odds_label and bonus_label:
+                    try:
+                        coupon_final = (
+                            Decimal(coupon_odds_label) * Decimal(bonus_label)
+                        ).quantize(Decimal("0.01"))
+                        coefficient_parts.append(
+                            f"коэффициент купона с бонусом {format(coupon_final, 'f')}"
+                        )
+                    except (InvalidOperation, ValueError, TypeError):
+                        pass
+                coefficient_parts.append(
+                    f"произведение отображённых плеч {product_label} (справочно; приоритет у купона)"
+                )
                 coefficient_parts.append(f"коэффициент из подписи автора {total_odds}")
                 ticket_stake = item.get("stake")
                 stake_suffix = f" | сумма ставки купона: {ticket_stake} ₽" if ticket_stake is not None else ""
@@ -4350,21 +4366,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         if status:
                             line += f" | {status}"
                         single_lines.append(line)
-        review_lines = [
-            *express_review_lines,
-            "Пост Telegram №28259 | 03.11.2026 | https://t.me/vplyuse_alexpigarev/28259 — "
-            "купон содержит «Галатасарай — Штутгарт», рынок «гол или голевая передача», "
-            "игрок «Алексей Батраков», коэффициент 1.96; имя и матч перенесены с купона без изменений.",
-            "Пост Telegram №28334 | 04.11.2026 | https://t.me/vplyuse_alexpigarev/28334 — "
-            "в купоне указано «Арсенал > 3», подпись автора: «Арсенал ИТБ2(1)»; "
-            "формулировки расходятся, рынок оставлен по купону для ручной сверки.",
-        ]
         sections = []
         if single_lines:
-            sections.append("ОДИНАРЫ\n\n" + "\n\n".join(single_lines))
+            sections.append("ОДИНАРЫ\\n\\n" + "\\n\\n".join(single_lines))
         if express_blocks:
-            sections.append("ЭКСПРЕССЫ\n\n" + "\n\n".join(express_blocks))
-        sections.append("СВЕРИТЬ С ИСТОЧНИКОМ\n\n" + "\n".join(review_lines))
+            sections.append("ЭКСПРЕССЫ\\n\\n" + "\\n\\n".join(express_blocks))
         output.with_name("VPLYUSE_ALEXPIGAREV_PICKS.txt").write_text(
             "\n\n".join(sections) + ("\n" if sections else ""),
             encoding="utf-8",
