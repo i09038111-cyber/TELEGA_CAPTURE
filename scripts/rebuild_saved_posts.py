@@ -1462,7 +1462,7 @@ def _clean_panagea_result(result: dict) -> None:
     result.pop("total_stake", None)
 
     def keep_relevant_warning(value) -> bool:
-        return not re.search(r"(?i)\\bstake\\b|ambiguous stake|stake amount", str(value))
+        return not re.search(r"(?i)\bstake\b|ambiguous stake|stake amount", str(value))
 
     if isinstance(result.get("warnings"), list):
         result["warnings"] = [
