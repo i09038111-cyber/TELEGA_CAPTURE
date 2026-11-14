@@ -1460,10 +1460,22 @@ def _clean_panagea_result(result: dict) -> None:
     )
     result.pop("stake", None)
     result.pop("total_stake", None)
+
+    def keep_relevant_warning(value) -> bool:
+        return not re.search(r"(?i)\\bstake\\b|ambiguous stake|stake amount", str(value))
+
+    if isinstance(result.get("warnings"), list):
+        result["warnings"] = [
+            warning for warning in result["warnings"] if keep_relevant_warning(warning)
+        ]
     retained = []
     for leg in result.get("legs") or []:
         leg.pop("stake", None)
         (leg.get("evidence") or {}).pop("stake", None)
+        if isinstance(leg.get("warnings"), list):
+            leg["warnings"] = [
+                warning for warning in leg["warnings"] if keep_relevant_warning(warning)
+            ]
         event = str(leg.get("event") or "").strip()
         selection = str(leg.get("selection") or "").strip()
         odds = str(leg.get("odds") or "").strip()
@@ -1497,9 +1509,8 @@ def _clean_panagea_result(result: dict) -> None:
 
         # Long narrative text without an event or coefficient is not a pick.
         if not event and not odds and (len(selection) >= 80 or re.search(r"[.!?…]", selection)):
-            result.setdefault("warnings", []).append(
-                "excluded Panagea commentary fragment without event or odds"
-            )
+            # This deterministic channel rule excludes prose without event/odds;
+            # it is not an unresolved bet and should not create manual review.
             continue
         retained.append(leg)
     result["legs"] = retained
@@ -3221,7 +3232,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         elif not legs and record.get("reported_status") is None:
             fields.add("reported_status")
         if parser_profile in {"faktor_article_singles", "quickintent", "vip_room_account2_single",
-                              "ten_stavok_sport", "statist_nba", "vseprosport", "rvatbukov"}:
+                              "ten_stavok_sport", "statist_nba", "vseprosport", "rvatbukov", "panagea"}:
             # These profiles explicitly permit unresolved author result status.
             fields.discard("reported_status")
         if parser_profile == "quickintent" and any(
