@@ -4279,6 +4279,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 bonus_label = bonus_match.group(1).replace(",", ".") if bonus_match else None
                 coupon_odds = _vplus_coupon_odds_from_ocr(item)
                 coupon_odds_label = sorted(coupon_odds)[0] if len(coupon_odds) == 1 else None
+                source_id = item.get("source_message_id")
                 if coupon_odds_label and product_label != "не рассчитан":
                     try:
                         coefficient_delta = abs(Decimal(coupon_odds_label) - leg_product)
