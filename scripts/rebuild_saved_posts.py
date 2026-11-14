@@ -1436,15 +1436,11 @@ def _apply_rvatbukov_safety(result: dict, source_texts: list[str]) -> None:
 def _vplus_amount_from_ocr(blocks: list[dict]) -> tuple[str, dict] | None:
     """Read an explicitly labelled stake from Vplus OCR; never use possible winnings."""
     grouped_number = re.compile(
-        r"(?<![\d.,])(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d{3,6})(?![\d.,])"
+        r"(?<![\d.,])(?P<amount>\d{1,3}(?:[ \u00a0]\d{3})+|\d{3,6})(?:2)?(?![\d.,])"
     )
 
-    def clean_amount(raw: str) -> str:
-        digits = re.sub(r"[ \u00a0]", "", raw)
-        # OCR on these Melbet cards reads the ruble sign as a final "2".
-        if len(digits) == 5 and digits.endswith("2"):
-            digits = digits[:-1]
-        return digits
+    def clean_amount(match: re.Match) -> str:
+        return re.sub(r"[ \u00a0]", "", match.group("amount"))
 
     for block in blocks:
         text = str(block.get("text") or "")
@@ -1456,8 +1452,8 @@ def _vplus_amount_from_ocr(blocks: list[dict]) -> tuple[str, dict] | None:
                 continue
             inline = grouped_number.search(line[label.end():])
             if inline:
-                raw = inline.group(0).strip()
-                return clean_amount(raw), {
+                raw = inline.group("amount").strip()
+                return clean_amount(inline), {
                     "source": "vplus_ocr_stake_label",
                     "media_sha": block.get("media_sha"),
                     "line_index": index + 1,
@@ -1478,8 +1474,8 @@ def _vplus_amount_from_ocr(blocks: list[dict]) -> tuple[str, dict] | None:
                         break
                     amount_match = grouped_number.search(value)
                     if amount_match:
-                        raw = amount_match.group(0).strip()
-                        return clean_amount(raw), {
+                        raw = amount_match.group("amount").strip()
+                        return clean_amount(amount_match), {
                             "source": "vplus_ocr_stake_label",
                             "media_sha": block.get("media_sha"),
                             "line_index": value_index + 1,
