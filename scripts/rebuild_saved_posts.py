@@ -1545,6 +1545,22 @@ def _apply_vplus_stake_from_ocr(result: dict, blocks: list[dict]) -> None:
     result.setdefault("evidence", {})["stake"] = evidence
 
 
+def _vplus_coupon_odds_from_ocr(item: dict) -> set[str]:
+    """Return explicit coupon-total coefficients after the bonus multiplier."""
+    totals = set()
+    for image in item.get("source_images") or []:
+        lines = str(image.get("ocr_text") or "").splitlines()
+        for index, line in enumerate(lines):
+            if not re.search(r"(?i)\bx\s*1[.,]0\d\b", line):
+                continue
+            for candidate in lines[index + 1:index + 4]:
+                match = re.fullmatch(r"\s*(\d+[.,]\d{1,3})\s*", candidate)
+                if match:
+                    totals.add(match.group(1).replace(",", "."))
+                    break
+    return totals
+
+
 def _strip_panagea_units(text: str) -> str:
     # Units are formatting noise; remove the whole bracketed marker without
     # interpreting or converting it into a stake.
@@ -3839,7 +3855,18 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for index, leg in enumerate(legs, 1):
                     if not (leg.get("event") and leg.get("selection") and leg.get("odds")):
                         continue
-                    line = f"Плечо {index}: {leg.get('event')} | {leg.get('selection')} | {leg.get('odds')}"
+                    odds_source = ((leg.get("evidence") or {}).get("odds") or {}).get("source")
+                    if odds_source not in {"ocr", "consensus_sparse_ocr"}:
+                        continue
+                    coupon_odds = _vplus_coupon_odds_from_ocr(item)
+                    if str(leg.get("odds")).replace(",", ".") in coupon_odds:
+                        continue
+                    event = re.sub(
+                        r"\s+\d{1,2}\.\d{1,2}\.\d{2}\s+\d{1,2}(?::\d{2})?$",
+                        "",
+                        str(leg.get("event")),
+                    ).strip()
+                    line = f"Плечо {index}: {event} | {leg.get('selection')} | {leg.get('odds')}"
                     if leg.get("stake") is not None:
                         line += f" | сумма ставки: {leg['stake']} ₽"
                     formatted_legs.append(line)
@@ -3849,8 +3876,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 stake_suffix = f" | сумма ставки купона: {ticket_stake} ₽" if ticket_stake is not None else ""
                 source_id = item.get("source_message_id")
                 incomplete_note = (
-                    f" | распознано полных OCR-строк: {len(formatted_legs)} из {len(legs)}; "
-                    "купоны сверить по изображению"
+                    " | часть OCR-данных не распознана или неоднозначна; сверить по изображению"
                     if len(formatted_legs) != len(legs) else ""
                 )
                 header = (
