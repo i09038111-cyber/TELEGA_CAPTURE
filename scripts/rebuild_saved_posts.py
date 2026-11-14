@@ -3280,6 +3280,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             "stake", "possible_payout", "payout", "possible_winnings",
             "potential_payout", "return_amount", "winnings"
         }
+        if is_vplus:
+            amount_fields.discard("stake")
 
         def clean_nested(value: object) -> None:
             if isinstance(value, dict):
@@ -3298,7 +3300,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         clean_nested(record)
         legs = record.get("legs") or []
         fields = set(record.get("review_needed_fields") or [])
-        fields.discard("stake")
+        if not is_vplus:
+            fields.discard("stake")
         if legs and any(leg.get("reported_status") is None for leg in legs):
             if not (parser_profile == "na_step_ahead"
                     and record.get("ticket_structure") == "express"
@@ -3718,28 +3721,35 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             if not legs:
                 continue
             if item.get("ticket_structure") == "express":
-                formatted_legs = [
-                    f"Плечо {index}: {leg.get('event')} | {leg.get('selection')} | {leg.get('odds')}"
-                    for index, leg in enumerate(legs, 1)
-                    if leg.get("event") and leg.get("selection") and leg.get("odds")
-                ]
+                formatted_legs = []
+                for index, leg in enumerate(legs, 1):
+                    if not (leg.get("event") and leg.get("selection") and leg.get("odds")):
+                        continue
+                    line = f"Плечо {index}: {leg.get('event')} | {leg.get('selection')} | {leg.get('odds')}"
+                    if leg.get("stake") is not None:
+                        line += f" | сумма ставки: {leg['stake']} ₽"
+                    formatted_legs.append(line)
                 if len(formatted_legs) != len(legs):
                     continue
                 express_number += 1
                 total_odds = item.get("total_odds") or "не указан"
+                ticket_stake = item.get("stake")
+                stake_suffix = f" | сумма ставки купона: {ticket_stake} ₽" if ticket_stake is not None else ""
                 express_blocks.append(
-                    f"ЭКСПРЕСС {express_number} — общий коэффициент купона: {total_odds}\n\n"
+                    f"ЭКСПРЕСС {express_number} — общий коэффициент купона: {total_odds}{stake_suffix}\n\n"
                     + "\n".join(formatted_legs)
                 )
             else:
                 for leg in legs:
                     if leg.get("event") and leg.get("selection") and leg.get("odds"):
-                        if leg.get("reported_status") or leg.get("author_status"):
-                            single_lines.append(status_export_line(item, leg))
-                        else:
-                            single_lines.append(
-                                f"{leg['event']} | {leg['selection']} | {leg['odds']}"
-                            )
+                        line = f"{leg['event']} | {leg['selection']} | {leg['odds']}"
+                        stake = leg.get("stake") if leg.get("stake") is not None else item.get("stake")
+                        if stake is not None:
+                            line += f" | сумма ставки: {stake} ₽"
+                        status = leg.get("reported_status") or leg.get("author_status")
+                        if status:
+                            line += f" | {status}"
+                        single_lines.append(line)
         sections = []
         if single_lines:
             sections.append("ОДИНАРЫ\n\n" + "\n\n".join(single_lines))
