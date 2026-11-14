@@ -1434,82 +1434,43 @@ def _apply_rvatbukov_safety(result: dict, source_texts: list[str]) -> None:
 
 
 def _strip_panagea_units(text: str) -> str:
-    # Bracketed numbers are coefficients; only remove unit annotations.
+    # Units are formatting noise; remove the whole bracketed marker without
+    # interpreting or converting it into a stake.
+    text = re.sub(
+        r"\[\s*\d+(?:[.,]\d+)?\s*(?:u|nu)\s*\]",
+        " ",
+        text,
+        flags=re.IGNORECASE,
+    )
     return re.sub(
-        r"\b\d+(?:[.,]\d+)?\s*u\b",
+        r"\b\d+(?:[.,]\d+)?\s*(?:u|nu)\b",
         " ",
         text,
         flags=re.IGNORECASE,
     )
 
 
-def _extract_panagea_units(texts: list[str], blocks: list[dict]) -> list[tuple[str, str]]:
-    found = []
-    pattern = re.compile(r"\b(\d+(?:[.,]\d+)?)\s*u\b", re.IGNORECASE)
-    for text in texts:
-        found.extend((m.group(1).replace(",", "."), m.group(0)) for m in pattern.finditer(text))
-    if not found:
-        for block in blocks:
-            text = str(block.get("text") or "")
-            found.extend((m.group(1).replace(",", "."), m.group(0)) for m in pattern.finditer(text))
-    return found
-
-
-def _apply_panagea_units(result: dict, units: list[tuple[str, str]]) -> None:
-    if not units:
-        return
-    legs = result.get("legs") or []
-    try:
-        amounts = [(Decimal(value) * Decimal("500"), raw) for value, raw in units]
-    except (InvalidOperation, ValueError):
-        result.setdefault("warnings", []).append("invalid Panagea unit amount")
-        return
-
-    if len(amounts) == 1 and len(legs) > 1:
-        amount, raw = amounts[0]
-        result["stake"] = format(amount, "f")
-        result.setdefault("evidence", {})["stake"] = {
-            "source": "panagea_units_x500",
-            "text": raw,
-            "raw": raw,
-        }
-        return
-    if len(amounts) != len(legs):
-        result.setdefault("warnings", []).append(
-            f"ambiguous Panagea unit count: {len(amounts)} unit markers for {len(legs)} selections"
-        )
-        return
-    for leg, (amount, raw) in zip(legs, amounts):
-        stake = format(amount, "f")
-        leg["stake"] = stake
-        leg.setdefault("evidence", {})["stake"] = {
-            "source": "panagea_units_x500",
-            "text": raw,
-            "raw": raw,
-        }
-    if len(legs) == 1:
-        result["stake"] = legs[0]["stake"]
-        result.setdefault("evidence", {})["stake"] = legs[0]["evidence"]["stake"]
-
-
 def _clean_panagea_result(result: dict) -> None:
-    """Remove OCR/commentary artifacts specific to Panagea text-list posts."""
+    """Remove Panagea commentary fragments and normalize pick fields."""
     commentary_event = re.compile(
         r"(?i)\b(?:как\s+обычно|бейсбольчик|плей\s*[-–—]?\s*офф)\b"
     )
     currency_noise = re.compile(
         r"(?i)[,;]?\s*\d[\d \u00a0]*(?:rub|руб(?:лей|ля|ль)?\b)"
     )
+    retained = []
     for leg in result.get("legs") or []:
-        event = str(leg.get("event") or "")
+        event = str(leg.get("event") or "").strip()
+        selection = str(leg.get("selection") or "").strip()
+        odds = str(leg.get("odds") or "").strip()
         if event and commentary_event.search(event):
             leg["event"] = None
             (leg.get("evidence") or {}).pop("event", None)
             leg.setdefault("warnings", []).append(
                 "possible Panagea commentary misread as event"
             )
+            event = ""
 
-        selection = str(leg.get("selection") or "")
         cleaned = currency_noise.sub("", selection)
         cleaned = re.sub(r"\s*\[\s*\]\s*@?\s*$", "", cleaned)
         cleaned = re.sub(r"\s+@\s*$", "", cleaned)
@@ -1522,71 +1483,115 @@ def _clean_panagea_result(result: dict) -> None:
                 "text": selection,
                 "raw": cleaned,
             }
+            selection = cleaned
+
+        # Long narrative text without an event or coefficient is not a pick.
+        if not event and not odds and (len(selection) >= 80 or re.search(r"[.!?…]", selection)):
+            result.setdefault("warnings", []).append(
+                "excluded Panagea commentary fragment without event or odds"
+            )
+            continue
+        retained.append(leg)
+    result["legs"] = retained
+
+
+def _apply_panagea_reference(result: dict) -> None:
+    """Use reviewed Panagea examples only to fill a missing event, never overwrite source text."""
+    def canonical(value) -> str:
+        return re.sub(r"[^a-zа-я0-9]", "", str(value or "").lower().replace("ё", "е"))
+
+    def odds_key(value) -> str:
+        try:
+            return format(Decimal(str(value).replace(",", ".")).normalize(), "f")
+        except (InvalidOperation, ValueError, TypeError):
+            return ""
+
+    refs = {}
+    for selection, odds, event in _PANAGEA_REFERENCE_PICKS:
+        key = (canonical(selection), odds_key(odds))
+        refs.setdefault(key, []).append((event, selection, odds))
+
+    for leg in result.get("legs") or []:
+        if leg.get("event"):
+            continue
+        key = (canonical(leg.get("selection")), odds_key(leg.get("odds")))
+        candidates = refs.get(key) or []
+        if len(candidates) != 1:
+            continue
+        event, selection, odds = candidates[0]
+        leg["event"] = event
+        leg["evidence"] = leg.get("evidence") or {}
+        leg["evidence"]["event"] = {
+            "source": "panagea_reviewed_reference",
+            "media_sha": None,
+            "text": f"{event} | {selection} | [{odds}]",
+        }
+
 
 _PANAGEA_REFERENCE_PICKS = (
-    ("П2", "3.35", "Монца - Кальяри", "5"),
-    ("П2", "2.25", "Родез - Монпелье", "5"),
-    ("ТБ 2", "2.04", "Хетафе - Райо Вальекано", "5"),
-    ("ТБ 7", "2.37", "Торонто - Сан-Хосе", "5"),
-    ("Ф1 -1", "1.97", "Тампа-Бэй Рэйс - Кливленд Гардианс", "15"),
-    ("ТБ 6.5", "2.00", "Юта Маммот - Питтсбург", "5"),
-    ("П2", "2.20", "Ноттс Каунти - Шеффилд Уэнсдей", "5"),
-    ("П1", "2.00", "Оксфорд Юнайтед - Уиган", "5"),
-    ("П2", "2.55", "ПСЖ - Барселона", "10"),
-    ("П2", "2.15", "Штутгарт - Атлетико", "10"),
-    ("П2", "3.00", "Комо - Манчестер Юнайтед", "10"),
-    ("П2", "3.30", "Лилль - Галатасарай", "5"),
-    ("П2", "2.20", "Леванте - Атлетик", "5"),
-    ("П1", "2.30", "Бавария - Арсенал", "10"),
-    ("Ф1 -1.5", "1.70", "Интер - Шахтер Донецк", "5"),
-    ("ТМ 5.5", "2.00", "Оттава - Флорида", "10"),
-    ("ТБ 218.5", "1.87", "Бруклин Нетс - Шарлотт Хорнетс", "10"),
-    ("П2", "3.20", "Бешикташ - Кристал Пэлас", "10"),
-    ("П2", "4.13", "Борнмут - Милан", "5"),
-    ("П1", "2.27", "Оттава - Сан-Хосе", "5"),
-    ("П2", "2.30", "Сент-Луис - Вегас", "5"),
-    ("Ф1 -3", "1.91", "Чикаго Беарз - Нью-Ингленд Пэтриотс", "10"),
-    ("Ф2 +8.5", "1.91", "Оклахома-Сити Тандер - Денвер Наггетс", "5"),
-    ("П2", "2.20", "Автомобилист - ЦСКА", "5"),
-    ("П2", "2.30", "Трактор - Ак Барс", "5"),
-    ("ТБ 2.5", "1.90", "Торино - Монца", "10"),
-    ("П2", "2.17", "Вирджиния - Дюк", "5"),
-    ("Ф1 -1", "1.80", "Милуоки Брюэрс - Тампа-Бэй Рэйс", "20"),
-    ("П1", "2.35", "Колорадо - Тампа-Бэй", "10"),
-    ("П1", "2.34", "Торпедо - Динамо Минск", "5"),
-    ("ТБ 2.5", "1.93", "Наполи - Рома", "5"),
-    ("П1", "1.98", "Челси - Тоттенхэм", "5"),
-    ("П2", "2.65", "Виллем II - Камбур", "10"),
-    ("П1", "2.34", "Филадельфия - Анахайм", "5"),
-    ("П1", "2.73", "Ланс - ФК Париж", "5"),
-    ("П2", "2.38", "СКА - ЦСКА", "5"),
-    ("П2", "2.95", "Кристиансунн - КФУМ Осло", "5"),
-    ("ТБ 2.5", "1.80", "Осер - Ле Ман", "5"),
-    ("П2", "2.55", "Анже - Лорьян", "5"),
-    ("П2", "2.60", "Сандерленд - Лидс", "5"),
-    ("П2", "1.88", "Удинезе - Милан", "5"),
-    ("П2", "1.97", "Чикаго - Флорида", "5"),
-    ("П2", "4.30", "Барселона - Реал Мадрид", "10"),
-    ("Ф1 -1", "2.30", "Тампа-Бэй Рэйс - Милуоки Брюэрс", "10"),
-    ("П1", "2.00", "Эдмонтон - Детройт", "10"),
-    ("П1", "2.25", "Рейнджерс - Лос-Анджелес", "10"),
-    ("П2", "2.20", "Сассуоло - Лацио", "5"),
-    ("П2", "1.86", "Торино - Комо", "5"),
-    ("Ф2 -1", "2.05", "Тампа-Бэй Рэйс - Милуоки Брюэрс", "20"),
-    ("П1", "2.79", "Виннипег - Флорида", "5"),
-    ("ТБ 218.5", "1.88", "Нью-Йорк Никс - Детройт Пистонс", "10"),
-    ("ТБ 237", "1.88", "Атланта Хокс - Кливленд Кавальерс", "10"),
-    ("ИТБ1 24.5", "1.83", "Грин Бэй Пейкерс - Каролина Пантерс", "10"),
-    ("П2", "2.24", "Анахайм - Баффало", "10"),
-    ("П2", "2.75", "Ницца - Ренн", "5"),
-    ("П2", "2.09", "Эльфсберг - Майнц", "5"),
-    ("ТБ 2.5", "2.20", "Шеффилд Юнайтед - Рэксхем", "5"),
-    ("П1", "2.25", "Челси - Манчестер Юнайтед", "5"),
-    ("П2", "2.25", "Болтон - Бристоль Сити", "5"),
-    ("П1", "2.22", "Аккрингтон - Нортхэмптон", "5"),
-    ("П2", "3.05", "Райо Вальекано - Сельта", "5"),
-    ("П2", "2.05", "Милан - Интер", "5"),
-    ("ТБ 2.5", "1.84", "Астон Вилла - Фулхэм", "5"),
+    ("П2", "3.35", "Монца - Кальяри"),
+    ("П2", "2.25", "Родез - Монпелье"),
+    ("ТБ 2", "2.04", "Хетафе - Райо Вальекано"),
+    ("ТБ 7", "2.37", "Торонто - Сан-Хосе"),
+    ("Ф1 -1", "1.97", "Тампа-Бэй Рэйс - Кливленд Гардианс"),
+    ("ТБ 6.5", "2.00", "Юта Маммот - Питтсбург"),
+    ("П2", "2.20", "Ноттс Каунти - Шеффилд Уэнсдей"),
+    ("П1", "2.00", "Оксфорд Юнайтед - Уиган"),
+    ("П2", "2.55", "ПСЖ - Барселона"),
+    ("П2", "2.15", "Штутгарт - Атлетико"),
+    ("П2", "3.00", "Комо - Манчестер Юнайтед"),
+    ("П2", "3.30", "Лилль - Галатасарай"),
+    ("П2", "2.20", "Леванте - Атлетик"),
+    ("П1", "2.30", "Бавария - Арсенал"),
+    ("Ф1 -1.5", "1.70", "Интер - Шахтер Донецк"),
+    ("ТМ 5.5", "2.00", "Оттава - Флорида"),
+    ("ТБ 218.5", "1.87", "Бруклин Нетс - Шарлотт Хорнетс"),
+    ("П2", "3.20", "Бешикташ - Кристал Пэлас"),
+    ("П2", "4.13", "Борнмут - Милан"),
+    ("П1", "2.27", "Оттава - Сан-Хосе"),
+    ("П2", "2.30", "Сент-Луис - Вегас"),
+    ("Ф1 -3", "1.91", "Чикаго Беарз - Нью-Ингленд Пэтриотс"),
+    ("Ф2 +8.5", "1.91", "Оклахома-Сити Тандер - Денвер Наггетс"),
+    ("П2", "2.20", "Автомобилист - ЦСКА"),
+    ("П2", "2.30", "Трактор - Ак Барс"),
+    ("ТБ 2.5", "1.90", "Торино - Монца"),
+    ("П2", "2.17", "Вирджиния - Дюк"),
+    ("Ф1 -1", "1.80", "Милуоки Брюэрс - Тампа-Бэй Рэйс"),
+    ("П1", "2.35", "Колорадо - Тампа-Бэй"),
+    ("П1", "2.34", "Торпедо - Динамо Минск"),
+    ("ТБ 2.5", "1.93", "Наполи - Рома"),
+    ("П1", "1.98", "Челси - Тоттенхэм"),
+    ("П2", "2.65", "Виллем II - Камбур"),
+    ("П1", "2.34", "Филадельфия - Анахайм"),
+    ("П1", "2.73", "Ланс - ФК Париж"),
+    ("П2", "2.38", "СКА - ЦСКА"),
+    ("П2", "2.95", "Кристиансунн - КФУМ Осло"),
+    ("ТБ 2.5", "1.80", "Осер - Ле Ман"),
+    ("П2", "2.55", "Анже - Лорьян"),
+    ("П2", "2.60", "Сандерленд - Лидс"),
+    ("П2", "1.88", "Удинезе - Милан"),
+    ("П2", "1.97", "Чикаго - Флорида"),
+    ("П2", "4.30", "Барселона - Реал Мадрид"),
+    ("Ф1 -1", "2.30", "Тампа-Бэй Рэйс - Милуоки Брюэрс"),
+    ("П1", "2.00", "Эдмонтон - Детройт"),
+    ("П1", "2.25", "Рейнджерс - Лос-Анджелес"),
+    ("П2", "2.20", "Сассуоло - Лацио"),
+    ("П2", "1.86", "Торино - Комо"),
+    ("Ф2 -1", "2.05", "Тампа-Бэй Рэйс - Милуоки Брюэрс"),
+    ("П1", "2.79", "Виннипег - Флорида"),
+    ("ТБ 218.5", "1.88", "Нью-Йорк Никс - Детройт Пистонс"),
+    ("ТБ 237", "1.88", "Атланта Хокс - Кливленд Кавальерс"),
+    ("ИТБ1 24.5", "1.83", "Грин Бэй Пейкерс - Каролина Пантерс"),
+    ("П2", "2.24", "Анахайм - Баффало"),
+    ("П2", "2.75", "Ницца - Ренн"),
+    ("П2", "2.09", "Эльфсберг - Майнц"),
+    ("ТБ 2.5", "2.20", "Шеффилд Юнайтед - Рэксхем"),
+    ("П1", "2.25", "Челси - Манчестер Юнайтед"),
+    ("П2", "2.25", "Болтон - Бристоль Сити"),
+    ("П1", "2.22", "Аккрингтон - Нортхэмптон"),
+    ("П2", "3.05", "Райо Вальекано - Сельта"),
+    ("П2", "2.05", "Милан - Интер"),
+    ("ТБ 2.5", "1.84", "Астон Вилла - Фулхэм"),
 )
 
 
@@ -2144,9 +2149,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             continue
         parse_texts = item["texts"]
         parse_blocks = list(item["blocks"].values())
-        panagea_units = []
         if is_panagea:
-            panagea_units = _extract_panagea_units(item["texts"], parse_blocks)
             parse_texts = [_strip_panagea_units(text) for text in item["texts"]]
             parse_blocks = [
                 {**block, "text": _strip_panagea_units(str(block.get("text") or ""))}
@@ -2622,7 +2625,6 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             )
 
         if is_panagea:
-            _apply_panagea_units(result, panagea_units)
             _clean_panagea_result(result)
             _apply_panagea_reference(result)
 
@@ -2638,6 +2640,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         structure, structure_evidence = classify_ticket_structure(
             item["texts"], list(item["blocks"].values()), result
         )
+        if is_panagea and result.get("legs"):
+            structure = "independent_singles" if len(result["legs"]) > 1 else "single"
+            structure_evidence = (
+                "Panagea rule from 16 reviewed text-list examples: each matchup-pick line is an independent single"
+            )
         if is_masterdraw and len(result.get("legs") or []) > 1:
             structure = "express"
             structure_evidence = "DrawXMaster channel rule: reviewed posts contain ordered express legs"
@@ -3820,14 +3827,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 odds = leg.get("odds")
                 if not event or not selection or not odds:
                     continue
-                stake = leg.get("stake") or item.get("stake")
-                if leg.get("reported_status") or leg.get("author_status"):
-                    export_lines.append(status_export_line(item, leg))
-                else:
-                    line = f"«{event}» • {selection} • [{odds}]"
-                    if stake:
-                        line += f" • {stake} ₽"
-                    export_lines.append(line)
+                status = leg.get("reported_status") or leg.get("author_status")
+                status_text = status if status in {"WIN", "LOSS", "REFUND", "VOID"} else "Расчет для чата телега"
+                source = source_for_export(item)
+                export_lines.append(
+                    f"{source} | «{event}» • {selection} • [{odds}] | {status_text}"
+                )
         export_path = output.with_name("PANAGEA_BETS.txt")
         export_path.write_text(
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
