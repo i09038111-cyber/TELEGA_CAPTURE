@@ -1591,7 +1591,7 @@ def _extract_vplus_layout_legs(ocr_text: str, media_sha: str | None) -> list[dic
             # Live single slips often show "75 Ланс 0:6 Комо" instead of
             # "Ланс vs Комо". Treat the score as a separator, not as a team.
             score = re.match(
-                r"(?i)^\\s*(?:\\d{1,2}\\s+)?(?P<home>.+?)\\s+\\d{1,2}\\s*[:–—-]\\s*\\d{1,2}\\s+(?P<away>.+?)\\s*$",
+                r"(?i)^\s*(?:\d{1,2}\s+)?(?P<home>.+?)\s+\d{1,2}\s*[:–—-]\s*\d{1,2}\s+(?P<away>.+?)\s*$",
                 raw,
             )
             if not score:
@@ -1599,11 +1599,11 @@ def _extract_vplus_layout_legs(ocr_text: str, media_sha: str | None) -> list[dic
             home, away = score.group("home").strip(), score.group("away").strip()
         else:
             continue
-        home = re.sub(r"^[#&%$*+~<>|]+\\s*", "", home)
-        home = re.sub(r"^\\d{1,2}[#&%$*+~<>|]*\\s+", "", home)
-        away = re.sub(r"^[#&%$*+~<>|]+\\s*", "", away)
-        away = re.sub(r"\\s+\\d{1,2}[#&%$*+~<>|]*\\s*$", "", away)
-        date_time = re.search(r"\\s+\\d{1,2}\\.\\d{1,2}\\.\\d{2}(?:\\s+\\d{1,2}:\\d{2})?.*$", away)
+        home = re.sub(r"^[#&%$*+~<>|]+\s*", "", home)
+        home = re.sub(r"^\d{1,2}[#&%$*+~<>|]*\s+", "", home)
+        away = re.sub(r"^[#&%$*+~<>|]+\s*", "", away)
+        away = re.sub(r"\s+\d{1,2}[#&%$*+~<>|]*\s*$", "", away)
+        date_time = re.search(r"\s+\d{1,2}\.\d{1,2}\.\d{2}(?:\s+\d{1,2}:\d{2})?.*$", away)
         if date_time:
             away = away[:date_time.start()].strip()
         home, away = home.strip(" -–—|"), away.strip(" -–—|")
@@ -4095,6 +4095,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         "",
                         str(leg.get("event")),
                     ).strip()
+                    event = re.sub(r"(?i)^\\s*(?:[#&%$*+~<>|]+\\s*)?\\d{1,2}\\s+", "", str(leg.get("event")))
+                    event = re.sub(r"^\\s*[#&%$*+~<>|]+\\s*", "", event)
+                    event = re.sub(r"\\s+\\d{1,2}\\.\\d{1,2}\\.\\d{2}(?:\\s+\\d{1,2}:\\d{2})?$", "", event)
                     line = f"Плечо {index}: {event} | {leg.get('selection')} | {leg.get('odds')}"
                     if leg.get("stake") is not None:
                         line += f" | сумма ставки: {leg['stake']} ₽"
@@ -4105,8 +4108,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 stake_suffix = f" | сумма ставки купона: {ticket_stake} ₽" if ticket_stake is not None else ""
                 source_id = item.get("source_message_id")
                 expected_match = re.search(
-                    r"(?i)\\bэкспресс\\s*\\(\\s*(\\d+)\\s*\\)",
-                    "\\n".join(str(image.get("ocr_text") or "") for image in item.get("source_images") or []),
+                    r"(?i)\bэкспресс\s*\(\s*(\d+)\s*\)",
+                    "\n".join(str(image.get("ocr_text") or "") for image in item.get("source_images") or []),
                 )
                 expected_legs = int(expected_match.group(1)) if expected_match else len(legs)
                 complete_ticket = len(formatted_legs) == expected_legs
@@ -4122,7 +4125,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 # coupon-total odds. Export legs only when the full declared
                 # ticket is represented.
                 body = (
-                    "\\n".join(formatted_legs)
+                    "\n".join(formatted_legs)
                     if complete_ticket
                     else "Плечи не выведены: распознан неполный состав купона."
                 )
@@ -4130,7 +4133,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             else:
                 for leg in legs:
                     if leg.get("event") and leg.get("selection") and leg.get("odds"):
-                        line = f"{leg['event']} | {leg['selection']} | {leg['odds']}"
+                        event = str(leg["event"])
+                        event = re.sub(r"(?i)^\\s*(?:[#&%$*+~<>|]+\\s*)?\\d{1,2}\\s+", "", event)
+                        event = re.sub(r"^\\s*[#&%$*+~<>|]+\\s*", "", event)
+                        event = re.sub(r"\\s+\\d{1,2}\\.\\d{1,2}\\.\\d{2}(?:\\s+\\d{1,2}:\\d{2})?$", "", event)
+                        line = f"{event} | {leg['selection']} | {leg['odds']}"
                         stake = leg.get("stake") if leg.get("stake") is not None else item.get("stake")
                         if stake is not None:
                             line += f" | сумма ставки: {stake} ₽"
