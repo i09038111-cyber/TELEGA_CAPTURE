@@ -68,7 +68,16 @@
       "bracketed_values_are": "units",
       "odds_source": "decimal following @",
       "stake_required": false,
-      "unit_accounting_status": "pending_user_confirmation"
+      "unit_accounting_status": "pending_user_confirmation",
+      "unit_corrections": [
+        {
+          "source_message_id": 5911,
+          "leg_index": 1,
+          "units": "10",
+          "unit_marker": "u",
+          "note": "User correction: source post has a typo; 100u should be 10u."
+        }
+      ]
     },
     "cupistrade": {
       "source": "@cupistrade",
