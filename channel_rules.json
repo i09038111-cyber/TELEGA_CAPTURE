@@ -56,6 +56,8 @@
         "selection",
         "odds",
         "units",
+        "unit_value_rub",
+        "stake_from_units_rub",
         "reported_amount_rub",
         "reported_status"
       ],
@@ -68,7 +70,7 @@
       "bracketed_values_are": "units",
       "odds_source": "decimal following @",
       "stake_required": false,
-      "unit_accounting_status": "pending_user_confirmation",
+      "unit_accounting_status": "confirmed",
       "unit_corrections": [
         {
           "source_message_id": 5911,
@@ -77,7 +79,9 @@
           "unit_marker": "u",
           "note": "User correction: source post has a typo; 100u should be 10u."
         }
-      ]
+      ],
+      "unit_value_rub": 500,
+      "unit_conversion": "stake_from_units_rub = units × unit_value_rub"
     },
     "cupistrade": {
       "source": "@cupistrade",
