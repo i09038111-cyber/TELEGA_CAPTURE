@@ -1433,6 +1433,118 @@ def _apply_rvatbukov_safety(result: dict, source_texts: list[str]) -> None:
     ]
 
 
+def _vplus_amount_from_ocr(blocks: list[dict]) -> tuple[str, dict] | None:
+    """Read an explicitly labelled stake from Vplus OCR; never use possible winnings."""
+    grouped_number = re.compile(
+        r"(?<![\d.,])(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d{3,6})(?![\d.,])"
+    )
+
+    def clean_amount(raw: str) -> str:
+        digits = re.sub(r"[ \u00a0]", "", raw)
+        # OCR on these Melbet cards reads the ruble sign as a final "2".
+        if len(digits) == 5 and digits.endswith("2"):
+            digits = digits[:-1]
+        return digits
+
+    for block in blocks:
+        text = str(block.get("text") or "")
+        lines = text.splitlines()
+
+        for index, line in enumerate(lines):
+            label = re.search(r"(?i)сумма\s+прогноза", line)
+            if not label:
+                continue
+            inline = grouped_number.search(line[label.end():])
+            if inline:
+                raw = inline.group(0).strip()
+                return clean_amount(raw), {
+                    "source": "vplus_ocr_stake_label",
+                    "media_sha": block.get("media_sha"),
+                    "line_index": index + 1,
+                    "line": line.strip(),
+                    "raw": raw,
+                    "field": "stake",
+                }
+
+            win_label = next(
+                (i for i in range(index + 1, min(len(lines), index + 12))
+                 if re.search(r"(?i)возможный\s+выигрыш", lines[i])),
+                None,
+            )
+            if win_label is not None:
+                for value_index in range(win_label + 1, min(len(lines), index + 14)):
+                    value = lines[value_index]
+                    if re.search(r"(?i)^\s*дата\s*:", value):
+                        break
+                    amount_match = grouped_number.search(value)
+                    if amount_match:
+                        raw = amount_match.group(0).strip()
+                        return clean_amount(raw), {
+                            "source": "vplus_ocr_stake_label",
+                            "media_sha": block.get("media_sha"),
+                            "line_index": value_index + 1,
+                            "line": value.strip(),
+                            "raw": raw,
+                            "field": "stake",
+                        }
+
+        for index, line in enumerate(lines):
+            accepted = re.match(
+                r"^\s*(?P<stake>\d(?:[\d \u00a0]*\d)?)\s*>\s*",
+                line,
+            )
+            if accepted:
+                raw = accepted.group("stake").strip()
+                return clean_amount(raw), {
+                    "source": "vplus_ocr_accepted_ticket",
+                    "media_sha": block.get("media_sha"),
+                    "line_index": index + 1,
+                    "line": line.strip(),
+                    "raw": raw,
+                    "field": "stake",
+                }
+
+        for index, line in enumerate(lines):
+            if re.search(r"(?i)ставка\s+возм\.?\s*выигрыш", line):
+                for prior_index in range(index - 1, max(-1, index - 3), -1):
+                    numbers = re.findall(r"(?<![\d.,])\d+(?![\d.,])", lines[prior_index])
+                    if numbers and len(numbers[0]) >= 3:
+                        raw = numbers[0]
+                        return clean_amount(raw), {
+                            "source": "vplus_ocr_bet_line",
+                            "media_sha": block.get("media_sha"),
+                            "line_index": prior_index + 1,
+                            "line": lines[prior_index].strip(),
+                            "raw": raw,
+                            "field": "stake",
+                        }
+
+        for index, line in enumerate(lines):
+            explicit = re.search(r"(?i)\bсумма\s+(\d{3,6})\b", line)
+            if explicit:
+                raw = explicit.group(1)
+                return clean_amount(raw), {
+                    "source": "vplus_ocr_explicit_amount",
+                    "media_sha": block.get("media_sha"),
+                    "line_index": index + 1,
+                    "line": line.strip(),
+                    "raw": raw,
+                    "field": "stake",
+                }
+    return None
+
+
+def _apply_vplus_stake_from_ocr(result: dict, blocks: list[dict]) -> None:
+    if result.get("stake") is not None:
+        return
+    extracted = _vplus_amount_from_ocr(blocks)
+    if not extracted:
+        return
+    amount, evidence = extracted
+    result["stake"] = amount
+    result.setdefault("evidence", {})["stake"] = evidence
+
+
 def _strip_panagea_units(text: str) -> str:
     # Units are formatting noise; remove the whole bracketed marker without
     # interpreting or converting it into a stake.
@@ -2111,6 +2223,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             source_chat_id=source,
             ocr_blocks=parse_blocks,
         )
+        if is_vplus:
+            _apply_vplus_stake_from_ocr(result, parse_blocks)
         if is_faktor_article_singles:
             _apply_faktor_caption_pick(result, item["texts"])
         if parser_profile == "family_room_results":
