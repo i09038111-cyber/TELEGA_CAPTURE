@@ -1452,7 +1452,7 @@ def _strip_panagea_units(text: str) -> str:
 
 def _clean_panagea_result(
     result: dict, source_texts: list[str] | None = None, unit_markers: list[str] | None = None,
-    unit_value_rub: str | int | float | None = None
+    unit_corrections: list[dict] | None = None, source_message_id: int | None = None
 ) -> None:
     """Preserve explicit Panagea unit counts and normalize pick fields."""
     commentary_event = re.compile(
@@ -1480,7 +1480,7 @@ def _clean_panagea_result(
         re.IGNORECASE,
     )
     retained = []
-    for leg in result.get("legs") or []:
+    for leg_index, leg in enumerate(result.get("legs") or []):
         leg.pop("stake", None)
         (leg.get("evidence") or {}).pop("stake", None)
         if isinstance(leg.get("warnings"), list):
@@ -1519,6 +1519,24 @@ def _clean_panagea_result(
                 "line_index": line_index,
                 "text": source_line.strip(),
                 "raw": unit_match.group(0),
+            }
+        correction = next((
+            item for item in (unit_corrections or [])
+            if int(item.get("source_message_id", -1)) == int(source_message_id or -2)
+            and int(item.get("leg_index", -1)) == leg_index
+        ), None)
+        if correction:
+            original_units = leg.get("units")
+            leg["units"] = str(correction.get("units"))
+            leg["unit_marker"] = str(correction.get("unit_marker") or "u")
+            leg.setdefault("evidence", {})["units"] = {
+                "source": "user_confirmed_correction",
+                "media_sha": None,
+                "line_index": line_index,
+                "text": source_line.strip(),
+                "raw": unit_match.group(0) if unit_match else None,
+                "corrected_from": f"{original_units}{marker if unit_match else ''}",
+                "correction_note": str(correction.get("note") or "User-confirmed unit correction"),
             }
         if event and commentary_event.search(event):
             leg["event"] = None
@@ -2548,7 +2566,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if is_panagea:
             _clean_panagea_result(
                 result, item["texts"], channel_rule.get("unit_markers"),
-                channel_rule.get("unit_value_rub")
+                channel_rule.get("unit_corrections"), message_id
             )
 
         result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
