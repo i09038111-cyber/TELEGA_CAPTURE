@@ -1470,12 +1470,12 @@ def _clean_panagea_result(
         result["warnings"] = [
             warning for warning in result["warnings"] if keep_relevant_warning(warning)
         ]
-    source_lines = "\\n\\n".join(source_texts or []).splitlines()
+    source_lines = "\n\n".join(source_texts or []).splitlines()
     markers = sorted({str(marker).strip() for marker in (unit_markers or ["u", "nu"]) if str(marker).strip()}, key=len, reverse=True)
     unit_pattern = re.compile(
-        r"(?<![\\d.,])(?P<units>\\d+(?:[.,]\\d+)?)\\s*(?P<marker>"
+        r"(?<![\d.,])(?P<units>\d+(?:[.,]\d+)?)\s*(?P<marker>"
         + "|".join(re.escape(marker) for marker in markers)
-        + r")\\b",
+        + r")\b",
         re.IGNORECASE,
     )
     retained = []
