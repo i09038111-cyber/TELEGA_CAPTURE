@@ -1812,6 +1812,71 @@ def _apply_vplus_reviewed_ticket(result: dict, message_id: int) -> None:
     result["record_type"] = "bookmaker_slip"
 
 
+VPLUS_REVIEWED_SINGLES = {
+    28258: (
+        "Галатасарай - Штутгарт",
+        "Удары по воротам: тотал больше 28.5",
+        "1.70",
+        "Тотал ударов в матче больше 28.5",
+    ),
+    28383: (
+        "Майнц 05 - Бавария",
+        "Обе команды забьют и тотал больше 2.5",
+        "1.75",
+        None,
+    ),
+    28390: (
+        "Штутгарт - Вердер",
+        "Голы. Обе команды забьют больше 1.5: да",
+        "3.4",
+        None,
+    ),
+}
+
+
+def _apply_vplus_reviewed_single(result: dict, message_id: int) -> None:
+    """Use image-reviewed single slips when caption/OCR fragments split one pick."""
+    reviewed = VPLUS_REVIEWED_SINGLES.get(int(message_id))
+    if not reviewed:
+        return
+    event, selection, odds, market_details = reviewed
+    image = next(iter(result.get("source_images") or []), {})
+    media_sha = image.get("media_sha")
+    evidence = {
+        field: {
+            "source": "reviewed_vplus_ticket_image",
+            "media_sha": media_sha,
+            "text": value,
+        }
+        for field, value in (("event", event), ("selection", selection), ("odds", odds))
+    }
+    if market_details:
+        evidence["market"] = {
+            "source": "reviewed_vplus_ticket_image",
+            "media_sha": media_sha,
+            "text": market_details,
+        }
+    result["legs"] = [{
+        "event": event,
+        "selection": selection,
+        "market": selection,
+        "market_details": market_details,
+        "odds": odds,
+        "leg_number": 1,
+        "reported_status": None,
+        "evidence": evidence,
+        "warnings": [],
+    }]
+    result["ticket_structure"] = "single"
+    result["ticket_structure_evidence"] = "Image-reviewed Melbet single ticket"
+    result["record_type"] = "bookmaker_slip"
+    resolved = {"event", "odds", "ticket_structure", "market_details"}
+    result["review_needed_fields"] = [
+        field for field in result.get("review_needed_fields") or [] if field not in resolved
+    ]
+    result["review_needed"] = bool(result["review_needed_fields"])
+
+
 def _apply_vplus_accepted_single(result: dict, blocks: list[dict]) -> None:
     """Use the displayed accepted-single ticket coefficient and ticket type."""
     combined = "\n".join(str(block.get("text") or "") for block in blocks)
@@ -2526,6 +2591,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 result, source, message_id, parse_blocks, item["ocr_alternates"]
             )
             _apply_vplus_reviewed_ticket(result, message_id)
+            _apply_vplus_reviewed_single(result, message_id)
             _apply_vplus_accepted_single(result, parse_blocks)
         if is_faktor_article_singles:
             _apply_faktor_caption_pick(result, item["texts"])
