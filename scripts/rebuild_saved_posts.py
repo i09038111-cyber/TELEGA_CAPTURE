@@ -4368,9 +4368,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         single_lines.append(line)
         sections = []
         if single_lines:
-            sections.append("ОДИНАРЫ\\n\\n" + "\\n\\n".join(single_lines))
+            sections.append("ОДИНАРЫ\n\n" + "\n\n".join(single_lines))
         if express_blocks:
-            sections.append("ЭКСПРЕССЫ\\n\\n" + "\\n\\n".join(express_blocks))
+            sections.append("ЭКСПРЕССЫ\n\n" + "\n\n".join(express_blocks))
         output.with_name("VPLYUSE_ALEXPIGAREV_PICKS.txt").write_text(
             "\n\n".join(sections) + ("\n" if sections else ""),
             encoding="utf-8",
