@@ -1458,8 +1458,12 @@ def _clean_panagea_result(result: dict) -> None:
     currency_noise = re.compile(
         r"(?i)[,;]?\s*\d[\d \u00a0]*(?:rub|руб(?:лей|ля|ль)?\b)"
     )
+    result.pop("stake", None)
+    result.pop("total_stake", None)
     retained = []
     for leg in result.get("legs") or []:
+        leg.pop("stake", None)
+        (leg.get("evidence") or {}).pop("stake", None)
         event = str(leg.get("event") or "").strip()
         selection = str(leg.get("selection") or "").strip()
         odds = str(leg.get("odds") or "").strip()
@@ -1485,6 +1489,12 @@ def _clean_panagea_result(result: dict) -> None:
             }
             selection = cleaned
 
+        market = str(leg.get("market") or "")
+        market_clean = currency_noise.sub("", market)
+        market_clean = re.sub(r"\s*\[\s*\]\s*@?\s*$", "", market_clean)
+        market_clean = re.sub(r"\s+@\s*$", "", market_clean)
+        leg["market"] = re.sub(r"\s{2,}", " ", market_clean).strip(" ,;|")
+
         # Long narrative text without an event or coefficient is not a pick.
         if not event and not odds and (len(selection) >= 80 or re.search(r"[.!?…]", selection)):
             result.setdefault("warnings", []).append(
@@ -1493,147 +1503,6 @@ def _clean_panagea_result(result: dict) -> None:
             continue
         retained.append(leg)
     result["legs"] = retained
-
-
-def _apply_panagea_reference(result: dict) -> None:
-    """Use reviewed Panagea examples only to fill a missing event, never overwrite source text."""
-    def canonical(value) -> str:
-        return re.sub(r"[^a-zа-я0-9]", "", str(value or "").lower().replace("ё", "е"))
-
-    def odds_key(value) -> str:
-        try:
-            return format(Decimal(str(value).replace(",", ".")).normalize(), "f")
-        except (InvalidOperation, ValueError, TypeError):
-            return ""
-
-    refs = {}
-    for selection, odds, event in _PANAGEA_REFERENCE_PICKS:
-        key = (canonical(selection), odds_key(odds))
-        refs.setdefault(key, []).append((event, selection, odds))
-
-    for leg in result.get("legs") or []:
-        if leg.get("event"):
-            continue
-        key = (canonical(leg.get("selection")), odds_key(leg.get("odds")))
-        candidates = refs.get(key) or []
-        if len(candidates) != 1:
-            continue
-        event, selection, odds = candidates[0]
-        leg["event"] = event
-        leg["evidence"] = leg.get("evidence") or {}
-        leg["evidence"]["event"] = {
-            "source": "panagea_reviewed_reference",
-            "media_sha": None,
-            "text": f"{event} | {selection} | [{odds}]",
-        }
-
-
-_PANAGEA_REFERENCE_PICKS = (
-    ("П2", "3.35", "Монца - Кальяри"),
-    ("П2", "2.25", "Родез - Монпелье"),
-    ("ТБ 2", "2.04", "Хетафе - Райо Вальекано"),
-    ("ТБ 7", "2.37", "Торонто - Сан-Хосе"),
-    ("Ф1 -1", "1.97", "Тампа-Бэй Рэйс - Кливленд Гардианс"),
-    ("ТБ 6.5", "2.00", "Юта Маммот - Питтсбург"),
-    ("П2", "2.20", "Ноттс Каунти - Шеффилд Уэнсдей"),
-    ("П1", "2.00", "Оксфорд Юнайтед - Уиган"),
-    ("П2", "2.55", "ПСЖ - Барселона"),
-    ("П2", "2.15", "Штутгарт - Атлетико"),
-    ("П2", "3.00", "Комо - Манчестер Юнайтед"),
-    ("П2", "3.30", "Лилль - Галатасарай"),
-    ("П2", "2.20", "Леванте - Атлетик"),
-    ("П1", "2.30", "Бавария - Арсенал"),
-    ("Ф1 -1.5", "1.70", "Интер - Шахтер Донецк"),
-    ("ТМ 5.5", "2.00", "Оттава - Флорида"),
-    ("ТБ 218.5", "1.87", "Бруклин Нетс - Шарлотт Хорнетс"),
-    ("П2", "3.20", "Бешикташ - Кристал Пэлас"),
-    ("П2", "4.13", "Борнмут - Милан"),
-    ("П1", "2.27", "Оттава - Сан-Хосе"),
-    ("П2", "2.30", "Сент-Луис - Вегас"),
-    ("Ф1 -3", "1.91", "Чикаго Беарз - Нью-Ингленд Пэтриотс"),
-    ("Ф2 +8.5", "1.91", "Оклахома-Сити Тандер - Денвер Наггетс"),
-    ("П2", "2.20", "Автомобилист - ЦСКА"),
-    ("П2", "2.30", "Трактор - Ак Барс"),
-    ("ТБ 2.5", "1.90", "Торино - Монца"),
-    ("П2", "2.17", "Вирджиния - Дюк"),
-    ("Ф1 -1", "1.80", "Милуоки Брюэрс - Тампа-Бэй Рэйс"),
-    ("П1", "2.35", "Колорадо - Тампа-Бэй"),
-    ("П1", "2.34", "Торпедо - Динамо Минск"),
-    ("ТБ 2.5", "1.93", "Наполи - Рома"),
-    ("П1", "1.98", "Челси - Тоттенхэм"),
-    ("П2", "2.65", "Виллем II - Камбур"),
-    ("П1", "2.34", "Филадельфия - Анахайм"),
-    ("П1", "2.73", "Ланс - ФК Париж"),
-    ("П2", "2.38", "СКА - ЦСКА"),
-    ("П2", "2.95", "Кристиансунн - КФУМ Осло"),
-    ("ТБ 2.5", "1.80", "Осер - Ле Ман"),
-    ("П2", "2.55", "Анже - Лорьян"),
-    ("П2", "2.60", "Сандерленд - Лидс"),
-    ("П2", "1.88", "Удинезе - Милан"),
-    ("П2", "1.97", "Чикаго - Флорида"),
-    ("П2", "4.30", "Барселона - Реал Мадрид"),
-    ("Ф1 -1", "2.30", "Тампа-Бэй Рэйс - Милуоки Брюэрс"),
-    ("П1", "2.00", "Эдмонтон - Детройт"),
-    ("П1", "2.25", "Рейнджерс - Лос-Анджелес"),
-    ("П2", "2.20", "Сассуоло - Лацио"),
-    ("П2", "1.86", "Торино - Комо"),
-    ("Ф2 -1", "2.05", "Тампа-Бэй Рэйс - Милуоки Брюэрс"),
-    ("П1", "2.79", "Виннипег - Флорида"),
-    ("ТБ 218.5", "1.88", "Нью-Йорк Никс - Детройт Пистонс"),
-    ("ТБ 237", "1.88", "Атланта Хокс - Кливленд Кавальерс"),
-    ("ИТБ1 24.5", "1.83", "Грин Бэй Пейкерс - Каролина Пантерс"),
-    ("П2", "2.24", "Анахайм - Баффало"),
-    ("П2", "2.75", "Ницца - Ренн"),
-    ("П2", "2.09", "Эльфсберг - Майнц"),
-    ("ТБ 2.5", "2.20", "Шеффилд Юнайтед - Рэксхем"),
-    ("П1", "2.25", "Челси - Манчестер Юнайтед"),
-    ("П2", "2.25", "Болтон - Бристоль Сити"),
-    ("П1", "2.22", "Аккрингтон - Нортхэмптон"),
-    ("П2", "3.05", "Райо Вальекано - Сельта"),
-    ("П2", "2.05", "Милан - Интер"),
-    ("ТБ 2.5", "1.84", "Астон Вилла - Фулхэм"),
-)
-
-
-def _apply_panagea_reference(result: dict) -> None:
-    """Apply unique DeepSeek-confirmed Panagea picks by market and odds."""
-    def canonical(value) -> str:
-        return re.sub(r"[^a-zа-я0-9]", "", str(value or "").lower().replace("ё", "е"))
-
-    def odds_key(value) -> str:
-        try:
-            return format(Decimal(str(value).replace(",", ".")).normalize(), "f")
-        except (InvalidOperation, ValueError, TypeError):
-            return ""
-
-    refs = {}
-    for selection, odds, event, units in _PANAGEA_REFERENCE_PICKS:
-        key = (canonical(selection), odds_key(odds))
-        refs.setdefault(key, []).append((event, units, selection, odds))
-
-    for leg in result.get("legs") or []:
-        key = (canonical(leg.get("selection")), odds_key(leg.get("odds")))
-        candidates = refs.get(key) or []
-        if len(candidates) != 1:
-            continue
-        event, units, selection, odds = candidates[0]
-        leg["event"] = event
-        leg["evidence"] = leg.get("evidence") or {}
-        leg["evidence"]["event"] = {
-            "source": "panagea_deepseek_reference",
-            "media_sha": None,
-            "text": f"{event} | {selection} | [{odds}] | {units}u",
-        }
-        amount = Decimal(units) * Decimal("500")
-        leg["stake"] = format(amount, "f")
-        leg["evidence"]["stake"] = {
-            "source": "panagea_deepseek_units_x500",
-            "media_sha": None,
-            "text": f"{units}u",
-            "raw": units,
-        }
-
-
 
 def _decimal(value) -> str | None:
     """Normalize a manually reviewed decimal value for JSON output."""
@@ -2626,7 +2495,6 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
         if is_panagea:
             _clean_panagea_result(result)
-            _apply_panagea_reference(result)
 
         result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
         if is_prognozysegodnya:
