@@ -191,10 +191,12 @@
       "fields": [
         "event",
         "selection",
-        "odds"
+        "odds",
+        "stake"
       ],
       "express_policy": "separate_parent_and_numbered_legs",
-      "stake_required": false
+      "stake_required": false,
+      "stake_capture": "include_visible_author_reported_stake"
     },
     "kedikiim": {
       "source": "@kedikiim",
