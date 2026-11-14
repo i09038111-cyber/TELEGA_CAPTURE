@@ -56,7 +56,7 @@
         "selection",
         "odds",
         "units",
-        "stake_from_units_rub",
+        "reported_amount_rub",
         "reported_status"
       ],
       "ticket_structure": "independent_singles",
@@ -68,9 +68,7 @@
       "bracketed_values_are": "units",
       "odds_source": "decimal following @",
       "stake_required": false,
-      "unit_value_rub": 500,
-      "unit_conversion": "stake_from_units_rub = units × unit_value_rub",
-      "printed_rub_conflict": "flag; configured unit conversion takes precedence"
+      "unit_accounting_status": "pending_user_confirmation"
     },
     "cupistrade": {
       "source": "@cupistrade",
