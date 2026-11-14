@@ -1468,7 +1468,7 @@ def _vplus_amount_from_ocr(blocks: list[dict]) -> tuple[str, dict] | None:
                 None,
             )
             if win_label is not None:
-                for value_index in range(win_label + 1, min(len(lines), index + 14)):
+                for value_index in range(win_label + 1, len(lines)):
                     value = lines[value_index]
                     if re.search(r"(?i)^\s*дата\s*:", value):
                         break
