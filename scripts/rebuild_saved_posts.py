@@ -1440,7 +1440,11 @@ def _vplus_amount_from_ocr(blocks: list[dict]) -> tuple[str, dict] | None:
     )
 
     def clean_amount(raw: str) -> str:
-        return re.sub(r"[ \u00a0]", "", str(raw))
+        value = re.sub(r"[ \u00a0]", "", str(raw))
+        # In this channel OCR often reads the ruble sign as a trailing "2".
+        if value in {"10002", "20002"}:
+            return value[:-1]
+        return value
 
     for block in blocks:
         text = str(block.get("text") or "")
@@ -1531,8 +1535,8 @@ def _vplus_amount_from_ocr(blocks: list[dict]) -> tuple[str, dict] | None:
 
 
 def _apply_vplus_stake_from_ocr(result: dict, blocks: list[dict]) -> None:
-    if result.get("stake") is not None:
-        return
+    # Explicit stake evidence in the bookmaker OCR outranks numbers in the
+    # author's caption, e.g. "Лайв ставка 2".
     extracted = _vplus_amount_from_ocr(blocks)
     if not extracted:
         return
@@ -3867,6 +3871,23 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             sections.append("ЭКСПРЕССЫ\n\n" + "\n\n".join(express_blocks))
         output.with_name("VPLYUSE_ALEXPIGAREV_PICKS.txt").write_text(
             "\n\n".join(sections) + ("\n" if sections else ""),
+            encoding="utf-8",
+        )
+
+        stake_lines = ["СУММЫ СТАВОК ПО ПОСТАМ", ""]
+        staked_items = [item for item in bets if item.get("stake") is not None]
+        total_stake = sum((Decimal(str(item["stake"])) for item in staked_items), Decimal("0"))
+        for item in staked_items:
+            stake_lines.append(
+                f"Пост Telegram №{item.get('source_message_id')} | ставка: {item['stake']} ₽"
+            )
+        stake_lines.extend([
+            "",
+            f"Распознано постов со ставкой: {len(staked_items)} из {len(bets)}",
+            f"Сумма ставок: {format(total_stake, ',.2f').replace(',', ' ').rstrip('0').rstrip('.')} ₽",
+        ])
+        output.with_name("VPLYUSE_ALEXPIGAREV_STAKES.txt").write_text(
+            "\n".join(stake_lines).rstrip() + "\n",
             encoding="utf-8",
         )
 
