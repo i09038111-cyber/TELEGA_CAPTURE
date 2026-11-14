@@ -55,14 +55,17 @@
         "event",
         "selection",
         "odds",
-        "stake"
+        "reported_status"
       ],
+      "ticket_structure": "independent_singles",
+      "ticket_structure_evidence": "16 reviewed Panagea text-list examples classify each matchup-pick line as an independent single.",
       "unit_markers": [
         "u",
         "nu"
       ],
-      "unit_value_rub": 500,
-      "bracketed_values_are": "odds"
+      "bracketed_values_are": "units",
+      "odds_source": "decimal following @",
+      "stake_required": false
     },
     "cupistrade": {
       "source": "@cupistrade",
