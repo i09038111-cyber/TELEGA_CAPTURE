@@ -1756,6 +1756,62 @@ def _apply_vplus_exact_ocr_ticket(
         result["ticket_structure_evidence"] = "Explicit Melbet OCR ticket header"
 
 
+VPLUS_REVIEWED_TICKETS = {
+    28309: [
+        ("АЕК - Реал Мадрид", "П2 и Инд. тотал 2-го: Больше(2.5)", "1.73"),
+        ("Боруссия Д - Реал Бетис", "Инд. тотал 2-го: Больше(1)", "1.74"),
+        ("ПСВ Эйндховен - Брюгге", "Тотал и обе команды забьют: Обе забьют и тотал Б(2.5)", "1.66"),
+        ("Славия Пр - Арсенал", "Инд. тотал 2-го: Больше(2)", "1.65"),
+    ],
+    28356: [
+        ("Кристал Пэлас - Хоффенхайм", "Тотал и обе команды забьют: Обе забьют и тотал Б(2.5)", "1.77"),
+        ("НЕК - Омония Никосия", "Инд. тотал 2-го: Больше(1)", "1.82"),
+        ("Бенфика - Лех Познань", "Тайм/матч и тотал: ПЛП1 и ТБ (2.5)", "1.82"),
+        ("Селтик - Бешикташ", "Инд. тотал 2-го: Больше(1.5)", "1.78"),
+    ],
+    28414: [
+        ("Аланьяспор - Трабзонспор", "Инд. тотал 2-го: Больше(1.5)", "1.64"),
+        ("Серветт Женева - Цюрих", "Инд. тотал 2-го: Больше(1)", "1.62"),
+        ("Интер - Комо", "Тотал и обе команды забьют: Обе забьют и тотал Б(2.5)", "1.84"),
+        ("Фиорентина - Ювентус", "Обе команды забьют: Да", "1.72"),
+    ],
+}
+
+
+def _apply_vplus_reviewed_ticket(result: dict, message_id: int) -> None:
+    """Use image-reviewed Melbet coupon legs where OCR merges adjacent cards."""
+    reviewed = VPLUS_REVIEWED_TICKETS.get(int(message_id))
+    if not reviewed:
+        return
+    image = next(iter(result.get("source_images") or []), {})
+    media_sha = image.get("media_sha")
+    result["legs"] = [
+        {
+            "event": event,
+            "selection": selection,
+            "market": selection,
+            "odds": odds,
+            "leg_number": index,
+            "reported_status": None,
+            "evidence": {
+                field: {
+                    "source": "reviewed_vplus_ticket_image",
+                    "media_sha": media_sha,
+                    "text": value,
+                }
+                for field, value in (
+                    ("event", event), ("selection", selection), ("odds", odds)
+                )
+            },
+            "warnings": [],
+        }
+        for index, (event, selection, odds) in enumerate(reviewed, 1)
+    ]
+    result["ticket_structure"] = "express"
+    result["ticket_structure_evidence"] = "Image-reviewed Melbet coupon with explicit four-leg header"
+    result["record_type"] = "bookmaker_slip"
+
+
 def _apply_vplus_accepted_single(result: dict, blocks: list[dict]) -> None:
     """Use the displayed accepted-single ticket coefficient and ticket type."""
     combined = "\n".join(str(block.get("text") or "") for block in blocks)
@@ -2469,6 +2525,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_vplus_exact_ocr_ticket(
                 result, source, message_id, parse_blocks, item["ocr_alternates"]
             )
+            _apply_vplus_reviewed_ticket(result, message_id)
             _apply_vplus_accepted_single(result, parse_blocks)
         if is_faktor_article_singles:
             _apply_faktor_caption_pick(result, item["texts"])
@@ -4085,7 +4142,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     if not (leg.get("event") and leg.get("selection") and leg.get("odds")):
                         continue
                     odds_source = ((leg.get("evidence") or {}).get("odds") or {}).get("source")
-                    if odds_source not in {"ocr", "consensus_sparse_ocr", "vplus_ticket_layout_ocr"}:
+                    if odds_source not in {"ocr", "consensus_sparse_ocr", "vplus_ticket_layout_ocr", "reviewed_vplus_ticket_image"}:
                         continue
                     coupon_odds = _vplus_coupon_odds_from_ocr(item)
                     if str(leg.get("odds")).replace(",", ".") in coupon_odds:
