@@ -1436,7 +1436,7 @@ def _apply_rvatbukov_safety(result: dict, source_texts: list[str]) -> None:
 def _vplus_amount_from_ocr(blocks: list[dict]) -> tuple[str, dict] | None:
     """Read an explicitly labelled stake from Vplus OCR; never use possible winnings."""
     grouped_number = re.compile(
-        r"(?<![\d.,])(?P<amount>\d{1,3}(?:[ \u00a0]\d{3})+|\d{3,6})(?:2)?(?![\d.,])"
+        r"(?<![\d.,])(?P<amount>(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d{3,4})2|\d{5}|\d{3,4})(?![\d.,])"
     )
 
     def clean_amount(raw: str) -> str:
