@@ -1450,8 +1450,10 @@ def _strip_panagea_units(text: str) -> str:
     )
 
 
-def _clean_panagea_result(result: dict) -> None:
-    """Remove Panagea commentary fragments and normalize pick fields."""
+def _clean_panagea_result(
+    result: dict, source_texts: list[str] | None = None, unit_markers: list[str] | None = None
+) -> None:
+    """Preserve explicit Panagea unit counts and normalize pick fields."""
     commentary_event = re.compile(
         r"(?i)\b(?:как\s+обычно|бейсбольчик|плей\s*[-–—]?\s*офф)\b"
     )
@@ -1468,6 +1470,14 @@ def _clean_panagea_result(result: dict) -> None:
         result["warnings"] = [
             warning for warning in result["warnings"] if keep_relevant_warning(warning)
         ]
+    source_lines = "\\n\\n".join(source_texts or []).splitlines()
+    markers = sorted({str(marker).strip() for marker in (unit_markers or ["u", "nu"]) if str(marker).strip()}, key=len, reverse=True)
+    unit_pattern = re.compile(
+        r"(?<![\\d.,])(?P<units>\\d+(?:[.,]\\d+)?)\\s*(?P<marker>"
+        + "|".join(re.escape(marker) for marker in markers)
+        + r")\\b",
+        re.IGNORECASE,
+    )
     retained = []
     for leg in result.get("legs") or []:
         leg.pop("stake", None)
@@ -1479,6 +1489,25 @@ def _clean_panagea_result(result: dict) -> None:
         event = str(leg.get("event") or "").strip()
         selection = str(leg.get("selection") or "").strip()
         odds = str(leg.get("odds") or "").strip()
+        market_evidence = (leg.get("evidence") or {}).get("market") or {}
+        line_index = market_evidence.get("line_index")
+        try:
+            source_line = source_lines[int(line_index) - 1] if line_index is not None else ""
+        except (TypeError, ValueError, IndexError):
+            source_line = ""
+        unit_match = unit_pattern.search(source_line) if source_line else None
+        if unit_match:
+            units = unit_match.group("units").replace(",", ".")
+            marker = unit_match.group("marker").lower()
+            leg["units"] = units
+            leg["unit_marker"] = marker
+            leg.setdefault("evidence", {})["units"] = {
+                "source": "panagea_explicit_unit_marker",
+                "media_sha": None,
+                "line_index": line_index,
+                "text": source_line.strip(),
+                "raw": unit_match.group(0),
+            }
         if event and commentary_event.search(event):
             leg["event"] = None
             (leg.get("evidence") or {}).pop("event", None)
@@ -2505,7 +2534,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             )
 
         if is_panagea:
-            _clean_panagea_result(result)
+            _clean_panagea_result(
+                result, item["texts"], channel_rule.get("unit_markers")
+            )
 
         result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
         if is_prognozysegodnya:
@@ -3709,8 +3740,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 status = leg.get("reported_status") or leg.get("author_status")
                 status_text = status if status in {"WIN", "LOSS", "REFUND", "VOID"} else "Расчет для чата телега"
                 source = source_for_export(item)
+                units_text = (
+                    f" | {leg['units']}{leg.get('unit_marker') or 'u'}"
+                    if leg.get("units") is not None else ""
+                )
                 export_lines.append(
-                    f"{source} | «{event}» • {selection} • [{odds}] | {status_text}"
+                    f"{source} | «{event}» • {selection} • [{odds}]"
+                    f"{units_text} | {status_text}"
                 )
         export_path = output.with_name("PANAGEA_BETS.txt")
         export_path.write_text(
