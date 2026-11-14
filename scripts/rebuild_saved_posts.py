@@ -1440,11 +1440,11 @@ def _vplus_amount_from_ocr(blocks: list[dict]) -> tuple[str, dict] | None:
     )
 
     def clean_amount(raw: str) -> str:
-        value = re.sub(r"[ \u00a0]", "", str(raw))
-        # In this channel OCR often reads the ruble sign as a trailing "2".
-        if value in {"10002", "20002"}:
-            return value[:-1]
-        return value
+        compact = re.sub(r"[ \u00a0]", "", str(raw))
+        # OCR often reads the ruble sign as a trailing "2", including grouped 1 500 ₽.
+        if re.fullmatch(r"(?:1000|1500|2000)2", compact):
+            return compact[:-1]
+        return compact
 
     for block in blocks:
         text = str(block.get("text") or "")
@@ -1743,6 +1743,36 @@ def _apply_vplus_exact_ocr_ticket(
         result["legs"] = selected_legs
         result["ticket_structure"] = selected_structure
         result["ticket_structure_evidence"] = "Explicit Melbet OCR ticket header"
+
+
+def _apply_vplus_accepted_single(result: dict, blocks: list[dict]) -> None:
+    """Use the displayed accepted-single ticket coefficient and ticket type."""
+    combined = "\n".join(str(block.get("text") or "") for block in blocks)
+    if not re.search(r"(?i)\bпринято\s+одинар|\bодиночный\b", combined):
+        return
+    match = re.search(
+        r"(?im)^\s*\d[\d \u00a0]*\s*>\s*\d[\d \u00a0]*\s+(\d{1,2}[.,]\d{1,3})\s*$",
+        combined,
+    )
+    if not match:
+        return
+    legs = [
+        leg for leg in result.get("legs") or []
+        if leg.get("event") and leg.get("selection")
+    ]
+    if len(legs) != 1:
+        return
+    odds = match.group(1).replace(",", ".")
+    legs[0]["odds"] = odds
+    legs[0].setdefault("evidence", {})["odds"] = {
+        "source": "vplus_accepted_ticket_odds",
+        "media_sha": next((b.get("media_sha") for b in blocks if b.get("media_sha")), None),
+        "text": match.group(0).strip(),
+        "raw": odds,
+    }
+    result["legs"] = legs
+    result["ticket_structure"] = "single"
+    result["ticket_structure_evidence"] = "Explicit accepted single ticket in bookmaker OCR"
 
 
 def _strip_panagea_units(text: str) -> str:
@@ -2428,6 +2458,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_vplus_exact_ocr_ticket(
                 result, source, message_id, parse_blocks, item["ocr_alternates"]
             )
+            _apply_vplus_accepted_single(result, parse_blocks)
         if is_faktor_article_singles:
             _apply_faktor_caption_pick(result, item["texts"])
         if parser_profile == "family_room_results":
