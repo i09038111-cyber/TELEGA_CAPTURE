@@ -1502,20 +1502,17 @@ def _clean_panagea_result(
             marker = unit_match.group("marker").lower()
             leg["units"] = units
             leg["unit_marker"] = marker
-            unit_value = Decimal(str(unit_value_rub or 0))
-            calculated = Decimal(units) * unit_value
-            leg["unit_value_rub"] = format(unit_value, "f")
-            leg["stake_from_units_rub"] = format(calculated, "f")
+            leg.pop("unit_value_rub", None)
+            leg.pop("stake_from_units_rub", None)
+            leg.pop("unit_amount_conflict", None)
             printed_amount = re.search(
                 r"(?i)(?<!\d)(\d[\d \u00a0]*(?:[.,]\d+)?)\s*RUB\b", source_line
             )
             if printed_amount:
-                printed_value = Decimal(re.sub(r"[\s\u00a0]", "", printed_amount.group(1)).replace(",", "."))
-                if printed_value != calculated:
-                    leg["unit_amount_conflict"] = True
-                    leg.setdefault("warnings", []).append(
-                        "printed RUB amount conflicts with configured unit conversion"
-                    )
+                amount = Decimal(
+                    re.sub(r"[\s\u00a0]", "", printed_amount.group(1)).replace(",", ".")
+                )
+                leg["reported_amount_rub"] = format(amount, "f")
             leg.setdefault("evidence", {})["units"] = {
                 "source": "panagea_explicit_unit_marker",
                 "media_sha": None,
@@ -3758,23 +3755,22 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 source = source_for_export(item)
                 units_text = ""
                 if leg.get("units") is not None:
-                    amount = Decimal(str(leg.get("stake_from_units_rub") or "0"))
-                    amount_text = format(amount.quantize(Decimal("0.01")).normalize(), "f")
-                    units_text = (
-                        f" | {leg['units']}{leg.get('unit_marker') or 'u'}"
-                        f" = {amount_text} RUB"
-                    )
+                    units_text = f" | {leg['units']}{leg.get('unit_marker') or 'u'}"
+                if leg.get("reported_amount_rub") is not None:
+                    amount = Decimal(str(leg["reported_amount_rub"]))
+                    if amount == amount.to_integral():
+                        amount_text = f"{int(amount):,}".replace(",", " ")
+                    else:
+                        amount_text = format(amount, "f").replace(".", ",")
+                    units_text += f" | сумма по посту: {amount_text} RUB"
                 export_lines.append(
                     f"{source} | «{event}» • {selection} • [{odds}]"
                     f"{units_text} | {status_text}"
                 )
-        conflicts = sum(
-            bool(leg.get("unit_amount_conflict"))
-            for item in bets for leg in item.get("legs") or []
+        header = (
+            "Юниты и суммы перенесены из постов без пересчёта. "
+            "Учётный номинал юнита ожидает подтверждения."
         )
-        header = f"Расчёт юнитов: 1u = {channel_rule.get('unit_value_rub', 500)} RUB."
-        if conflicts:
-            header += f" Внимание: в {conflicts} исходных строках сумма RUB расходится с расчётом по юнитам."
         export_path = output.with_name("PANAGEA_BETS.txt")
         export_path.write_text(
             header + "\n\n" + "\n\n".join(export_lines) + ("\n" if export_lines else ""),
