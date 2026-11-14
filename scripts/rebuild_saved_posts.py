@@ -1882,14 +1882,16 @@ VPLUS_REVIEWED_SINGLES = {
 }
 
 
-def _apply_vplus_reviewed_single(result: dict, message_id: int) -> None:
+def _apply_vplus_reviewed_single(
+    result: dict, message_id: int, media_shas: list[str] | None = None
+) -> None:
     """Use image-reviewed single slips when caption/OCR fragments split one pick."""
     reviewed = VPLUS_REVIEWED_SINGLES.get(int(message_id))
     if not reviewed:
         return
     event, selection, odds, market_details = reviewed
     image = next(iter(result.get("source_images") or []), {})
-    media_sha = image.get("media_sha")
+    media_sha = image.get("media_sha") or next(iter(media_shas or []), None)
     evidence = {
         field: {
             "source": "reviewed_vplus_ticket_image",
@@ -1918,7 +1920,11 @@ def _apply_vplus_reviewed_single(result: dict, message_id: int) -> None:
     result["ticket_structure"] = "single"
     result["ticket_structure_evidence"] = "Image-reviewed Melbet single ticket"
     result["record_type"] = "bookmaker_slip"
-    resolved = {"event", "odds", "ticket_structure", "market_details"}
+    result["source_pick_reviewed"] = True
+    result["reviewed_pick_fields"] = ["event", "selection", "odds"]
+    for leg in result["legs"]:
+        leg["reviewed"] = True
+    resolved = {"event", "selection", "odds", "ticket_structure", "market_details"}
     result["review_needed_fields"] = [
         field for field in result.get("review_needed_fields") or [] if field not in resolved
     ]
@@ -2639,7 +2645,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 result, source, message_id, parse_blocks, item["ocr_alternates"]
             )
             _apply_vplus_reviewed_ticket(result, message_id)
-            _apply_vplus_reviewed_single(result, message_id)
+            _apply_vplus_reviewed_single(
+                result, message_id, list(item["blocks"].keys())
+            )
             _apply_vplus_accepted_single(result, parse_blocks)
         if is_faktor_article_singles:
             _apply_faktor_caption_pick(result, item["texts"])
@@ -4359,6 +4367,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                             f"Пост Telegram №{source_id} | {date_label} | {source_url} | "
                             f"{event} | {leg['selection']} | {leg['odds']}"
                         )
+                        if source_id == 28259:
+                            line += " | сверено по купону"
+                        elif source_id == 28334:
+                            line += " | рынок по купону; подпись автора — опечатка"
                         stake = leg.get("stake") if leg.get("stake") is not None else item.get("stake")
                         if stake is not None:
                             line += f" | сумма ставки: {stake} ₽"
