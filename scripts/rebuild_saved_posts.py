@@ -1452,7 +1452,8 @@ def _strip_panagea_units(text: str) -> str:
 
 def _clean_panagea_result(
     result: dict, source_texts: list[str] | None = None, unit_markers: list[str] | None = None,
-    unit_corrections: list[dict] | None = None, source_message_id: int | None = None
+    unit_corrections: list[dict] | None = None, source_message_id: int | None = None,
+    unit_value_rub: str | int | float | None = None
 ) -> None:
     """Preserve explicit Panagea unit counts and normalize pick fields."""
     commentary_event = re.compile(
@@ -1538,6 +1539,17 @@ def _clean_panagea_result(
                 "corrected_from": f"{original_units}{marker if unit_match else ''}",
                 "correction_note": str(correction.get("note") or "User-confirmed unit correction"),
             }
+        if leg.get("units") is not None and unit_value_rub is not None:
+            unit_value = Decimal(str(unit_value_rub))
+            calculated = Decimal(str(leg["units"])) * unit_value
+            leg["unit_value_rub"] = format(unit_value, "f")
+            leg["stake_from_units_rub"] = format(calculated, "f")
+            reported = leg.get("reported_amount_rub")
+            if reported is not None and Decimal(str(reported)) != calculated:
+                leg["unit_amount_conflict"] = True
+                leg.setdefault("warnings", []).append(
+                    "reported RUB amount differs from confirmed unit conversion"
+                )
         if event and commentary_event.search(event):
             leg["event"] = None
             (leg.get("evidence") or {}).pop("event", None)
@@ -2566,7 +2578,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if is_panagea:
             _clean_panagea_result(
                 result, item["texts"], channel_rule.get("unit_markers"),
-                channel_rule.get("unit_corrections"), message_id
+                channel_rule.get("unit_corrections"), message_id,
+                channel_rule.get("unit_value_rub")
             )
 
         result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
@@ -3774,20 +3787,40 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 units_text = ""
                 if leg.get("units") is not None:
                     units_text = f" | {leg['units']}{leg.get('unit_marker') or 'u'}"
-                if leg.get("reported_amount_rub") is not None:
-                    amount = Decimal(str(leg["reported_amount_rub"]))
+                if leg.get("stake_from_units_rub") is not None:
+                    amount = Decimal(str(leg["stake_from_units_rub"]))
                     if amount == amount.to_integral():
                         amount_text = f"{int(amount):,}".replace(",", " ")
                     else:
                         amount_text = format(amount, "f").replace(".", ",")
-                    units_text += f" | сумма по посту: {amount_text} RUB"
+                    units_text += f" | расчёт: {amount_text} RUB"
+                if leg.get("reported_amount_rub") is not None:
+                    reported = Decimal(str(leg["reported_amount_rub"]))
+                    if reported == reported.to_integral():
+                        reported_text = f"{int(reported):,}".replace(",", " ")
+                    else:
+                        reported_text = format(reported, "f").replace(".", ",")
+                    units_text += f" | в посте: {reported_text} RUB"
                 export_lines.append(
                     f"{source} | «{event}» • {selection} • [{odds}]"
                     f"{units_text} | {status_text}"
                 )
+        unit_value = Decimal(str(channel_rule.get("unit_value_rub") or 0))
+        converted_total = sum(
+            (Decimal(str(leg.get("stake_from_units_rub") or "0"))
+             for item in bets for leg in item.get("legs") or []),
+            Decimal("0"),
+        )
+        reported_total = sum(
+            (Decimal(str(leg.get("reported_amount_rub") or "0"))
+             for item in bets for leg in item.get("legs") or []),
+            Decimal("0"),
+        )
         header = (
-            "Юниты и суммы перенесены из постов без пересчёта. "
-            "Учётный номинал юнита ожидает подтверждения."
+            f"Учётный курс подтверждён: 1u = {format(unit_value, 'f')} RUB. "
+            f"Сумма по юнитам: {format(converted_total, ',.0f').replace(',', ' ')} RUB. "
+            f"Сумма, указанная в постах: {format(reported_total, ',.0f').replace(',', ' ')} RUB. "
+            "В расхождениях применён подтверждённый курс; суммы из постов приведены отдельно."
         )
         export_path = output.with_name("PANAGEA_BETS.txt")
         export_path.write_text(
