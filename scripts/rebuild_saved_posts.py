@@ -1561,6 +1561,136 @@ def _vplus_coupon_odds_from_ocr(item: dict) -> set[str]:
     return totals
 
 
+def _extract_vplus_layout_legs(ocr_text: str, media_sha: str | None) -> list[dict] | None:
+    """Read ordered Melbet ticket cards and prices when OCR provides their layout."""
+    header = re.search(r"(?i)\bэкспресс\s*\(\s*(\d+)\s*\)", ocr_text)
+    expected = int(header.group(1)) if header else (
+        1 if re.search(r"(?i)\bодиночный\b", ocr_text) else None
+    )
+    if expected is None:
+        return None
+
+    lines = str(ocr_text).splitlines()
+    bonus_index = next(
+        (i for i, line in enumerate(lines)
+         if re.search(r"(?i)экспресс\s+бонус|^\s*x\s*1[.,]0\d", line)),
+        len(lines),
+    )
+    event_pattern = re.compile(
+        r"(?i)(?<!\w)(?P<home>.+?)\s+(?:vs|v\$|у\$|в\$|уз)\s+(?P<away>.+)$"
+    )
+    events = []
+    for index, line in enumerate(lines[:bonus_index]):
+        raw = line.strip()
+        if not raw:
+            continue
+        match = event_pattern.search(raw)
+        if not match:
+            continue
+        home, away = match.group("home").strip(), match.group("away").strip()
+        home = re.sub(r"^[#&%$*+~<>|]+\s*", "", home)
+        home = re.sub(r"^\d{1,2}[#&%$*+~<>|]*\s+", "", home)
+        away = re.sub(r"^[#&%$*+~<>|]+\s*", "", away)
+        away = re.sub(r"\s+\d{1,2}[#&%$*+~<>|]*\s*$", "", away)
+        date_time = re.search(r"\s+\d{1,2}\.\d{1,2}\.\d{2}(?:\s+\d{1,2}:\d{2})?.*$", away)
+        if date_time:
+            away = away[:date_time.start()].strip()
+        home, away = home.strip(" -–—|"), away.strip(" -–—|")
+        if not home or not away:
+            continue
+        events.append({"line_index": index, "event": f"{home} - {away}"})
+
+    if len(events) != expected:
+        return None
+
+    parsed = []
+    missing_price_indices = []
+    for index, event in enumerate(events):
+        end = events[index + 1]["line_index"] if index + 1 < len(events) else bonus_index
+        segment = lines[event["line_index"] + 1:end]
+        marker_index = next(
+            (i for i, line in enumerate(segment)
+             if re.search(r"(?i)\bо?\s*в\s*игре\b|\bо\s*вигре\b", line)),
+            len(segment),
+        )
+        segment = segment[:marker_index]
+        market_lines = []
+        inline_odds = None
+        for line in segment:
+            value = line.strip()
+            if not value or re.search(r"(?i)\b\d{1,2}\.\d{1,2}\.\d{2}\b", value):
+                continue
+            value = re.sub(r"^[#&%$*+~<>|]+\s*", "", value)
+            value = value.strip(" <>|")
+            if not re.search(r"[A-Za-zА-Яа-яЁё]", value):
+                continue
+            price = re.search(r"(?<![\d.,])(?P<odds>\d{1,2}(?:[.,]\d{1,3}))\s*$", value)
+            if price:
+                candidate = price.group("odds").replace(",", ".")
+                try:
+                    numeric = Decimal(candidate)
+                except InvalidOperation:
+                    numeric = Decimal("0")
+                if Decimal("1.01") <= numeric <= Decimal("100"):
+                    inline_odds = candidate
+                    value = value[:price.start()].rstrip()
+            if value:
+                market_lines.append(value)
+        selection = " ".join(market_lines).strip()
+        if not selection:
+            return None
+        parsed.append({
+            "event": event["event"],
+            "selection": selection,
+            "odds": inline_odds,
+            "event_line_index": event["line_index"] + 1,
+        })
+        if inline_odds is None:
+            missing_price_indices.append(index)
+
+    detached_odds = []
+    for line in lines[:bonus_index]:
+        match = re.fullmatch(r"\s*(\d{1,2}(?:[.,]\d{1,3})?)\s*", line)
+        if not match:
+            continue
+        value = match.group(1).replace(",", ".")
+        try:
+            numeric = Decimal(value)
+        except InvalidOperation:
+            continue
+        if Decimal("1.01") <= numeric <= Decimal("100"):
+            detached_odds.append(value)
+    if missing_price_indices:
+        if len(detached_odds) != len(missing_price_indices):
+            return None
+        for index, odds in zip(missing_price_indices, detached_odds):
+            parsed[index]["odds"] = odds
+
+    legs = []
+    for number, item in enumerate(parsed, 1):
+        evidence = {
+            "source": "vplus_ticket_layout_ocr",
+            "media_sha": media_sha,
+            "text": item["selection"],
+            "line_index": item["event_line_index"],
+        }
+        legs.append({
+            "event": item["event"],
+            "selection": item["selection"],
+            "market": item["selection"],
+            "odds": item["odds"],
+            "reported_status": None,
+            "leg_number": number,
+            "evidence": {
+                "event": {**evidence, "text": item["event"]},
+                "selection": evidence,
+                "odds": {**evidence, "text": item["odds"], "raw": item["odds"]},
+            },
+            "warnings": [],
+        })
+    return legs
+
+
 def _apply_vplus_exact_ocr_ticket(
     result: dict, source: str, message_id: int, blocks: list[dict],
     alternates: dict[str, list[str]],
@@ -1572,6 +1702,9 @@ def _apply_vplus_exact_ocr_ticket(
         texts = [str(block.get("text") or "")]
         texts.extend(str(value) for value in alternates.get(digest, []) if value)
         for ocr_text in texts:
+            layout_legs = _extract_vplus_layout_legs(ocr_text, digest or None)
+            if layout_legs:
+                candidates.append((1000 + len(layout_legs), layout_legs))
             header = re.search(r"(?i)\bэкспресс\s*\(\s*(\d+)\s*\)", ocr_text)
             if header:
                 expected = int(header.group(1))
