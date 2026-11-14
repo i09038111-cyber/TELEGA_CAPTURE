@@ -4264,12 +4264,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     product_label = format(leg_product.quantize(Decimal("0.0001")), "f")
                 except (InvalidOperation, ValueError, TypeError, KeyError):
                     product_label = "не рассчитан"
-                image_text = "\\n".join(
+                image_text = "\n".join(
                     str(image.get("ocr_text") or "")
                     for image in item.get("source_images") or []
                 )
                 bonus_match = re.search(
-                    r"(?i)экспресс\\s+бонус\\s*[xх×]?\\s*(1[.,]0\\d+)",
+                    r"(?i)экспресс\s+бонус\s*[xх×]?\s*(1[.,]0\d+)",
                     image_text,
                 )
                 bonus_label = bonus_match.group(1).replace(",", ".") if bonus_match else None
@@ -4320,7 +4320,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         raw_date = str(item.get("source_post_date") or "")[:10]
                         date_label = (
                             f"{raw_date[8:10]}.{raw_date[5:7]}.{raw_date[:4]}"
-                            if re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", raw_date)
+                            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_date)
                             else "дата не указана"
                         )
                         line = (
@@ -4344,10 +4344,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         ]
         sections = []
         if single_lines:
-            sections.append("ОДИНАРЫ\\n\\n" + "\\n\\n".join(single_lines))
+            sections.append("ОДИНАРЫ\n\n" + "\n\n".join(single_lines))
         if express_blocks:
-            sections.append("ЭКСПРЕССЫ\\n\\n" + "\\n\\n".join(express_blocks))
-        sections.append("СВЕРИТЬ С ИСТОЧНИКОМ\\n\\n" + "\\n".join(review_lines))
+            sections.append("ЭКСПРЕССЫ\n\n" + "\n\n".join(express_blocks))
+        sections.append("СВЕРИТЬ С ИСТОЧНИКОМ\n\n" + "\n".join(review_lines))
         output.with_name("VPLYUSE_ALEXPIGAREV_PICKS.txt").write_text(
             "\n\n".join(sections) + ("\n" if sections else ""),
             encoding="utf-8",
