@@ -1546,15 +1546,21 @@ def _apply_vplus_stake_from_ocr(result: dict, blocks: list[dict]) -> None:
 
 
 def _vplus_coupon_odds_from_ocr(item: dict) -> set[str]:
-    """Return explicit coupon-total coefficients after the bonus multiplier."""
+    """Return the bookmaker's displayed pre-bonus coupon coefficient."""
     totals = set()
     for image in item.get("source_images") or []:
         lines = str(image.get("ocr_text") or "").splitlines()
-        for index, line in enumerate(lines):
-            if not re.search(r"(?i)\bx\s*1[.,]0\d\b", line):
-                continue
-            for candidate in lines[index + 1:index + 4]:
-                match = re.fullmatch(r"\s*(\d+[.,]\d{1,3})\s*", candidate)
+        bonus_indexes = [
+            index for index, line in enumerate(lines)
+            if re.search(r"(?i)\bx\s*1[.,]0\d\b", line)
+        ]
+        for index in bonus_indexes:
+            for candidate in lines[index + 1:index + 6]:
+                labeled = re.search(
+                    r"(?i)(?:итоговый\s+)?коэффициент\s*[:：-]?\s*(\d+[.,]\d{1,3})",
+                    candidate,
+                )
+                match = labeled or re.fullmatch(r"\s*(\d+[.,]\d{1,3})\s*", candidate)
                 if match:
                     totals.add(match.group(1).replace(",", "."))
                     break
@@ -4268,10 +4274,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     str(image.get("ocr_text") or "")
                     for image in item.get("source_images") or []
                 )
-                bonus_match = re.search(
-                    r"(?i)экспресс\s+бонус\s*[xх×]?\s*(1[.,]0\d+)",
-                    image_text,
-                )
+                bonus_match = re.search(r"(?i)\bx\s*1[.,]0\d\b", image_text)
                 bonus_label = bonus_match.group(1).replace(",", ".") if bonus_match else None
                 coupon_odds = _vplus_coupon_odds_from_ocr(item)
                 coupon_odds_label = sorted(coupon_odds)[0] if len(coupon_odds) == 1 else None
