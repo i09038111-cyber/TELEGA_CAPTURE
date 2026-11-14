@@ -1439,8 +1439,8 @@ def _vplus_amount_from_ocr(blocks: list[dict]) -> tuple[str, dict] | None:
         r"(?<![\d.,])(?P<amount>\d{1,3}(?:[ \u00a0]\d{3})+|\d{3,6})(?:2)?(?![\d.,])"
     )
 
-    def clean_amount(match: re.Match) -> str:
-        return re.sub(r"[ \u00a0]", "", match.group("amount"))
+    def clean_amount(raw: str) -> str:
+        return re.sub(r"[ \u00a0]", "", str(raw))
 
     for block in blocks:
         text = str(block.get("text") or "")
@@ -1453,7 +1453,7 @@ def _vplus_amount_from_ocr(blocks: list[dict]) -> tuple[str, dict] | None:
             inline = grouped_number.search(line[label.end():])
             if inline:
                 raw = inline.group("amount").strip()
-                return clean_amount(inline), {
+                return clean_amount(inline.group("amount")), {
                     "source": "vplus_ocr_stake_label",
                     "media_sha": block.get("media_sha"),
                     "line_index": index + 1,
@@ -1475,7 +1475,7 @@ def _vplus_amount_from_ocr(blocks: list[dict]) -> tuple[str, dict] | None:
                     amount_match = grouped_number.search(value)
                     if amount_match:
                         raw = amount_match.group("amount").strip()
-                        return clean_amount(amount_match), {
+                        return clean_amount(amount_match.group("amount")), {
                             "source": "vplus_ocr_stake_label",
                             "media_sha": block.get("media_sha"),
                             "line_index": value_index + 1,
