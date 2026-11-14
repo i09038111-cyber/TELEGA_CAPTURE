@@ -3857,8 +3857,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     f"ЭКСПРЕСС {express_number} | пост Telegram №{source_id} — "
                     f"общий коэффициент купона: {total_odds}{stake_suffix}{incomplete_note}"
                 )
-                body = "\\n".join(formatted_legs) if formatted_legs else "Плечи не распознаны; сверить по изображению."
-                express_blocks.append(header + "\\n\\n" + body)
+                body = "\n".join(formatted_legs) if formatted_legs else "Плечи не распознаны; сверить по изображению."
+                express_blocks.append(header + "\n\n" + body)
             else:
                 for leg in legs:
                     if leg.get("event") and leg.get("selection") and leg.get("odds"):
