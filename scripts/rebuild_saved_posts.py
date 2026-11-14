@@ -1703,9 +1703,10 @@ def _apply_vplus_exact_ocr_ticket(
         texts.extend(str(value) for value in alternates.get(digest, []) if value)
         for ocr_text in texts:
             layout_legs = _extract_vplus_layout_legs(ocr_text, digest or None)
-            if layout_legs:
-                candidates.append((1000 + len(layout_legs), layout_legs))
             header = re.search(r"(?i)\bэкспресс\s*\(\s*(\d+)\s*\)", ocr_text)
+            image_structure = "express" if header else "single"
+            if layout_legs:
+                candidates.append((1000 + len(layout_legs), layout_legs, image_structure))
             if header:
                 expected = int(header.group(1))
             elif re.search(r"(?i)\bодиночный\b", ocr_text):
@@ -1736,9 +1737,12 @@ def _apply_vplus_exact_ocr_ticket(
                     for field in ("event", "selection", "odds")
                     if ((leg.get("evidence") or {}).get(field) or {}).get("source") == "ocr"
                 )
-                candidates.append((score, legs))
+                candidates.append((score, legs, image_structure))
     if candidates:
-        result["legs"] = max(candidates, key=lambda candidate: candidate[0])[1]
+        _, selected_legs, selected_structure = max(candidates, key=lambda candidate: candidate[0])
+        result["legs"] = selected_legs
+        result["ticket_structure"] = selected_structure
+        result["ticket_structure_evidence"] = "Explicit Melbet OCR ticket header"
 
 
 def _strip_panagea_units(text: str) -> str:
@@ -4039,7 +4043,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     if not (leg.get("event") and leg.get("selection") and leg.get("odds")):
                         continue
                     odds_source = ((leg.get("evidence") or {}).get("odds") or {}).get("source")
-                    if odds_source not in {"ocr", "consensus_sparse_ocr"}:
+                    if odds_source not in {"ocr", "consensus_sparse_ocr", "vplus_ticket_layout_ocr"}:
                         continue
                     coupon_odds = _vplus_coupon_odds_from_ocr(item)
                     if str(leg.get("odds")).replace(",", ".") in coupon_odds:
