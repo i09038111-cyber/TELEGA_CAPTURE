@@ -1561,6 +1561,53 @@ def _vplus_coupon_odds_from_ocr(item: dict) -> set[str]:
     return totals
 
 
+def _apply_vplus_exact_ocr_ticket(
+    result: dict, source: str, message_id: int, blocks: list[dict],
+    alternates: dict[str, list[str]],
+) -> None:
+    """Use an OCR-only parse only when it yields the ticket's declared leg count."""
+    candidates = []
+    for block in blocks:
+        digest = str(block.get("media_sha") or "")
+        texts = [str(block.get("text") or "")]
+        texts.extend(str(value) for value in alternates.get(digest, []) if value)
+        for ocr_text in texts:
+            header = re.search(r"(?i)\bэкспресс\s*\(\s*(\d+)\s*\)", ocr_text)
+            if header:
+                expected = int(header.group(1))
+            elif re.search(r"(?i)\bодиночный\b", ocr_text):
+                expected = 1
+            else:
+                continue
+            image_block = {**block, "text": ocr_text}
+            parsed = parse_message(
+                {"id": message_id, "message": ""},
+                source_chat_id=source,
+                ocr_blocks=[image_block],
+            )
+            coupon_totals = _vplus_coupon_odds_from_ocr(
+                {"source_images": [{"ocr_text": ocr_text}]}
+            )
+            legs = []
+            for leg in parsed.get("legs") or []:
+                if not (leg.get("event") and leg.get("selection") and leg.get("odds")):
+                    continue
+                odds = str(leg["odds"]).replace(",", ".")
+                odds_source = ((leg.get("evidence") or {}).get("odds") or {}).get("source")
+                if odds_source not in {"ocr", "consensus_sparse_ocr"} or odds in coupon_totals:
+                    continue
+                legs.append(leg)
+            if len(legs) == expected:
+                score = sum(
+                    1 for leg in legs
+                    for field in ("event", "selection", "odds")
+                    if ((leg.get("evidence") or {}).get(field) or {}).get("source") == "ocr"
+                )
+                candidates.append((score, legs))
+    if candidates:
+        result["legs"] = max(candidates, key=lambda candidate: candidate[0])[1]
+
+
 def _strip_panagea_units(text: str) -> str:
     # Units are formatting noise; remove the whole bracketed marker without
     # interpreting or converting it into a stake.
@@ -2241,6 +2288,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         )
         if is_vplus:
             _apply_vplus_stake_from_ocr(result, parse_blocks)
+            _apply_vplus_exact_ocr_ticket(
+                result, source, message_id, parse_blocks, item["ocr_alternates"]
+            )
         if is_faktor_article_singles:
             _apply_faktor_caption_pick(result, item["texts"])
         if parser_profile == "family_room_results":
