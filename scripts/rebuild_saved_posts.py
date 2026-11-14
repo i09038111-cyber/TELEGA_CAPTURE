@@ -4274,7 +4274,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     str(image.get("ocr_text") or "")
                     for image in item.get("source_images") or []
                 )
-                bonus_match = re.search(r"(?i)\bx\s*1[.,]0\d\b", image_text)
+                bonus_match = re.search(r"(?i)\bx\s*(1[.,]0\d)\b", image_text)
                 bonus_label = bonus_match.group(1).replace(",", ".") if bonus_match else None
                 coupon_odds = _vplus_coupon_odds_from_ocr(item)
                 coupon_odds_label = sorted(coupon_odds)[0] if len(coupon_odds) == 1 else None
