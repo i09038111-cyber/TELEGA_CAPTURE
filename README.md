@@ -324,3 +324,8 @@ GitHub Actions автоматически запускает этот набор
 ## Категории источников
 
 `source_categories.json` ведёт отдельный реестр подтверждённо закрытых каналов. Их архивы хранятся отдельно под `data/closed/<source>_<since>` и собираются только с Telegram-аккаунта, у которого есть доступ. Файлы сессий и секреты API в репозиторий не добавляются. Реестр доступа не подменяет индивидуальные правила извлечения: профиль нового канала создаётся после проверки его постов.
+
+
+## Excluded channels
+
+The user exclusion flag in `channel_rules.json` prevents matching channels from being collected or parsed through the regular sync, Saved Messages, archive, and review entry points. Do not bypass the flag by calling a lower-level workflow.
