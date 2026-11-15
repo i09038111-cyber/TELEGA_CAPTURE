@@ -1312,6 +1312,7 @@ def parse_message(
 
     record_type = _classify(all_text, legs)
     parovoz_profile = parser_profile == "parovoz_podzemskiy"
+    bigwta_profile = parser_profile == "bigwta"
     if parovoz_profile:
         fields["stake"] = None
         fields["possible_payout"] = None
@@ -1355,6 +1356,24 @@ def parse_message(
         and all(status == leg_statuses[0] for status in leg_statuses)
         else "unknown"
     )
+    if bigwta_profile:
+        # BIG WTA often appends emoji to a pre-match tip; outcomes must come
+        # only from a separately reviewed recap, never from that footer.
+        fields["stake"] = None
+        fields["possible_payout"] = None
+        fields.get("evidence", {}).pop("stake", None)
+        fields.get("evidence", {}).pop("possible_payout", None)
+        fields.get("evidence", {}).pop("stake_payout_arrow", None)
+        for leg in legs:
+            leg["stake"] = None
+            leg["possible_payout"] = None
+            leg["reported_status"] = "unknown"
+            leg["reported_status_marker"] = None
+            (leg.get("evidence") or {}).pop("stake", None)
+            (leg.get("evidence") or {}).pop("possible_payout", None)
+            (leg.get("evidence") or {}).pop("status", None)
+        message_status = "unknown"
+        reported_outcomes = []
     if parovoz_profile and message_status == "unknown":
         message_status = None
     result = {
