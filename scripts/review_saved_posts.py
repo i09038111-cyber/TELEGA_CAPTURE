@@ -306,6 +306,9 @@ async def collect(config_path: Path, output: Path, source: str,
                  baseline_signatures: dict[int, tuple[str, tuple[str, ...]]] | None = None,
                  session_override: Path | None = None
                  ) -> tuple[list[dict], Path]:
+    channel_rule = get_channel_rule(source)
+    if channel_rule.get("excluded_from_processing"):
+        raise RuntimeError(f"Channel is excluded from collection and review: {source}")
     if not os.environ.get("TELEGRAM_API_ID") or not os.environ.get("TELEGRAM_API_HASH"):
         raise RuntimeError("TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы в этом окне Termux")
     config = Config.read(config_path.expanduser())
@@ -333,7 +336,6 @@ async def collect(config_path: Path, output: Path, source: str,
                     "Account2-сессия не подтвердила @Ilya0591984; "
                     "сбор остановлен (username=" + (username or "нет") + ")"
                 )
-        channel_rule = get_channel_rule(source)
         target = await resolve_source(client, source, channel_rule)
         target_id = utils.get_peer_id(target)
         source_username = str(getattr(target, "username", None) or (f"c/{target.id}" if getattr(target, "id", None) else source.lstrip("@")))
@@ -1650,6 +1652,8 @@ def main() -> int:
     parser.add_argument("--baseline-posts", type=Path,
                         help="saved_posts.json прежнего сбора; автоматически отсекает уже сохранённые сообщения")
     args = parser.parse_args()
+    if get_channel_rule(args.source).get("excluded_from_processing"):
+        parser.error(f"Channel is excluded from collection and review: {args.source}")
     output = args.output.expanduser().resolve()
     parsed_path = args.parsed.expanduser().resolve() if args.parsed else output / "rebuilt.jsonl"
     baseline_signatures: dict[int, tuple[str, tuple[str, ...]]] = {}
