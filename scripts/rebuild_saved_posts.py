@@ -96,6 +96,101 @@ def _explicit_market_period(leg: dict) -> str | None:
             return label
     return None
 
+def _expand_explicit_express_singles(
+    results: list[dict], grouped: dict[int, dict], channel_rule: dict
+) -> list[dict]:
+    """Keep a parlay and the singles explicitly recommended in its caption."""
+    singles_instruction = re.compile(
+        r"(?im)^\s*(?:[«\"])?(?:[оа]р?динарами\b|по\s+фл[эе]ту\s+каждое\s+событие\b)"
+        r"|\b(?:играем|играть|бер[её]м|брать|ставим|ставить|можете\s+забрать)"
+        r"\s+(?:также\s+|и\s+)?[оа]р?динарами\b"
+    )
+    aggregate_markers = re.compile(r"^\s*((?:[✅❌]\ufe0f?\s*)+)(?:$|\+)")
+    configured_phrases = [
+        str(phrase).casefold()
+        for phrase in (channel_rule.get("express_single_override") or {}).get("trigger_phrases", [])
+        if phrase
+    ]
+
+    def leg_key(leg: dict) -> tuple[str, ...]:
+        return tuple(norm(leg.get(field)) for field in ("event", "selection", "odds"))
+
+    existing_singles: dict[int, set[tuple[str, ...]]] = defaultdict(set)
+    for item in results:
+        if item.get("ticket_structure") == "single" and len(item.get("legs") or []) == 1:
+            existing_singles[item.get("source_message_id")].add(leg_key(item["legs"][0]))
+
+    expanded = []
+    for parent in results:
+        expanded.append(parent)
+        legs = parent.get("legs") or []
+        if (parent.get("ticket_structure") != "express" or len(legs) < 2
+                or parent.get("exclude_from_bet_output")):
+            continue
+        if any(not leg.get("event") or not leg.get("selection") for leg in legs):
+            continue
+        message_id = parent.get("source_message_id")
+        caption = "\n".join((grouped.get(message_id) or {}).get("texts") or [])
+        if re.search(r"(?i)\bне\s+(?:\w+\s+){0,2}[оа]р?динарами\b", caption):
+            continue
+        if not (singles_instruction.search(caption)
+                or any(phrase in caption.casefold() for phrase in configured_phrases)):
+            continue
+
+        # A count-matched standalone sequence can settle the parent as LOSS
+        # without identifying any individual losing leg.
+        summaries = []
+        for line in caption.splitlines():
+            match = aggregate_markers.match(line)
+            if match:
+                markers = re.findall(r"[✅❌]", match[1])
+                if len(markers) == len(legs):
+                    summaries.append(markers)
+        if len(summaries) == 1:
+            markers = summaries[0]
+            parent["author_leg_status_counts"] = {
+                "WIN": markers.count("✅"), "LOSS": markers.count("❌")
+            }
+            if "❌" in markers and parent.get("reported_status") in (None, "", "unknown"):
+                parent["reported_status"] = "LOSS"
+                parent["reported_status_marker"] = "❌"
+                parent.setdefault("evidence", {})["reported_status"] = {
+                    "source": "author_aggregate_leg_markers",
+                    "source_message_id": message_id,
+                    "text": "".join(markers),
+                }
+
+        # Profiles with their own child export keep that representation.
+        if parent.get("express_leg_singles") or channel_rule.get("express_legs_as_singles"):
+            continue
+        for index, leg in enumerate(legs, 1):
+            key = leg_key(leg)
+            if key in existing_singles[message_id]:
+                continue
+            child_leg = {field: leg.get(field) for field in (
+                "event", "market", "selection", "odds", "participant", "competition",
+                "live", "match_date", "market_period"
+            )}
+            child_leg["leg_number"] = index
+            child_leg["reported_status"] = None
+            expanded.append({
+                **{field: parent.get(field) for field in (
+                    "source_chat_id", "source_message_id", "source_revision_id",
+                    "source_message_url", "source_post_date", "source_label", "channel_rule_profile"
+                )},
+                "record_type": "tip_card",
+                "ticket_structure": "single",
+                "origin": "express_leg_single",
+                "parent_source_message_id": message_id,
+                "leg_number": index,
+                "legs": [child_leg],
+                "reported_status": None,
+                "review_needed_fields": ["reported_status"],
+            })
+            existing_singles[message_id].add(key)
+    return expanded
+
+
 def _apply_solovyev_reviewed_examples(results: list[dict], examples_path: str | None) -> tuple[list[dict], int]:
     """Apply exact, fully reviewed Solovyev records by Telegram message ID."""
     if not examples_path:
@@ -3661,6 +3756,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         results, solovyev_examples_applied = _apply_solovyev_reviewed_examples(
             results, channel_rule.get("training_examples")
         )
+
+    results = _expand_explicit_express_singles(results, grouped, channel_rule)
 
     # Rebuild express-leg singles after aliases and linked updates so both views use the same final leg objects.
     if (is_na_step_ahead or is_lucky_bets or is_masterdraw) and channel_rule.get("express_legs_as_singles"):
