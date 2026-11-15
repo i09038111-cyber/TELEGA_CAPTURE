@@ -23,23 +23,31 @@ def emit(value):
 
 
 async def online(args, config, store):
-    # Import only for online commands; local checks and tests need no dependency.
-    from telethon import TelegramClient, utils
-    api_id = os.environ.get("TELEGRAM_API_ID")
-    api_hash = os.environ.get("TELEGRAM_API_HASH")
-    if args.command != "login":
-        selected_sources = [
+    # Omit excluded channels from multi-source sync without blocking other sources.
+    if args.command == "login":
+        allowed_sources = []
+    else:
+        candidates = [
             source for source in config.sources
             if args.command != "audit" or str(source) == args.source
         ]
         excluded_sources = [
-            str(source) for source in selected_sources
+            source for source in candidates
             if get_channel_rule(source).get("excluded_from_processing")
         ]
-        if excluded_sources:
-            raise ValueError(
-                "Source(s) excluded from collection/audit: " + ", ".join(excluded_sources)
-            )
+        if args.command == "audit" and excluded_sources:
+            raise ValueError(f"Source is excluded from audit: {args.source}")
+        for source in excluded_sources:
+            emit({"source": str(source), "skipped": "excluded_from_processing"})
+        allowed_sources = [
+            source for source in candidates if source not in excluded_sources
+        ]
+        if not allowed_sources:
+            return
+    # Import only for online commands; local checks and tests need no dependency.
+    from telethon import TelegramClient, utils
+    api_id = os.environ.get("TELEGRAM_API_ID")
+    api_hash = os.environ.get("TELEGRAM_API_HASH")
     if not api_id or not api_hash:
         raise ValueError("Set TELEGRAM_API_ID and TELEGRAM_API_HASH locally; never send them to chat")
     config.session.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -55,9 +63,7 @@ async def online(args, config, store):
         if not await client.is_user_authorized():
             raise ValueError("Local session is not authorized. Run telega-capture login in Termux")
         collector = Collector(client, store, config.since)
-        for source in config.sources:
-            if args.command == "audit" and str(source) != args.source:
-                continue
+        for source in allowed_sources:
             entity = await client.get_entity(source)
             chat_id = utils.get_peer_id(entity)
             store.source(chat_id, str(source))
