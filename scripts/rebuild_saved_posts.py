@@ -2526,11 +2526,13 @@ def _apply_faktor_reviewed_examples(results: list[dict], grouped: dict[int, dict
 def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             corrections_path: Path | list[Path] | None, source: str,
             review_state_path: Path | None = None) -> dict:
+    channel_rule = get_channel_rule(source)
+    if channel_rule.get("excluded_from_processing"):
+        raise ValueError(f"Channel is excluded from parsing and review: {source}")
     posts = json.loads(posts_path.read_text(encoding="utf-8"))
     if not isinstance(posts, list):
         raise ValueError("saved_posts.json must contain a list")
 
-    channel_rule = get_channel_rule(source)
     parser_profile = str(channel_rule.get("parser_profile") or "")
     is_family_room_results = parser_profile == "family_room_results"
     is_remaining_favorites_profile = parser_profile in {
