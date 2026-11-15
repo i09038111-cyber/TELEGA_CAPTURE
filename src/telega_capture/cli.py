@@ -14,6 +14,7 @@ from hashlib import sha256
 from .collector import Collector
 from .config import Config
 from .store import Store
+from .channel_rules import get_channel_rule
 from .parser import parse_message
 
 
@@ -26,6 +27,19 @@ async def online(args, config, store):
     from telethon import TelegramClient, utils
     api_id = os.environ.get("TELEGRAM_API_ID")
     api_hash = os.environ.get("TELEGRAM_API_HASH")
+    if args.command != "login":
+        selected_sources = [
+            source for source in config.sources
+            if args.command != "audit" or str(source) == args.source
+        ]
+        excluded_sources = [
+            str(source) for source in selected_sources
+            if get_channel_rule(source).get("excluded_from_processing")
+        ]
+        if excluded_sources:
+            raise ValueError(
+                "Source(s) excluded from collection/audit: " + ", ".join(excluded_sources)
+            )
     if not api_id or not api_hash:
         raise ValueError("Set TELEGRAM_API_ID and TELEGRAM_API_HASH locally; never send them to chat")
     config.session.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -288,6 +302,9 @@ def parse_archive(args):
         if source_row is None:
             raise ValueError(f"Unknown chat ID {args.chat_id}")
         source_label = source_row["label"].lstrip("@").casefold()
+        channel_rule = get_channel_rule(source_row["label"] or args.chat_id)
+        if channel_rule.get("excluded_from_processing"):
+            raise ValueError(f"Source is excluded from archive parsing: {source_row['label']}")
         parsed_bets = []
         outcome_recaps = []
         for row in rows:
