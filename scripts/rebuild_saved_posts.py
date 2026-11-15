@@ -2537,7 +2537,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_family_room_results = parser_profile == "family_room_results"
     is_remaining_favorites_profile = parser_profile in {
         "ten_stavok_sport", "statist_nba", "family_room_results",
-        "parovoz_podzemskiy", "quickintent"
+        "parovoz_podzemskiy", "quickintent", "threewayhandikap"
     }
     is_vseprosport = parser_profile == "vseprosport"
     is_vplus = parser_profile == "vplus"
