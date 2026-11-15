@@ -1473,6 +1473,21 @@
       "ticket_policy": "Каждый блок «пари №» — отдельный одинар. Нумерация может начинаться заново на каждом событии.",
       "status_policy": "Учитывать только ✅ и ❌ на строке конкретного рынка. Другие эмодзи, счёт и профит не использовать для статуса.",
       "source_link_template": "https://t.me/dmfdp/{message_id}"
+    },
+    "lucky_bets_main": {
+      "source": "LUCKY BETS",
+      "aliases": [
+        "c/2146950193",
+        "-1002146950193"
+      ],
+      "peer_id": -1002146950193,
+      "parser_profile": "lucky_bets_main",
+      "result_mode": "full_bet_records",
+      "stake_required": false,
+      "training_examples": "training-examples/lucky_bets_main_2026-11-01_2026-11-08.jsonl",
+      "source_link_template": "https://t.me/c/2146950193/{message_id}",
+      "ticket_policy": "Сохранять купоны и их плечи. Комбинированный рынок в одном событии остаётся одинаром. Для экспресса брать указанный на купоне общий коэффициент.",
+      "status_policy": "Пари заключено, прогноз принят, в игре и реакции в тексте не являются итогом купона."
     }
   },
   "global_export_policy": {
