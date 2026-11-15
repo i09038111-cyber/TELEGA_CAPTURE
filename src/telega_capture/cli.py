@@ -337,7 +337,7 @@ def parse_archive(args):
                 result = json.loads(json.dumps(manual_override))
                 result["source_chat_id"] = row["chat_id"]
                 result["source_revision_id"] = row["id"]
-                result["channel_rule_profile"] = "parovoz_podzemskiy"
+                result["channel_rule_profile"] = manual_override.get("channel_rule_profile") or result.get("channel_rule_profile")
                 manual_singles = [
                     json.loads(json.dumps(item)) for item in reviewed_matches
                     if item.get("record_type") == "single"
@@ -387,7 +387,7 @@ def parse_archive(args):
                 for single in single_records:
                     single["source_chat_id"] = row["chat_id"]
                     single["source_revision_id"] = row["id"]
-                    single["channel_rule_profile"] = "parovoz_podzemskiy"
+                    single["channel_rule_profile"] = manual_override.get("channel_rule_profile") or result.get("channel_rule_profile")
                     single["source_label"] = source_row["label"]
                     single["source_message_date"] = row["message_date"]
                     single["source_message_url"] = result["source_message_url"]
