@@ -1217,6 +1217,22 @@ def parse_message(
     """
     body = _text(message.get("message")) or _text(message.get("text"))
     channel_rule = get_channel_rule(source_label or source_chat_id)
+    if channel_rule.get("excluded_from_processing"):
+        return {
+            "source_chat_id": source_chat_id,
+            "source_message_id": message.get("id"),
+            "source_revision_id": source_revision_id,
+            "channel_rule_profile": "excluded_from_processing",
+            "record_type": "excluded",
+            "legs": [],
+            "stake": None,
+            "possible_payout": None,
+            "total_odds": None,
+            "reported_status": "unknown",
+            "reported_outcomes": [],
+            "telegram_references": [],
+            "warnings": ["Source is excluded from collection, parsing, and review by project rule."],
+        }
     parser_profile = str(channel_rule.get("parser_profile") or "")
     telegram_references = _telegram_post_references(body)
     body_outcomes = parse_outcome_lines(body)
