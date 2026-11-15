@@ -132,3 +132,8 @@ Linked outcome evidence includes the recap post URL as well.
 ## BIG WTA profile
 
 For @bigwta, keep one accepted prediction card as one single unless the coupon visibly contains multiple ordered selections in one express. Preserve exact odds from the coupon when available. Do not export stake or possible payout. Terminal emoji in a pre-match prediction are observations only and never settle the bet; status remains unknown unless a separately reviewed recap establishes it. Recap/commentary posts are not new bets. `parse-archive --reviewed-json` accepts reviewed overrides with a channel-specific `channel_rule_profile`; recap-derived status evidence must be identified as review evidence and must not be represented as a marker on the original pre-match post.
+
+
+## User-excluded channels
+
+Channels marked with `excluded_from_processing: true` in `channel_rules.json` are blocked from MTProto sync/audit, Saved Messages collection, archive parsing, saved-post rebuilds, and direct message parsing. The exclusion is checked before collection or review. A channel can be returned to processing only by removing its exclusion rule after the user asks.
