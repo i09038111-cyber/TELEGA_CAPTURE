@@ -3757,6 +3757,31 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             results, channel_rule.get("training_examples")
         )
 
+    if parser_profile == "bmb_big":
+        change_pattern = re.compile(
+            r"(?<![\d.,])(\d+[.,]\d+)\s*(?:→|->|>)\s*(\d+[.,]\d+)(?![\d.,])"
+        )
+        for record in results:
+            legs = record.get("legs") or []
+            blocks = (grouped.get(record.get("source_message_id")) or {}).get("blocks") or {}
+            if record.get("ticket_structure") != "single" or len(legs) != 1 or len(blocks) != 1:
+                continue
+            text = str(next(iter(blocks.values())).get("text") or "")
+            changes = set(change_pattern.findall(text))
+            if len(changes) != 1:
+                continue
+            before, after = (value.replace(",", ".") for value in changes.pop())
+            leg = legs[0]
+            current = str(leg.get("odds") or "").replace(",", ".")
+            if current and current not in {before, after}:
+                continue
+            leg.update(odds=after, accepted_odds=after, alternate_odds=before,
+                       odds_before=before, odds_after=after)
+            record["review_needed_fields"] = [
+                field for field in record.get("review_needed_fields") or []
+                if field not in {"odds_acceptance", "odds"}
+            ]
+
     results = _expand_explicit_express_singles(results, grouped, channel_rule)
 
     # Rebuild express-leg singles after aliases and linked updates so both views use the same final leg objects.
