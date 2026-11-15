@@ -1361,6 +1361,37 @@
         "manual_review"
       ],
       "exclusion_reason": "Пользователь явно исключил канал из всех сборов и разборов вместе с @vpliuse."
+    },
+    "threewayhandikap": {
+      "source": "@threewayhandikap",
+      "aliases": [
+        "threewayhandikap",
+        "-1001544640764"
+      ],
+      "peer_id": -1001544640764,
+      "parser_profile": "threewayhandikap",
+      "result_mode": "status_odds_only_when_status_visible",
+      "fields": [
+        "source_message_id",
+        "event",
+        "market",
+        "selection",
+        "odds",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "ticket_structure": "independent_singles",
+      "ticket_policy": "One source post is one independent single. The caption selects the market/side and line; read event and accepted odds from the matching selection banner at the bottom of its bookmaker screenshot. Ignore unrelated adjacent market prices and live scoreboard values. Do not infer an outcome from the screenshot score.",
+      "status_markers": {
+        "✅": "WIN",
+        "❤️": "WIN",
+        "❌": "LOSS"
+      },
+      "status_policy": "Only explicit terminal ✅/❤️ or ❌ markers in the source caption are author-reported statuses. Do not derive status from score or bookmaker state.",
+      "stake_policy": "Do not capture stakes or possible payouts.",
+      "training_examples": "training-examples/threewayhandikap_2026-11-04_2026-11-05.jsonl",
+      "source_link_template": "https://t.me/threewayhandikap/{message_id}",
+      "rule_evidence": "Manually reviewed all 7 saved posts (#3257–#3264; #3260 is absent) and their attached bookmaker screenshots. Every post is one single. The caption identifies total or team yellow-card under market; the selected bottom coupon banner supplies the exact accepted odds. Explicit caption markers give 5 WIN and 2 LOSS. Screens show live halftime scores and those scores are not used to infer status."
     }
   },
   "global_export_policy": {
