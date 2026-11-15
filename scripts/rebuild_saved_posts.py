@@ -96,6 +96,48 @@ def _explicit_market_period(leg: dict) -> str | None:
             return label
     return None
 
+def _draw_master_singles(results: list[dict], grouped: dict[int, dict]) -> list[dict]:
+    """Read each numbered selection independently from the channel's post text."""
+    event_line = re.compile(r"^\W*(.+?)\s+vs\.?\s+(.+?)\W*$", re.I)
+    bet_block = re.compile(
+        r"(?im)^[ \t]*пари[ \t]*№[ \t]*(\d+)[ \t]*\n"
+        r"[ \t]*тайм/матч[ \t]*:[ \t]*([12XХ])\s*/\s*([12XХ])([^\n]*)\n"
+        r"[ \t]*кф[ \t]*\|[ \t]*(\d+[.,]\d+)\b"
+    )
+    output = []
+    for record in results:
+        message_id = record.get("source_message_id")
+        body = "\n".join((grouped.get(message_id) or {}).get("texts") or [])
+        events = [(line.start(), match.groups())
+                  for line in re.finditer(r"(?m)^.+$", body)
+                  if (match := event_line.fullmatch(line[0]))]
+        for index, match in enumerate(bet_block.finditer(body), 1):
+            teams = next((teams for offset, teams in reversed(events) if offset < match.start()), None)
+            if not teams:
+                continue
+            number, first, second, tail, odds = match.groups()
+            markers = set(re.findall(r"[❌✅]", tail))
+            status = {"✅": "WIN", "❌": "LOSS"}.get(next(iter(markers))) if len(markers) == 1 else None
+            selection = f"{first}/{second}".upper().replace("X", "Х")
+            output.append({
+                **{key: record.get(key) for key in (
+                    "source_chat_id", "source_message_id", "source_post_date", "source_label",
+                )},
+                "source_message_url": f"https://t.me/dmfdp/{message_id}",
+                "channel_rule_profile": "draw_master_dmfdp",
+                "record_type": "tip_card", "ticket_structure": "single",
+                "leg_number": index, "source_bet_number": int(number),
+                "reported_status": status,
+                "legs": [{
+                    "event": " — ".join(team.strip() for team in teams),
+                    "market": "Тайм/матч", "selection": selection,
+                    "odds": odds.replace(",", "."), "reported_status": status,
+                }],
+                "review_needed_fields": [] if status else ["reported_status"],
+            })
+    return output
+
+
 def _expand_explicit_express_singles(
     results: list[dict], grouped: dict[int, dict], channel_rule: dict
 ) -> list[dict]:
@@ -3781,6 +3823,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 field for field in record.get("review_needed_fields") or []
                 if field not in {"odds_acceptance", "odds"}
             ]
+
+    if parser_profile == "draw_master_dmfdp":
+        results = _draw_master_singles(results, grouped)
 
     results = _expand_explicit_express_singles(results, grouped, channel_rule)
 
