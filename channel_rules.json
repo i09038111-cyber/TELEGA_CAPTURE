@@ -1291,6 +1291,42 @@
         "Do not infer bets/statuses from untranscribed audio-only posts #25 and #27."
       ],
       "source_link_template": "https://t.me/c/3918604784/{message_id}"
+    },
+    "bigwta": {
+      "source": "@bigwta",
+      "aliases": [
+        "bigwta",
+        "-1001827400517"
+      ],
+      "parser_profile": "bigwta",
+      "result_mode": "full_bet_records",
+      "fields": [
+        "source_message_id",
+        "event",
+        "market",
+        "selection",
+        "odds",
+        "ticket_structure",
+        "reported_status"
+      ],
+      "stake_required": false,
+      "access_category": "closed",
+      "ticket_policy": "Один coupon/карточка — одна ставка, если изображение явно не показывает несколько нумерованных исходов в одном экспрессе. Текстовый прогноз и купон не дублировать. Обсуждения и посты-рекапы не считать новыми ставками. Для одиночных карточек сохранять точный коэффициент с купона; не разбирать числа рынка/форы как суммы.",
+      "status_policy": "Эмодзи в конце предматчевого прогноза не являются результатом. Статус оставлять unknown, если нет отдельного вручную проверенного пост-матчевого подтверждения. Не выводить статус по счёту матча.",
+      "stake_policy": "Не извлекать и не сохранять сумму ставки или возможную выплату.",
+      "filters": [
+        "ignore_stake_and_possible_winnings",
+        "ignore_prematch_footer_markers_as_outcomes",
+        "exclude_recap_posts_as_new_bets",
+        "preserve_express_parent_and_ordered_legs",
+        "leave_status_unknown_without_reviewed_recap"
+      ],
+      "training_examples": "training-examples/bigwta_2026-11-01_2026-11-14.jsonl",
+      "rule_evidence": "Вручную сверены 8 сообщений канала @bigwta за 01–14.11.2026: 5 одиночных ставок, один экспресс из 2 исходов и 2 recap/комментария. Статус LOSS для #2968 и #2970 установлен по постам #2969 и #2971; в остальных карточках эмодзи опубликованы до матча и не являются исходом.",
+      "review_notes": [
+        "В постах #2968/#2970 итог подтверждён последующими авторскими recap-постами, но явной Telegram-ссылки между сообщениями нет; не выдавать их за автоматическую связку.",
+        "Для #2972–#2975 статус unknown; сохранённые хвостовые ❌/✅ не считать результатом."
+      ]
     }
   },
   "global_export_policy": {
