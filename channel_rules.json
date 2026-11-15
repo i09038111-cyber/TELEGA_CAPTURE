@@ -1327,6 +1327,40 @@
         "В постах #2968/#2970 итог подтверждён последующими авторскими recap-постами, но явной Telegram-ссылки между сообщениями нет; не выдавать их за автоматическую связку.",
         "Для #2972–#2975 статус unknown; сохранённые хвостовые ❌/✅ не считать результатом."
       ]
+    },
+    "vpliuse": {
+      "source": "@vpliuse",
+      "aliases": [
+        "Вплюсе",
+        "-1001142024883"
+      ],
+      "peer_id": -1001142024883,
+      "excluded_from_processing": true,
+      "exclusion_scopes": [
+        "channel_collection",
+        "saved_message_collection",
+        "archive_parsing",
+        "saved_message_rebuild",
+        "manual_review"
+      ],
+      "exclusion_reason": "Пользователь исключил канал: в Telegram-постах нет прогнозов, размещаются только ссылки на ставки на сайте канала."
+    },
+    "in_the_plus_forecasts": {
+      "source": "@in_the_plus_forecasts",
+      "aliases": [
+        "В ПЛЮСЕ | Бесплатные прогнозы на спорт/Тренды",
+        "-1001494931430"
+      ],
+      "peer_id": -1001494931430,
+      "excluded_from_processing": true,
+      "exclusion_scopes": [
+        "channel_collection",
+        "saved_message_collection",
+        "archive_parsing",
+        "saved_message_rebuild",
+        "manual_review"
+      ],
+      "exclusion_reason": "Пользователь явно исключил канал из всех сборов и разборов вместе с @vpliuse."
     }
   },
   "global_export_policy": {
