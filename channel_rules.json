@@ -1455,6 +1455,24 @@
       "source_link_template": "https://t.me/c/3929712279/{message_id}",
       "training_examples": "training-examples/bmb_big_2026-11-01_2026-11-11.jsonl",
       "rule_evidence": "Повторная сверка 39 постов и 44 сообщений из Избранного. 46 записей ставок: 39 одинаров (включая 4 из поста №31), 7 экспрессов. Пост №73 — отчёт, не ставка."
+    },
+    "draw_master_dmfdp": {
+      "source": "@dmfdp",
+      "aliases": [
+        "dmfdp",
+        "-1002016187118"
+      ],
+      "peer_id": -1002016187118,
+      "parser_profile": "draw_master_dmfdp",
+      "result_mode": "full_bet_records",
+      "stake_required": false,
+      "status_markers": {
+        "✅": "WIN",
+        "❌": "LOSS"
+      },
+      "ticket_policy": "Каждый блок «пари №» — отдельный одинар. Нумерация может начинаться заново на каждом событии.",
+      "status_policy": "Учитывать только ✅ и ❌ на строке конкретного рынка. Другие эмодзи, счёт и профит не использовать для статуса.",
+      "source_link_template": "https://t.me/dmfdp/{message_id}"
     }
   },
   "global_export_policy": {
