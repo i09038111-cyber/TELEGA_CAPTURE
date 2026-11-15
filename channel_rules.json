@@ -1392,6 +1392,23 @@
       "training_examples": "training-examples/threewayhandikap_2026-11-04_2026-11-05.jsonl",
       "source_link_template": "https://t.me/threewayhandikap/{message_id}",
       "rule_evidence": "Manually reviewed all 7 saved posts (#3257–#3264; #3260 is absent) and their attached bookmaker screenshots. Every post is one single. The caption identifies total or team yellow-card under market; the selected bottom coupon banner supplies the exact accepted odds. Explicit caption markers give 5 WIN and 2 LOSS. Screens show live halftime scores and those scores are not used to infer status."
+    },
+    "betmenpro": {
+      "source": "@BetMenPro",
+      "aliases": [
+        "Bet-Men | Прогнозы и стратегии",
+        "-1002550176063"
+      ],
+      "peer_id": -1002550176063,
+      "excluded_from_processing": true,
+      "exclusion_scopes": [
+        "channel_collection",
+        "saved_message_collection",
+        "archive_parsing",
+        "saved_message_rebuild",
+        "manual_review"
+      ],
+      "exclusion_reason": "Пользователь явно исключил канал из всех сборов и разборов."
     }
   },
   "global_export_policy": {
