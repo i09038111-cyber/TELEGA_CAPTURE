@@ -1,6 +1,20 @@
 {
   "version": 1,
   "channels": {
+    "haos_controll": {
+      "source": "@haos_controll",
+      "aliases": [
+        "Управляемый Хаос",
+        "-1002192772737"
+      ],
+      "peer_id": -1002192772737,
+      "parser_profile": "haos_controll",
+      "result_mode": "full_bet_records",
+      "stake_required": false,
+      "training_examples": "training-examples/haos_controll_screenshot_odds.jsonl",
+      "source_link_template": "https://t.me/haos_controll/{message_id}",
+      "odds_policy": "Один коэффициент на прогноз, только с карточки соответствующего события. Коэффициенты из подписи не использовать. Нечитаемый коэффициент оставить на проверку."
+    },
     "mmalivetopchik": {
       "source": "@MMAliveTopchik",
       "aliases": [
