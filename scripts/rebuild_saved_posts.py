@@ -3794,7 +3794,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             cross_linked += 1
 
     solovyev_examples_applied = 0
-    if parser_profile in {"solovyev_project", "bmb_big", "lucky_bets_main"}:
+    if parser_profile in {"solovyev_project", "bmb_big", "lucky_bets_main", "nenazavode"}:
         results, solovyev_examples_applied = _apply_solovyev_reviewed_examples(
             results, channel_rule.get("training_examples")
         )
