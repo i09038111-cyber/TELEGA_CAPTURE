@@ -1,6 +1,21 @@
 {
   "version": 1,
   "channels": {
+    "dodep_bet": {
+      "source": "@D0DEP_BET",
+      "aliases": [
+        "Додеп BET",
+        "-1003975677988"
+      ],
+      "peer_id": -1003975677988,
+      "parser_profile": "dodep_bet",
+      "result_mode": "full_bet_records",
+      "stake_required": false,
+      "training_examples": "training-examples/dodep_bet_2026-11-02_2026-11-12.jsonl",
+      "source_link_template": "https://t.me/D0DEP_BET/{message_id}",
+      "ticket_policy": "Сверять номер купона отдельно от номера поста. Если прогноз и итог представляют один купон, использовать итоговую карточку и сохранять ссылку на исходный пост. Кэф берётся с карточки; при возврате плеча использовать итоговый кэф.",
+      "status_policy": "Статус по итоговой карточке или явной авторской отметке ✅/❌. Часы и «Принято» сами по себе не определяют итог."
+    },
     "dvoynik": {
       "source": "Двойник",
       "aliases": [
