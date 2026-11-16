@@ -1,6 +1,19 @@
 {
   "version": 1,
   "channels": {
+    "antigol_nastolka_tt": {
+      "source": "Антигол Настолка TT",
+      "aliases": [
+        "c/4366525923",
+        "-1004366525923"
+      ],
+      "peer_id": -1004366525923,
+      "parser_profile": "antigol_nastolka_tt",
+      "result_mode": "full_bet_records",
+      "stake_required": false,
+      "training_examples": "training-examples/antigol_nastolka_tt_2026-11-01_2026-11-11.jsonl",
+      "source_link_template": "https://t.me/c/4366525923/{message_id}"
+    },
     "timeofsnooker": {
       "source": "@timeofsnooker",
       "aliases": [
