@@ -268,6 +268,61 @@ def export_media_manifest(args):
             temp_path.unlink(missing_ok=True)
 
 
+def _antigol_fon_archive_bets(messages, source_label):
+    """Extract one bet per Alpinbet forecast, preferring its individual result."""
+    records = {}
+    markers = {"✅": "WIN", "✖": "LOSS", "❌": "LOSS", "♻": "REFUND"}
+    for message in messages:
+        body = (message.get("message") or "").strip()
+        header = re.match(r"(Рассылка )?(FonaT|Foritm)[ \t]*\n", body)
+        start = re.search(r"(\d{2}\.\d{2}\.\d{4}), (\d{2}:\d{2}) \[GMT\+3\]", body)
+        bot = re.search(r"Бот (\w+)", body)
+        price = re.search(r"Коэффициент\s+(\d+[.,]\d+)", body)
+        if not all((header, start, bot, price)):
+            continue
+        result_post = bool(header[1])
+        if result_post:
+            pick = re.search(r"(?m)^([^\n]+)\n([^\n]+)\nИтоговый счет игры[ \t]*(.*)$", body)
+            if not pick:
+                continue
+            event, selection, score = (value.strip() for value in pick.groups())
+        else:
+            event_line = re.search(r"(?m)^⚔️?([^\n]+)", body)
+            pick_line = re.search(r"(?m)^🌟([^\n]+)", body)
+            if not event_line or not pick_line:
+                continue
+            event, selection, score = event_line[1].strip(), pick_line[1].strip(), ""
+        outcome = re.search(r"(?m)^Прибыль:[^\n]*?([✅✖❌♻])", body) if result_post else None
+        status = markers[outcome[1]] if outcome else None
+        post_id = message["id"]
+        forecast = next(
+            (match[1] for entity in message.get("entities") or []
+             if (match := re.search(r"/forecast/[^/]+/(\d+)", entity.get("url") or ""))),
+            None,
+        )
+        market = selection.partition(". ")[0]
+        odds = price[1].replace(",", ".")
+        key = ("forecast", forecast) if forecast else ("post", post_id)
+        if key in records and (not result_post or records[key]["reported_status"] and not status):
+            continue
+        fields = [] if status else ["reported_status"]
+        records[key] = {
+            "source_chat_id": -1001988779690, "source_message_id": post_id,
+            "source_message_date": message.get("date"), "source_label": source_label,
+            "source_message_url": f"https://t.me/{source_label}/{post_id}",
+            "channel_rule_profile": "antigol_fon", "record_type": "tip_card",
+            "ticket_structure": "single", "report_date": start[1], "series": header[2],
+            "bot": bot[1], "forecast_id": forecast, "reported_status": status,
+            "review_needed": bool(fields), "review_needed_fields": fields,
+            "legs": [{
+                "event": event, "market": market, "selection": selection,
+                "event_time_raw": f"{start[2]} GMT+3", "odds": odds,
+                "score_raw": score or None, "reported_status": status,
+            }],
+        }
+    return list(records.values())
+
+
 def _antigol_fon_summary_gaps(messages):
     """Audit daily totals without turning a summary into a bet or an outcome."""
     summaries = {}
@@ -385,6 +440,8 @@ def parse_archive(args):
                 raise ValueError(f"Invalid archived JSON identity for message {row['message_id']}")
             if fon_messages is not None:
                 fon_messages[message["id"]] = message
+                count += 1
+                continue
             media_sha = row["media_sha"]
             blocks = () if media_sha in excluded_media else ocr_index.get(media_sha, ())
             if blocks:
@@ -517,6 +574,9 @@ def parse_archive(args):
                 target["reported_status_marker"] = marker_for[status]
             linked_updates += 1
 
+        if fon_messages is not None:
+            parsed_bets = _antigol_fon_archive_bets(fon_messages.values(), source_label)
+            bet_revision_count = len(parsed_bets)
         bet_count = len(parsed_bets)
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             for result in parsed_bets:
