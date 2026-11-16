@@ -184,6 +184,49 @@ def _antigol_nastolka_tt_singles(results: list[dict], grouped: dict[int, dict]) 
     return output
 
 
+def _haos_controll_singles(grouped: dict[int, dict], channel_rule: dict) -> list[dict]:
+    """Keep screenshot prices and the author’s row-specific outcome markers."""
+    examples = Path(__file__).resolve().parents[1] / channel_rule["training_examples"]
+    reviewed = {int(row["source_message_id"]): row for row in read_jsonl(examples)}
+    event_line = re.compile(r"(?m)^(?:\d+[.)]\s*)?([^\n]+?\s+[-–—]\s+[^\n]+)[ \t]*$")
+    odds_line = re.compile(r"(?i)(?<!\d)([2-9][.,]\d{2,3})(?!\d)")
+    statuses = {"✅": "WIN", "❌": "LOSS", "✖": "LOSS", "♻": "REFUND"}
+    output = []
+    for message_id, post in sorted(grouped.items()):
+        caption = "\n".join(post["texts"])
+        events = list(event_line.finditer(caption))
+        prices = []
+        for media_sha, block in post["blocks"].items():
+            for line in block["text"].splitlines():
+                if "ничья" not in line.casefold():
+                    continue
+                price = odds_line.search(line)
+                prices.append((price[1].replace(",", ".") if price else None, media_sha))
+        example = reviewed.get(message_id)
+        if example and example["media_sha256"] in post["blocks"] and len(example["odds"]) == len(events):
+            prices = [(price, example["media_sha256"]) for price in example["odds"]]
+        if len(prices) != len(events):
+            prices = [(None, None)] * len(events)
+        for index, (event, (price, media_sha)) in enumerate(zip(events, prices)):
+            end = events[index + 1].start() if index + 1 < len(events) else len(caption)
+            markers = set(re.findall(r"[✅❌✖♻]", caption[event.end():end]))
+            status = statuses[next(iter(markers))] if len(markers) == 1 else None
+            name = re.sub(r"\s+[-–—]\s+", " — ", event[1].strip())
+            output.append({
+                "source_chat_id": channel_rule["peer_id"], "source_message_id": message_id,
+                "source_message_url": channel_rule["source_link_template"].format(message_id=message_id),
+                "source_post_date": next(iter(post["source_dates"]), None),
+                "source_bet_number": index + 1, "channel_rule_profile": "haos_controll",
+                "record_type": "tip_card", "ticket_structure": "single", "reported_status": status,
+                "legs": [{
+                    "event": name, "market": "Исход матча", "selection": "Ничья",
+                    "odds": price, "reported_status": status,
+                    "evidence": {"odds": {"source": "screenshot", "media_sha": media_sha}} if price else {},
+                }],
+            })
+    return output
+
+
 def _expand_explicit_express_singles(
     results: list[dict], grouped: dict[int, dict], channel_rule: dict
 ) -> list[dict]:
@@ -3929,6 +3972,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         results = _draw_master_singles(results, grouped)
     elif parser_profile == "antigol_nastolka_tt":
         results = _antigol_nastolka_tt_singles(results, grouped)
+    elif parser_profile == "haos_controll":
+        results = _haos_controll_singles(grouped, channel_rule)
 
     if channel_rule.get("prefer_highest_duplicate_express_odds"):
         results = _prefer_highest_duplicate_express_odds(results)
