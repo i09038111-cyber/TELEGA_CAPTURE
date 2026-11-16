@@ -263,6 +263,37 @@ def _apply_solovyev_reviewed_examples(results: list[dict], examples_path: str | 
     return rebuilt, sum(len(examples[message_id]) for message_id in applicable)
 
 
+def _prefer_highest_duplicate_express_odds(results: list[dict]) -> list[dict]:
+    """Keep the higher-priced complete quote for the same picks in one post."""
+    selected: dict[tuple, tuple[int, Decimal]] = {}
+    output = []
+    for record in results:
+        legs = record.get("legs") or []
+        post_id = record.get("source_message_id")
+        picks = [
+            tuple(" ".join(str(leg.get(field) or "").casefold().split())
+                  for field in ("event", "market", "selection", "market_period"))
+            for leg in legs
+        ]
+        odds = _decimal(record.get("total_odds"))
+        if (record.get("ticket_structure") != "express" or post_id is None
+                or len(picks) < 2 or not odds
+                or any(not all(pick[:3]) for pick in picks)):
+            output.append(record)
+            continue
+        key = (post_id, tuple(sorted(picks)))
+        price = Decimal(odds)
+        if key not in selected:
+            selected[key] = (len(output), price)
+            output.append(record)
+        else:
+            index, previous_price = selected[key]
+            if price > previous_price:
+                selected[key] = (index, price)
+                output[index] = record
+    return output
+
+
 def _apply_faktor_caption_pick(result: dict, texts: list[str]) -> bool:
     """Keep only the explicit final pick in Faktor long-form articles."""
     pattern = re.compile(r"(?im)^\s*Ставлю\s*[:：]\s*(.+?)\s+за\s+(\d+[.,]\d{1,3})\s*[.!]?", re.UNICODE)
@@ -3798,7 +3829,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             cross_linked += 1
 
     solovyev_examples_applied = 0
-    if parser_profile in {"solovyev_project", "bmb_big", "lucky_bets_main", "nenazavode"}:
+    if parser_profile in {"solovyev_project", "bmb_big", "lucky_bets_main", "nenazavode", "timeofsnooker"}:
         results, solovyev_examples_applied = _apply_solovyev_reviewed_examples(
             results, channel_rule.get("training_examples")
         )
@@ -3830,6 +3861,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
     if parser_profile == "draw_master_dmfdp":
         results = _draw_master_singles(results, grouped)
+
+    if channel_rule.get("prefer_highest_duplicate_express_odds"):
+        results = _prefer_highest_duplicate_express_odds(results)
 
     results = _expand_explicit_express_singles(results, grouped, channel_rule)
 
@@ -4014,7 +4048,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if not is_vplus:
             fields.discard("stake")
         if legs and any(leg.get("reported_status") is None for leg in legs):
-            if not (parser_profile == "na_step_ahead"
+            if not (parser_profile in {"na_step_ahead", "timeofsnooker"}
                     and record.get("ticket_structure") == "express"
                     and record.get("reported_status") in allowed_statuses):
                 fields.add("reported_status")
