@@ -1,6 +1,21 @@
 {
   "version": 1,
   "channels": {
+    "timeofsnooker": {
+      "source": "@timeofsnooker",
+      "aliases": [
+        "Time of Snooker",
+        "-1001962268948"
+      ],
+      "peer_id": -1001962268948,
+      "parser_profile": "timeofsnooker",
+      "result_mode": "full_bet_records",
+      "stake_required": false,
+      "training_examples": "training-examples/timeofsnooker_2026-11-02_2026-11-11.jsonl",
+      "source_link_template": "https://t.me/timeofsnooker/{message_id}",
+      "prefer_highest_duplicate_express_odds": true,
+      "ticket_policy": "В одном посте среди экспрессов с одинаковыми событиями, рынками и исходами оставить карточку с максимальным общим кэфом; кэфы плеч брать с неё."
+    },
     "no_goal": {
       "source": "N⛔️ G⚽️AL",
       "aliases": [
