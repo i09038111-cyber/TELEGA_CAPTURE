@@ -138,6 +138,52 @@ def _draw_master_singles(results: list[dict], grouped: dict[int, dict]) -> list[
     return output
 
 
+def _antigol_nastolka_tt_singles(results: list[dict], grouped: dict[int, dict]) -> list[dict]:
+    """Read each timestamped TT Elite result as a separate single."""
+    header = re.compile(r"(?mi)^[^\S\n]*📊\s*TT Elite\s*·\s*итог дня\s+(\d{2}\.\d{2})(?:\.(\d{4}))?[^\S\n]*$")
+    row = re.compile(
+        r"(?m)^[^\S\n]*([✅❌♻])\ufe0f?[^\S\n]+(\d{2}:\d{2})[^\S\n]+"
+        r"([^\n]+?)\s*·\s*(Т[БМ]\s+\d+(?:[.,]\d+)?)\s*@\s*(\d+[.,]\d+)[^\S\n]*$"
+    )
+    statuses = {"✅": "WIN", "❌": "LOSS", "♻": "REFUND"}
+    output = []
+    for record in results:
+        message_id = record.get("source_message_id")
+        body = "\n".join((grouped.get(message_id) or {}).get("texts") or [])
+        report = header.search(body)
+        matches = list(row.finditer(body))
+        if not report or not matches:
+            output.append(record)
+            continue
+        post_date = str(record.get("source_post_date") or "")
+        year = report[2] or post_date[:4]
+        day, month = report[1].split(".")
+        report_date = f"{year}-{month}-{day}" if year.isdecimal() else report[1]
+        summary = re.search(r"(?mi)^ИТОГО:\s*(\d+)\b", body)
+        warnings = ["TT Elite report row count differs from summary"] if summary and int(summary[1]) != len(matches) else []
+        for number, match in enumerate(matches, 1):
+            marker, time, event, selection, odds = match.groups()
+            status = statuses[marker]
+            leg = {
+                "event": event.strip(), "market": "Тотал очков матча",
+                "selection": selection, "odds": odds.replace(",", "."),
+                "event_time_raw": time, "reported_status": status,
+                "reported_status_marker": marker, "warnings": warnings,
+            }
+            output.append({
+                **{key: record.get(key) for key in (
+                    "source_message_id", "source_post_date", "source_label",
+                )},
+                "source_chat_id": -1004366525923,
+                "source_message_url": f"https://t.me/c/4366525923/{message_id}",
+                "channel_rule_profile": "antigol_nastolka_tt",
+                "record_type": "tip_card", "ticket_structure": "single",
+                "report_date": report_date, "report_row_number": number,
+                "reported_status": status, "legs": [leg],
+            })
+    return output
+
+
 def _expand_explicit_express_singles(
     results: list[dict], grouped: dict[int, dict], channel_rule: dict
 ) -> list[dict]:
@@ -3861,6 +3907,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
     if parser_profile == "draw_master_dmfdp":
         results = _draw_master_singles(results, grouped)
+    elif parser_profile == "antigol_nastolka_tt":
+        results = _antigol_nastolka_tt_singles(results, grouped)
 
     if channel_rule.get("prefer_highest_duplicate_express_odds"):
         results = _prefer_highest_duplicate_express_odds(results)
