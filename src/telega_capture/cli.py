@@ -3,6 +3,7 @@ import asyncio
 import getpass
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import sqlite3
@@ -267,6 +268,55 @@ def export_media_manifest(args):
             temp_path.unlink(missing_ok=True)
 
 
+def _antigol_fon_summary_gaps(messages):
+    """Audit daily totals without turning a summary into a bet or an outcome."""
+    summaries = {}
+    forecasts = {}
+    labels = ("WIN", "LOSS", "REFUND")
+    markers = {"✅": "WIN", "✖": "LOSS", "❌": "LOSS", "♻": "REFUND"}
+    for message in messages:
+        body = (message.get("message") or "").strip()
+        summary = re.match(
+            r"Статистика рассылки (\w+) за (\d{2}\.\d{2}\.\d{4})\s+"
+            r"(\d+)\s*✅\s*/\s*(\d+)\s*[✖❌]\ufe0f?\s*/\s*(\d+)\s*♻", body,
+        )
+        if summary:
+            series, day, *totals = summary.groups()
+            summaries[day, series] = (message["id"], tuple(map(int, totals)))
+            continue
+        series = re.match(r"(?:Рассылка )?(FonaT|Foritm)[ \t]*\n", body)
+        day = re.search(r"(\d{2}\.\d{2}\.\d{4}), \d{2}:\d{2} \[GMT\+3\]", body)
+        if not series or not day or not re.search(r"Коэффициент\s+\d+[.,]\d+", body):
+            continue
+        forecast = next(
+            (match[1] for entity in message.get("entities") or []
+             if (match := re.search(r"/forecast/[^/]+/(\d+)", entity.get("url") or ""))),
+            str(message["id"]),
+        )
+        key = (day[1], series[1], forecast)
+        marker = re.search(r"(?m)^Прибыль:[^\n]*?([✅✖❌♻])", body)
+        status = markers[marker[1]] if marker else None
+        if key not in forecasts or status:
+            forecasts[key] = (message["id"], status)
+
+    gaps = []
+    for (day, series), (post_id, totals) in summaries.items():
+        entries = [value for (date, feed, _), value in forecasts.items()
+                   if (date, feed) == (day, series)]
+        unknown = [message_id for message_id, status in entries if status is None]
+        actual = tuple(sum(status == label for _, status in entries) for label in labels)
+        if totals != actual or unknown:
+            gaps.append({
+                "summary_post_id": post_id, "report_date": day, "series": series,
+                "missing_forecasts": max(0, sum(totals) - len(entries)),
+                "unconfirmed_post_ids": unknown,
+                "summary_minus_confirmed": dict(zip(
+                    labels, (expected - confirmed for expected, confirmed in zip(totals, actual)),
+                )),
+            })
+    return gaps
+
+
 def parse_archive(args):
     root = args.data_dir.expanduser().resolve()
     output = _output_path(args.output, "parsed")
@@ -313,6 +363,7 @@ def parse_archive(args):
             raise ValueError(f"Source is excluded from archive parsing: {source_row['label']}")
         parsed_bets = []
         outcome_recaps = []
+        fon_messages = {} if args.chat_id == -1001988779690 else None
         for row in rows:
             digest = row["raw_sha"]
             expected = f"raw/{digest[:2]}/{digest}"
@@ -332,6 +383,8 @@ def parse_archive(args):
             message = json.loads(payload)
             if not isinstance(message, dict) or message.get("id") != row["message_id"]:
                 raise ValueError(f"Invalid archived JSON identity for message {row['message_id']}")
+            if fon_messages is not None:
+                fon_messages[message["id"]] = message
             media_sha = row["media_sha"]
             blocks = () if media_sha in excluded_media else ocr_index.get(media_sha, ())
             if blocks:
@@ -496,6 +549,8 @@ def parse_archive(args):
             "outcome_recap_posts": len(outcome_recaps),
             "linked_outcome_updates": linked_updates,
             "unmatched_outcome_updates": unmatched_updates,
+            **({"daily_summary_gaps": _antigol_fon_summary_gaps(fon_messages.values())}
+               if fon_messages is not None else {}),
             "output": str(output),
         })
         return 0
