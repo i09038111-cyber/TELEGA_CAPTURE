@@ -279,7 +279,9 @@ def _expand_explicit_express_singles(
     return expanded
 
 
-def _apply_solovyev_reviewed_examples(results: list[dict], examples_path: str | None) -> tuple[list[dict], int]:
+def _apply_solovyev_reviewed_examples(
+    results: list[dict], examples_path: str | None, archived_ids: set[int] | None = None,
+) -> tuple[list[dict], int]:
     """Apply exact, fully reviewed Solovyev records by Telegram message ID."""
     if not examples_path:
         return results, 0
@@ -293,7 +295,7 @@ def _apply_solovyev_reviewed_examples(results: list[dict], examples_path: str | 
         examples[int(row["source_message_id"])].append(row)
     source_ids = {int(row["source_message_id"]) for row in results
                   if row.get("source_message_id") is not None}
-    applicable = source_ids & set(examples)
+    applicable = (source_ids | (archived_ids or set())) & set(examples)
     if not applicable:
         return results, 0
     rebuilt: list[dict] = []
@@ -306,6 +308,8 @@ def _apply_solovyev_reviewed_examples(results: list[dict], examples_path: str | 
             rebuilt.extend(json.loads(json.dumps(example, ensure_ascii=False))
                            for example in examples[message_id])
             emitted.add(message_id)
+    for message_id in sorted(applicable - emitted):
+        rebuilt.extend(examples[message_id])
     return rebuilt, sum(len(examples[message_id]) for message_id in applicable)
 
 
@@ -3875,9 +3879,18 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             cross_linked += 1
 
     solovyev_examples_applied = 0
-    if parser_profile in {"solovyev_project", "bmb_big", "lucky_bets_main", "nenazavode", "timeofsnooker", "dvoynik"}:
+    if parser_profile in {"solovyev_project", "bmb_big", "lucky_bets_main", "nenazavode", "timeofsnooker", "dvoynik", "dodep_bet"}:
         results, solovyev_examples_applied = _apply_solovyev_reviewed_examples(
-            results, channel_rule.get("training_examples")
+            results, channel_rule.get("training_examples"),
+            set(grouped) if parser_profile == "dodep_bet" else None,
+        )
+
+    if parser_profile == "dodep_bet":
+        replaced_ids = {post_id for record in results if record.get("reviewed")
+                        for post_id in record.get("duplicate_source_message_ids", [])}
+        results = sorted(
+            (record for record in results if record.get("source_message_id") not in replaced_ids),
+            key=lambda record: record.get("source_message_id") or 0,
         )
 
     if parser_profile == "bmb_big":
@@ -4096,7 +4109,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if not is_vplus:
             fields.discard("stake")
         if legs and any(leg.get("reported_status") is None for leg in legs):
-            if not (parser_profile in {"na_step_ahead", "timeofsnooker", "dvoynik"}
+            if not (parser_profile in {"na_step_ahead", "timeofsnooker", "dvoynik", "dodep_bet"}
                     and record.get("ticket_structure") == "express"
                     and record.get("reported_status") in allowed_statuses):
                 fields.add("reported_status")
