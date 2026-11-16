@@ -1,6 +1,42 @@
 {
   "version": 1,
   "channels": {
+    "thegreatduck": {
+      "source": "@thegreatduck",
+      "aliases": [
+        "Обзоры капперов | Озеро Великой Утки",
+        "-1001895621417",
+        "c/1895621417"
+      ],
+      "peer_id": -1001895621417,
+      "excluded_from_processing": true,
+      "exclusion_scopes": [
+        "channel_collection",
+        "saved_message_collection",
+        "archive_parsing",
+        "saved_message_rebuild",
+        "manual_review"
+      ],
+      "exclusion_reason": "Обзорный канал. Исключён пользователем."
+    },
+    "cappersmountain": {
+      "source": "@cappersmountain",
+      "aliases": [
+        "Царь Горы | Capper`s Mountain",
+        "-1001705599645",
+        "c/1705599645"
+      ],
+      "peer_id": -1001705599645,
+      "excluded_from_processing": true,
+      "exclusion_scopes": [
+        "channel_collection",
+        "saved_message_collection",
+        "archive_parsing",
+        "saved_message_rebuild",
+        "manual_review"
+      ],
+      "exclusion_reason": "Исключён пользователем."
+    },
     "iz_gryazi_v_knyazi": {
       "source": "Из грязи - в князи",
       "aliases": [
