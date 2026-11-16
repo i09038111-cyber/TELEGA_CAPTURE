@@ -3318,7 +3318,14 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             )
 
         # Event date comes only from post text/OCR; Telegram publication date stays separate.
-        explicit_match_date = _extract_explicit_match_date(item["texts"], list(item["blocks"].values()))
+        date_blocks = list(item["blocks"].values())
+        if parser_profile == "iz_gryazi_v_knyazi":
+            date_blocks = [
+                block for block in date_blocks
+                if not re.search(r"(?im)^\s*(?:сегодня|завтра)\s*,?\s*\d{1,2}:\d{2}",
+                                 str(block.get("text") or ""))
+            ]
+        explicit_match_date = _extract_explicit_match_date(item["texts"], date_blocks)
         if explicit_match_date:
             for leg in result.get("legs") or []:
                 if not leg.get("event_date") and not leg.get("match_date"):
@@ -3879,10 +3886,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             cross_linked += 1
 
     solovyev_examples_applied = 0
-    if parser_profile in {"solovyev_project", "bmb_big", "lucky_bets_main", "nenazavode", "timeofsnooker", "dvoynik", "dodep_bet"}:
+    if parser_profile in {"solovyev_project", "bmb_big", "lucky_bets_main", "nenazavode", "timeofsnooker", "dvoynik", "dodep_bet", "iz_gryazi_v_knyazi"}:
         results, solovyev_examples_applied = _apply_solovyev_reviewed_examples(
             results, channel_rule.get("training_examples"),
-            set(grouped) if parser_profile == "dodep_bet" else None,
+            set(grouped) if parser_profile in {"dodep_bet", "iz_gryazi_v_knyazi"} else None,
         )
 
     if parser_profile == "dodep_bet":
