@@ -1,6 +1,22 @@
 {
   "version": 1,
   "channels": {
+    "iz_gryazi_v_knyazi": {
+      "source": "Из грязи - в князи",
+      "aliases": [
+        "Из грязи — в князи",
+        "c/1619302730",
+        "-1001619302730"
+      ],
+      "peer_id": -1001619302730,
+      "parser_profile": "iz_gryazi_v_knyazi",
+      "result_mode": "full_bet_records",
+      "stake_required": false,
+      "training_examples": "training-examples/iz_gryazi_v_knyazi_2026-11-03_2026-11-10.jsonl",
+      "source_link_template": "https://t.me/c/1619302730/{message_id}",
+      "ticket_policy": "Отдельно записывать каждый отмеченный рынок линии.",
+      "event_date_policy": "Не привязывать Сегодня/Завтра со скриншота к дате Telegram-поста. Сохранять исходную надпись и использовать проверенное время события."
+    },
     "dodep_bet": {
       "source": "@D0DEP_BET",
       "aliases": [
