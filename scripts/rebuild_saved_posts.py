@@ -733,7 +733,8 @@ def _apply_winstreak(result: dict, texts: list[str], source_message_id: int,
         result.setdefault("training", {})["source"] = training_source
 
 
-def _apply_antigol_daily_report(result: dict, texts: list[str], source_message_id: int) -> None:
+def _apply_antigol_daily_report(result: dict, texts: list[str], source_message_id: int,
+                                training_examples: str) -> None:
     """Parse AntiGol daily result lines without inventing match or selection fields."""
     full_text = "\n\n".join(text for text in texts if text)
     header = re.search(
@@ -744,8 +745,8 @@ def _apply_antigol_daily_report(result: dict, texts: list[str], source_message_i
         return
     category, day, month, year = header.groups()
     report_date = f"{year}-{month}-{day}"
-    marker_status = {"✅": "WIN", "💥": "LOSS", "♻️": "REFUND"}
-    examples_path = Path(__file__).resolve().parents[1] / "training-examples" / "antigol_2026-11-03.jsonl"
+    marker_status = {"✅": "WIN", "💥": "LOSS", "♻": "REFUND"}
+    examples_path = Path(__file__).resolve().parents[1] / training_examples
     examples = []
     try:
         with examples_path.open(encoding="utf-8") as handle:
@@ -2798,7 +2799,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_midasbet_status_odds(result, item["texts"])
             _apply_midasbet_examples(result, message_id)
         if is_antigol:
-            _apply_antigol_daily_report(result, item["texts"], message_id)
+            _apply_antigol_daily_report(
+                result, item["texts"], message_id,
+                channel_rule.get("training_examples") or "training-examples/antigol_2026-11-03.jsonl",
+            )
         if is_winstreak:
             _apply_winstreak(result, item["texts"], message_id, parse_blocks)
         if is_ameneli:
@@ -4171,7 +4175,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     else:
                         export_lines.append(no_status_export_line(item, leg, odds_label))
             export_name = (
-                "ANTI_GOL_STATUS_ODDS.txt" if is_antigol else
+                Path(channel_rule.get("export_file") or "ANTI_GOL_STATUS_ODDS.txt").name if is_antigol else
                 "INFINITY_BETS_STATUS_ODDS.txt" if is_infinity else
                 "TT_ELITE_STATUS_ODDS.txt" if is_tt_elite else
                 "KEDIKIM_STATUS_ODDS.txt" if is_kedikiim else
