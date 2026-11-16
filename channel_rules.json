@@ -1,6 +1,56 @@
 {
   "version": 1,
   "channels": {
+    "no_goal": {
+      "source": "N⛔️ G⚽️AL",
+      "aliases": [
+        "c/1440211348",
+        "-1001440211348"
+      ],
+      "parser_profile": "antigol_daily_report",
+      "result_mode": "status_odds_only_when_status_visible",
+      "fields": [
+        "report_date",
+        "category",
+        "source_bet_id",
+        "reported_status",
+        "odds"
+      ],
+      "status_markers": {
+        "✅": "WIN",
+        "💥": "LOSS",
+        "♻️": "REFUND"
+      },
+      "settled_fields": [
+        "reported_status",
+        "odds"
+      ],
+      "settled_review_fields": [
+        "odds"
+      ],
+      "unsettled_fields": [
+        "event",
+        "selection",
+        "odds"
+      ],
+      "unsettled_report_fields": [
+        "odds"
+      ],
+      "stake_required": false,
+      "report_header_pattern": "Отчет за день [<category>]: DD.MM.YYYY",
+      "report_row_pattern": "#[bet_id] [result marker] ... (<trailing coefficient>)",
+      "report_status_alignment": "Use the marker on each numbered row; validate row totals against the summary counts.",
+      "odds_policy": "Use only the trailing parenthesized decimal coefficient on each numbered result row.",
+      "ignore_report_aggregates": true,
+      "ignore_profit_amounts": true,
+      "event_policy": "Daily recap posts contain no match names or selections; do not infer them from the category.",
+      "training_examples": "training-examples/no_goal_2026-11-01_2026-11-11.jsonl",
+      "feedback_policy": "Reuse exact reviewed row fields for matching source_message_id; otherwise parse numbered report rows and require review for missing status or odds.",
+      "rule_evidence": "12 отчётов за 01–11.11.2026, 94 позиции: 43 WIN, 44 LOSS, 7 REFUND. Сводка каждого отчёта сверена по строкам.",
+      "export_file": "exports/NO_GOAL_STATUS_ODDS.txt",
+      "peer_id": -1001440211348,
+      "source_link_template": "https://t.me/c/1440211348/{message_id}"
+    },
     "nenazavode": {
       "source": "NeNaZavode Прогнозы Бесплатно",
       "aliases": [
