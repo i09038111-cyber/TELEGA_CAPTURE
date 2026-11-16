@@ -1,6 +1,24 @@
 {
   "version": 1,
   "channels": {
+    "mmalivetopchik": {
+      "source": "@MMAliveTopchik",
+      "aliases": [
+        "Ставки на бои | LIVE TOPCHIK",
+        "-1002085481772",
+        "c/2085481772"
+      ],
+      "peer_id": -1002085481772,
+      "excluded_from_processing": true,
+      "exclusion_scopes": [
+        "channel_collection",
+        "saved_message_collection",
+        "archive_parsing",
+        "saved_message_rebuild",
+        "manual_review"
+      ],
+      "exclusion_reason": "Пользователь исключил канал из сбора и разбора."
+    },
     "thegreatduck": {
       "source": "@thegreatduck",
       "aliases": [
