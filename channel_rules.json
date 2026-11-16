@@ -1,6 +1,21 @@
 {
   "version": 1,
   "channels": {
+    "dvoynik": {
+      "source": "Двойник",
+      "aliases": [
+        "c/2179244755",
+        "-1002179244755"
+      ],
+      "peer_id": -1002179244755,
+      "parser_profile": "dvoynik",
+      "result_mode": "full_bet_records",
+      "stake_required": false,
+      "training_examples": "training-examples/dvoynik_2026-11-01_2026-11-07.jsonl",
+      "source_link_template": "https://t.me/c/2179244755/{message_id}",
+      "status_policy": "Сохранять 🔄 из подписи на уровне купона, пока карточка не подтверждает связь с конкретным плечом.",
+      "event_policy": "На карточке №1235 «Париж» указывать полностью «Париж ФК»."
+    },
     "antigol_nastolka_tt": {
       "source": "Антигол Настолка TT",
       "aliases": [
