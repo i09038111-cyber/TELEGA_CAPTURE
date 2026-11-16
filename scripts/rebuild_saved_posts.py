@@ -3875,7 +3875,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             cross_linked += 1
 
     solovyev_examples_applied = 0
-    if parser_profile in {"solovyev_project", "bmb_big", "lucky_bets_main", "nenazavode", "timeofsnooker"}:
+    if parser_profile in {"solovyev_project", "bmb_big", "lucky_bets_main", "nenazavode", "timeofsnooker", "dvoynik"}:
         results, solovyev_examples_applied = _apply_solovyev_reviewed_examples(
             results, channel_rule.get("training_examples")
         )
@@ -4096,7 +4096,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if not is_vplus:
             fields.discard("stake")
         if legs and any(leg.get("reported_status") is None for leg in legs):
-            if not (parser_profile in {"na_step_ahead", "timeofsnooker"}
+            if not (parser_profile in {"na_step_ahead", "timeofsnooker", "dvoynik"}
                     and record.get("ticket_structure") == "express"
                     and record.get("reported_status") in allowed_statuses):
                 fields.add("reported_status")
