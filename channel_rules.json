@@ -1,6 +1,21 @@
 {
   "version": 1,
   "channels": {
+    "nenazavode": {
+      "source": "NeNaZavode Прогнозы Бесплатно",
+      "aliases": [
+        "c/1985563913",
+        "-1001985563913"
+      ],
+      "peer_id": -1001985563913,
+      "parser_profile": "nenazavode",
+      "result_mode": "full_bet_records",
+      "stake_required": false,
+      "training_examples": "training-examples/nenazavode_2026-11-01_2026-11-07.jsonl",
+      "source_link_template": "https://t.me/c/1985563913/{message_id}",
+      "ticket_policy": "Приоритет у строк автора с событием, рынком и коэффициентом. Карточка дополняет пропуски. Исторические коэффициенты из вступления не заменяют заявленный кэф.",
+      "status_policy": "Учитывать ✅, ❌ и ♻️ только когда они относятся к прогнозу; для этого канала ♻️ означает REFUND. Маркеры общей статистики не относятся к текущей ставке."
+    },
     "solovyev_project": {
       "source": "@solovyev_project",
       "parser_profile": "solovyev_project",
