@@ -2791,25 +2791,33 @@ def _apply_cyclobetting_examples(result: dict, source_message_id: int, source: s
     if not training_path:
         return
     path = Path(__file__).resolve().parents[1] / training_path
-    example = None
+    examples = []
     try:
         with path.open(encoding="utf-8") as handle:
             for line in handle:
                 try:
                     candidate = json.loads(line)
                     if int(candidate.get("source_message_id", -1)) == int(source_message_id):
-                        example = candidate
-                        break
+                        examples.append(candidate)
                 except (json.JSONDecodeError, TypeError, ValueError):
                     continue
     except OSError:
         return
-    if not example:
+    if not examples:
         return
-    rows = example.get("legs") or [{
-        "leg_index": example.get("leg_index", 0),
-        **(example.get("fields") or {}),
-    }]
+    example = next((candidate for candidate in examples if candidate.get("legs")
+                    or candidate.get("ticket_structure") or candidate.get("reported_status") is not None),
+                   examples[0])
+    rows = []
+    for candidate in examples:
+        if candidate.get("legs"):
+            rows.extend(candidate["legs"])
+        else:
+            rows.append({
+                "leg_index": candidate.get("leg_index", 0),
+                "fields": candidate.get("fields") or {},
+                "_example_evidence": candidate.get("evidence") or {},
+            })
     legs = result.setdefault("legs", [])
     by_sha = {str(block.get("media_sha")): block for block in blocks if block.get("media_sha")}
     sha = (example.get("media_sha256") or [None])[0]
@@ -2834,11 +2842,12 @@ def _apply_cyclobetting_examples(result: dict, source_message_id: int, source: s
             if field == "reported_status" and value not in {"WIN", "LOSS", "REFUND"}:
                 continue
             leg[field] = str(value)
+            row_evidence = row.get("_example_evidence") or example.get("evidence") or {}
             evidence = {
                 "source": "cyclobetting_reviewed_training_example",
                 "source_message_id": int(source_message_id),
                 "media_sha": sha,
-                "text": str((example.get("evidence") or {}).get("text") or ""),
+                "text": str(row_evidence.get("text") or ""),
                 "raw": str(value),
             }
             if sha in by_sha:
@@ -3602,7 +3611,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if is_masterdraw or is_ameneli:
             computed_status = None
         reviewed_parent_status = result.get("_cyclobetting_reviewed_parent_status")
-        if is_cyclobetting and reviewed_parent_status in status_markers.values():
+        if is_cyclobetting and reviewed_parent_status in status_markers:
             computed_status = reviewed_parent_status
         result["reported_status"] = computed_status
         result.pop("_cyclobetting_reviewed_parent_status", None)
