@@ -2921,8 +2921,8 @@ def _apply_cyclobetting_right_arrow_odds(result: dict, message_id: int,
                                            blocks: list[dict]) -> None:
     """Use only the right-hand price when a selected coupon shows an odds change."""
     arrow_odds = re.compile(
-        r"(?<![\\d.,])(?P<left>\\d{1,2}[.,]\\d{2,4})\\s*(?:→|->|➜|>)\\s*"
-        r"(?P<right>\\d{1,2}[.,]\\d{2,4})(?![\\d.,])"
+        r"(?<![\d.,])(?P<left>\d{1,2}[.,]\d{2,4})\s*(?:→|->|➜|>)\s*"
+        r"(?P<right>\d{1,2}[.,]\d{2,4})(?![\d.,])"
     )
 
     def words(value: str) -> list[str]:
@@ -2939,7 +2939,7 @@ def _apply_cyclobetting_right_arrow_odds(result: dict, message_id: int,
             matched_legs = []
             for leg in result.get("legs") or []:
                 event = str(leg.get("event") or "")
-                teams = re.split(r"\\s+[-—–]\\s+", event, maxsplit=1)
+                teams = re.split(r"\s+[-—–]\s+", event, maxsplit=1)
                 if len(teams) != 2:
                     continue
                 side_hits = []
@@ -2965,7 +2965,6 @@ def _apply_cyclobetting_right_arrow_odds(result: dict, message_id: int,
                 "media_sha": block.get("media_sha"),
                 "text": line.strip(),
                 "raw": right,
-                "previous_value_ignored": previous or match.group("left").replace(",", "."),
             }
 
 
