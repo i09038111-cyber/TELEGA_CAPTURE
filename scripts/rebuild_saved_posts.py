@@ -2859,7 +2859,7 @@ def _apply_cyclobetting_examples(result: dict, source_message_id: int, source: s
 
 
 _CYCLOBETTING_UNIT_LINE = re.compile(
-    r"^\\s*\\d+(?:[.,]\\d+)?\\s*(?P<marker>✅|✖️?|❌|♻️?|🔄|🔁)?\\s*$"
+    r"^\s*\d+(?:[.,]\d+)?\s*(?P<marker>✅|✖️?|❌|♻️?|🔄|🔁)?\s*$"
 )
 _CYCLOBETTING_MARKER_STATUS = {
     "✅": "WIN",
@@ -2875,7 +2875,7 @@ def _strip_cyclobetting_units(text: str) -> str:
     for line in str(text or "").splitlines():
         match = _CYCLOBETTING_UNIT_LINE.fullmatch(line.strip())
         cleaned.append(match.group("marker") if match and match.group("marker") else ("" if match else line))
-    return "\\n".join(cleaned)
+    return "\n".join(cleaned)
 
 
 def _apply_cyclobetting_caption_statuses(result: dict, texts: list[str], message_id: int) -> None:
@@ -2907,7 +2907,7 @@ def _apply_cyclobetting_caption_statuses(result: dict, texts: list[str], message
             f"Cyclobetting post {message_id}: {len(markers)} caption statuses for {len(legs)} parsed selections"
         )
         return
-    source_text = "\\n".join(str(text or "") for text in texts)
+    source_text = "\n".join(str(text or "") for text in texts)
     for leg, marker in zip(legs, markers):
         status = _CYCLOBETTING_MARKER_STATUS[marker]
         leg["reported_status"] = status
