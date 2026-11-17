@@ -2785,6 +2785,69 @@ def _apply_faktor_reviewed_examples(results: list[dict], grouped: dict[int, dict
     return output
 
 
+_CYCLOBETTING_UNIT_LINE = re.compile(
+    r"^\\s*\\d+(?:[.,]\\d+)?\\s*(?P<marker>✅|✖️?|❌|♻️?|🔄|🔁)?\\s*$"
+)
+_CYCLOBETTING_MARKER_STATUS = {
+    "✅": "WIN",
+    "✖": "LOSS", "✖️": "LOSS", "❌": "LOSS",
+    "♻": "REFUND", "♻️": "REFUND",
+    "🔄": "REFUND", "🔁": "REFUND",
+}
+
+
+def _strip_cyclobetting_units(text: str) -> str:
+    """Remove numeric stake-unit-only caption lines while retaining result markers."""
+    cleaned = []
+    for line in str(text or "").splitlines():
+        match = _CYCLOBETTING_UNIT_LINE.fullmatch(line.strip())
+        cleaned.append(match.group("marker") if match and match.group("marker") else ("" if match else line))
+    return "\\n".join(cleaned)
+
+
+def _apply_cyclobetting_caption_statuses(result: dict, texts: list[str], message_id: int) -> None:
+    """Attach ordered caption statuses only when their count matches parsed selections."""
+    markers = []
+    for text in texts:
+        for line in str(text or "").splitlines():
+            unit_line = _CYCLOBETTING_UNIT_LINE.fullmatch(line.strip())
+            marker = unit_line.group("marker") if unit_line else line.strip()
+            if marker in _CYCLOBETTING_MARKER_STATUS:
+                markers.append(marker)
+    legs = result.get("legs") or []
+    if not markers:
+        return
+    for leg in legs:
+        leg["reported_status"] = None
+        leg.pop("reported_status_marker", None)
+        leg.pop("author_status", None)
+    result["reported_status"] = None
+    result["reported_status_marker"] = None
+    result["reported_outcomes"] = []
+    if len(markers) != len(legs) or not legs:
+        fields = list(result.get("review_needed_fields") or [])
+        if "status_alignment" not in fields:
+            fields.append("status_alignment")
+        result["review_needed_fields"] = fields
+        result["review_needed"] = True
+        result.setdefault("warnings", []).append(
+            f"Cyclobetting post {message_id}: {len(markers)} caption statuses for {len(legs)} parsed selections"
+        )
+        return
+    source_text = "\\n".join(str(text or "") for text in texts)
+    for leg, marker in zip(legs, markers):
+        status = _CYCLOBETTING_MARKER_STATUS[marker]
+        leg["reported_status"] = status
+        leg["reported_status_marker"] = marker
+        leg["author_status"] = status
+        leg.setdefault("evidence", {})["reported_status"] = {
+            "source": "cyclobetting_ordered_caption_status",
+            "source_message_id": int(message_id),
+            "text": source_text,
+            "raw": marker,
+        }
+
+
 def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             corrections_path: Path | list[Path] | None, source: str,
             review_state_path: Path | None = None) -> dict:
@@ -2825,6 +2888,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_svbet_esports = parser_profile == "svbet_esports"
     is_vip_room_account2_single = parser_profile == "vip_room_account2_single"
     is_vip5_flats = parser_profile == "vip5_flats"
+    is_cyclobetting = parser_profile == "cyclobetting"
     is_podzemskiy_nba_single = parser_profile == "podzemskiy_nba_single"
     is_morskoy_forecast = parser_profile == "morskoy_forecast"
     is_kflg_kefology = parser_profile == "kflg_kefology"
@@ -2892,6 +2956,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             continue
         parse_texts = item["texts"]
         parse_blocks = list(item["blocks"].values())
+        if is_cyclobetting:
+            parse_texts = [_strip_cyclobetting_units(text) for text in item["texts"]]
         if is_panagea:
             parse_texts = [_strip_panagea_units(text) for text in item["texts"]]
             parse_blocks = [
@@ -2903,6 +2969,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             source_chat_id=source,
             ocr_blocks=parse_blocks,
         )
+        if is_cyclobetting:
+            result["source_texts"] = list(item["texts"])
+            _apply_cyclobetting_caption_statuses(result, item["texts"], message_id)
         if is_vplus:
             _apply_vplus_stake_from_ocr(result, parse_blocks)
             _apply_vplus_exact_ocr_ticket(
