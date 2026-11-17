@@ -2859,7 +2859,10 @@ def _apply_cyclobetting_examples(result: dict, source_message_id: int, source: s
                 }[value]
     if legs:
         structure = example.get("ticket_structure")
+        if not structure and len(legs) > 1:
+            structure = "text_list"
         if structure:
+            result["_cyclobetting_reviewed_ticket_structure"] = structure
             result["ticket_structure"] = structure
         if result.get("ticket_structure") == "express":
             result["record_type"] = "bookmaker_slip"
@@ -3909,6 +3912,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if is_masterdraw and len(result.get("legs") or []) > 1:
             structure = "express"
             structure_evidence = "DrawXMaster channel rule: reviewed posts contain ordered express legs"
+        reviewed_structure = result.pop("_cyclobetting_reviewed_ticket_structure", None)
+        if is_cyclobetting and reviewed_structure:
+            structure = reviewed_structure
+            structure_evidence = "Structure confirmed by reviewed Cyclobetting screenshot examples"
         result["ticket_structure"] = structure
         result["ticket_structure_evidence"] = structure_evidence
         if is_ameneli:
@@ -4653,7 +4660,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if not is_vplus:
             fields.discard("stake")
         if legs and any(leg.get("reported_status") is None for leg in legs):
-            if not (parser_profile in {"na_step_ahead", "timeofsnooker", "dvoynik", "dodep_bet"}
+            if not (parser_profile in {"na_step_ahead", "timeofsnooker", "dvoynik", "dodep_bet", "cyclobetting"}
                     and record.get("ticket_structure") == "express"
                     and record.get("reported_status") in allowed_statuses):
                 fields.add("reported_status")
