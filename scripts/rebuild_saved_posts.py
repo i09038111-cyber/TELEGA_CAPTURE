@@ -2916,6 +2916,59 @@ def _strip_cyclobetting_units(text: str) -> str:
     return "\n".join(cleaned)
 
 
+
+def _apply_cyclobetting_right_arrow_odds(result: dict, message_id: int,
+                                           blocks: list[dict]) -> None:
+    """Use only the right-hand price when a selected coupon shows an odds change."""
+    arrow_odds = re.compile(
+        r"(?<![\\d.,])(?P<left>\\d{1,2}[.,]\\d{2,4})\\s*(?:→|->|➜|>)\\s*"
+        r"(?P<right>\\d{1,2}[.,]\\d{2,4})(?![\\d.,])"
+    )
+
+    def words(value: str) -> list[str]:
+        return [word.casefold() for word in re.findall(r"[A-Za-zА-Яа-яЁё]{3,}", value)]
+
+    for block in blocks:
+        lines = str(block.get("text") or "").splitlines()
+        for line_index, line in enumerate(lines):
+            matches = list(arrow_odds.finditer(line))
+            if not matches:
+                continue
+            context = " ".join(lines[max(0, line_index - 5):line_index + 1])
+            context_words = words(context)
+            matched_legs = []
+            for leg in result.get("legs") or []:
+                event = str(leg.get("event") or "")
+                teams = re.split(r"\\s+[-—–]\\s+", event, maxsplit=1)
+                if len(teams) != 2:
+                    continue
+                side_hits = []
+                for team in teams:
+                    tokens = [token for token in words(team) if token not in {"team", "stud", "студ"}]
+                    side_hits.append(any(
+                        token in context_words or any(word.startswith(token) or token.startswith(word)
+                                                      for word in context_words)
+                        for token in tokens
+                    ))
+                if all(side_hits):
+                    matched_legs.append(leg)
+            if len(matched_legs) != 1:
+                continue
+            leg = matched_legs[0]
+            match = matches[-1]
+            right = match.group("right").replace(",", ".")
+            previous = str(leg.get("odds") or "")
+            leg["odds"] = right
+            leg.setdefault("evidence", {})["odds"] = {
+                "source": "cyclobetting_right_hand_arrow_odds",
+                "source_message_id": int(message_id),
+                "media_sha": block.get("media_sha"),
+                "text": line.strip(),
+                "raw": right,
+                "previous_value_ignored": previous or match.group("left").replace(",", "."),
+            }
+
+
 def _apply_cyclobetting_caption_statuses(result: dict, texts: list[str], message_id: int) -> None:
     """Attach ordered caption statuses only when their count matches parsed selections."""
     markers = []
@@ -3393,6 +3446,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_cyclobetting_examples(
                 result, message_id, source, parse_blocks, channel_rule.get("training_examples")
             )
+            _apply_cyclobetting_right_arrow_odds(result, message_id, parse_blocks)
             _apply_cyclobetting_caption_statuses(result, item["texts"], message_id)
         if is_vplus:
             _apply_vplus_stake_from_ocr(result, parse_blocks)
