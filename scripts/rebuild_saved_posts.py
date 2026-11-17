@@ -2861,6 +2861,9 @@ def _apply_cyclobetting_examples(result: dict, source_message_id: int, source: s
 _CYCLOBETTING_UNIT_LINE = re.compile(
     r"^\s*\d+(?:[.,]\d+)?\s*(?P<marker>✅|✖️?|❌|♻️?|🔄|🔁)?\s*$"
 )
+_CYCLOBETTING_UNIT_NOTE_LINE = re.compile(
+    r"(?i)^\s*\d+(?:[.,]\d+)?\s+(?P<note>уш[её]л\s+к[эе]ф)\s*(?P<marker>♻️?|🔄|🔁)?\s*$"
+)
 _CYCLOBETTING_MARKER_STATUS = {
     "✅": "WIN",
     "✖": "LOSS", "✖️": "LOSS", "❌": "LOSS",
@@ -2874,7 +2877,13 @@ def _strip_cyclobetting_units(text: str) -> str:
     cleaned = []
     for line in str(text or "").splitlines():
         match = _CYCLOBETTING_UNIT_LINE.fullmatch(line.strip())
-        cleaned.append(match.group("marker") if match and match.group("marker") else ("" if match else line))
+        note = _CYCLOBETTING_UNIT_NOTE_LINE.fullmatch(line.strip())
+        cleaned.append(
+            match.group("marker") if match and match.group("marker")
+            else ("" if match else (
+                f"{note.group('note')} {note.group('marker') or ''}".strip() if note else line
+            ))
+        )
     return "\n".join(cleaned)
 
 
@@ -2884,7 +2893,11 @@ def _apply_cyclobetting_caption_statuses(result: dict, texts: list[str], message
     for text in texts:
         for line in str(text or "").splitlines():
             unit_line = _CYCLOBETTING_UNIT_LINE.fullmatch(line.strip())
-            marker = unit_line.group("marker") if unit_line else line.strip()
+            note_line = _CYCLOBETTING_UNIT_NOTE_LINE.fullmatch(line.strip())
+            marker = (
+                unit_line.group("marker") if unit_line else
+                note_line.group("marker") if note_line else line.strip()
+            )
             if marker in _CYCLOBETTING_MARKER_STATUS:
                 markers.append(marker)
     legs = result.get("legs") or []
@@ -2921,12 +2934,20 @@ def _apply_cyclobetting_caption_statuses(result: dict, texts: list[str], message
         }
 
 
-
 def _cyclobetting_event_from_ocr(text: str, pick: str | None = None) -> str | None:
     """Read a matchup from the V5 coupon's event line without guessing names."""
     separators = re.compile(r"(?i)\s+(?:ША|М7|M7|ФА|ФЕЯ|МАШ|МАЯ|МАМ|МА|МР|№\d+|ШАЯ|ШРАМ|ТА|РАЯ|ГАЯ|ФАЯ)\s+")
     for raw in str(text or "").splitlines():
         line = re.sub(r"\s+", " ", raw).strip(" .|>")
+        line = re.sub(r"(?i)^.*?\b\d+(?:-я)?\s+(?:карта|четверть)\s+", "", line)
+        line = re.sub(r"^\s*(?:#\d+\s*)?\(?\d{1,3}:\d{1,3}\)?\s*[|\]]\s*", "", line)
+        line = re.sub(r"^\s*#?\d+\s*\(\d{1,3}:\d{1,3}\)\s*", "", line)
+        line = re.sub(r"^\s*\d{1,3}:\d{1,3}\s*\|\s*", "", line)
+        line = re.sub(r"^\s*.*?\d{1,3}:\d{1,3}\s*\|\s*", "", line)
+        line = re.sub(r"^\s*5\}\s*:\s*", "", line)
+        line = re.sub(r"^\s*[&©$]+\s*", "", line)
+        line = re.sub(r"(?i)^г\s+(?=Астерас)", "", line)
+        line = re.sub(r"(?i):\s*кто выше\s*$", "", line)
         if not line or "@" in line or len(line) < 5:
             continue
         pair = re.split(r"(?i)\s*-?vs\.?-?\s*", line, maxsplit=1)
@@ -2943,7 +2964,7 @@ def _cyclobetting_event_from_ocr(text: str, pick: str | None = None) -> str | No
             right = re.sub(r"(?i)^газ\s+", "Las ", right)
             if left and right and len(left) > 2 and len(right) > 2:
                 return f"{left} — {right}"
-        pair = re.split(r"\s+[—–]\s+", line, maxsplit=1)
+        pair = re.split(r"\s+[-—–]\s+", line, maxsplit=1)
         if len(pair) == 2 and len(pair[0]) > 2 and len(pair[1]) > 2:
             return f"{pair[0].strip()} — {pair[1].strip()}"
     if pick:
@@ -2966,10 +2987,170 @@ def _cyclobetting_event_from_ocr(text: str, pick: str | None = None) -> str | No
     return None
 
 
+def _apply_cyclobetting_simple_receipts(result: dict, source_message_id: int,
+                                        blocks: list[dict]) -> None:
+    """Read one clear bookmaker receipt or explicit corner pick from OCR."""
+    if result.get("legs") and result.get("record_type") not in {
+        "commentary", "recap", "outcome_recap", "unknown"
+    }:
+        return
+    legs = []
+    win_pick = re.compile(
+        r"(?i)\b(?P<pick>поб(?:еда)?\s*[12xх]|mo6\s*[12xх]|1x|x2)\s*(?:\([^)]*\))?\s+(?P<odds>\d+[.,]\d{2,4})\b"
+    )
+    total_pick = re.compile(r"(?i)(?P<side><|>)\s*(?P<line>\d+(?:[.,]\d+)?)\s+(?P<odds>\d+[.,]\d{2,4})\b")
+    corner_line = re.compile(
+        r"(?i)^(?P<pick>.*?)\s*(?P<side><|>)\s*(?P<line>\d+(?:[.,]\d+)?)\s+(?P<odds>\d+[.,]\d{2,4})\s*$"
+    )
+    for block in blocks:
+        text = str(block.get("text") or "")
+        sha = block.get("media_sha")
+        if re.search(r"(?i)\bОдинар\b", text):
+            found = list(win_pick.finditer(text))
+            if len(found) == 1 and not re.search(r"(?i)\bЭкспресс\b", text):
+                match = found[0]
+                pick = re.sub(r"\s+", "", match.group("pick")).upper().replace("Х", "X")
+                if pick.startswith("MO6"):
+                    pick = "ПОБ" + pick[-1]
+                if pick.startswith("ПОБЕДА") or pick.startswith("ПОБ"):
+                    side = re.search(r"[12X]$", pick)
+                    pick = f"Победа {side.group(0)}" if side else pick
+                event = _cyclobetting_event_from_ocr(text)
+                evidence = {
+                    "source": "cyclobetting_single_receipt_ocr",
+                    "source_message_id": int(source_message_id),
+                    "media_sha": sha,
+                    "text": match.group(0).strip(),
+                }
+                legs.append({
+                    "event": event, "participant": None, "competition": None,
+                    "market": None, "selection": pick,
+                    "odds": match.group("odds").replace(",", "."),
+                    "live": False, "event_time_raw": None, "score_raw": None,
+                    "reported_status": None,
+                    "evidence": {
+                        "selection": {**evidence, "raw": pick},
+                        "odds": {**evidence, "raw": match.group("odds")},
+                        **({"event": {**evidence, "raw": event}} if event else {}),
+                    },
+                    "warnings": [] if event else ["event not resolved from screenshot"],
+                })
+                continue
+        if re.search(r"(?i)угловые", text):
+            active_event = None
+            for raw in text.splitlines():
+                line = re.sub(r"\s+", " ", raw).strip(" .|>")
+                line = re.sub(r"^[^\wА-Яа-я]+", "", line)
+                if re.match(r"(?i)^угловые\b", line):
+                    active_event = _cyclobetting_event_from_ocr(re.sub(r"(?i)^угловые\s*", "", line))
+                    continue
+                match = corner_line.fullmatch(line)
+                if not match or not active_event:
+                    continue
+                side = "ТМ" if match.group("side") == "<" else "ТБ"
+                pick = f"{match.group('pick').strip()} {side} {match.group('line')} угловых".strip()
+                evidence = {
+                    "source": "cyclobetting_corner_pick_ocr",
+                    "source_message_id": int(source_message_id),
+                    "media_sha": sha,
+                    "text": line,
+                }
+                legs.append({
+                    "event": active_event, "participant": None,
+                    "competition": None, "market": "Угловые",
+                    "selection": pick,
+                    "odds": match.group("odds").replace(",", "."),
+                    "live": False, "event_time_raw": None, "score_raw": None,
+                    "reported_status": None,
+                    "evidence": {
+                        "event": {**evidence, "raw": active_event},
+                        "selection": {**evidence, "raw": pick},
+                        "odds": {**evidence, "raw": match.group("odds")},
+                    },
+                    "warnings": [],
+                })
+            continue
+        if re.search(r"(?i)\bОдинар\b", text) and re.search(r"(?i)кто выше", text):
+            lines = [line.strip() for line in text.splitlines()]
+            for index, line in enumerate(lines):
+                if not re.search(r"(?i)кто выше", line):
+                    continue
+                next_line = next((value for value in lines[index + 1:] if value), "")
+                choice = re.search(r"(?i)^(?P<pick>[^\d\n]+?)\s+(?P<odds>\d+[.,]\d{2,4})\s*$", next_line)
+                if not choice:
+                    continue
+                event = _cyclobetting_event_from_ocr(line)
+                pick = choice.group("pick").strip(" .,:—–")
+                evidence = {
+                    "source": "cyclobetting_single_receipt_ocr",
+                    "source_message_id": int(source_message_id),
+                    "media_sha": sha,
+                    "text": next_line,
+                }
+                legs.append({
+                    "event": event, "participant": None, "competition": None,
+                    "market": "Кто выше", "selection": pick,
+                    "odds": choice.group("odds").replace(",", "."),
+                    "live": False, "event_time_raw": None, "score_raw": None,
+                    "reported_status": None,
+                    "evidence": {
+                        "selection": {**evidence, "raw": pick},
+                        "odds": {**evidence, "raw": choice.group("odds")},
+                        **({"event": {**evidence, "raw": event}} if event else {}),
+                    },
+                    "warnings": [] if event else ["event not resolved from screenshot"],
+                })
+                break
+            if legs:
+                continue
+        if re.search(r"(?i)\bОдинар\b", text):
+            found = list(total_pick.finditer(text))
+            if len(found) == 1 and not re.search(r"(?i)\bЭкспресс\b", text):
+                match = found[0]
+                side = "ТМ" if match.group("side") == "<" else "ТБ"
+                pick = f"{side} {match.group('line')}"
+                event = _cyclobetting_event_from_ocr(text)
+                evidence = {
+                    "source": "cyclobetting_single_receipt_ocr",
+                    "source_message_id": int(source_message_id),
+                    "media_sha": sha,
+                    "text": match.group(0).strip(),
+                }
+                legs.append({
+                    "event": event, "participant": None, "competition": None,
+                    "market": "Тотал", "selection": pick,
+                    "odds": match.group("odds").replace(",", "."),
+                    "live": False, "event_time_raw": None, "score_raw": None,
+                    "reported_status": None,
+                    "evidence": {
+                        "selection": {**evidence, "raw": pick},
+                        "odds": {**evidence, "raw": match.group("odds")},
+                        **({"event": {**evidence, "raw": event}} if event else {}),
+                    },
+                    "warnings": [] if event else ["event not resolved from screenshot"],
+                })
+    if not legs:
+        return
+    result["legs"] = legs
+    result["record_type"] = "tip_card" if len(legs) == 1 else "text_list"
+    result["ticket_structure"] = "single" if len(legs) == 1 else "unknown"
+    result["ticket_structure_evidence"] = (
+        "One explicit bookmaker single" if len(legs) == 1
+        else "Multiple source selections; relationship not inferred"
+    )
+    result["review_needed_fields"] = sorted({
+        field for leg in legs for field in ("event", "selection", "odds")
+        if not leg.get(field)
+    })
+    result["review_needed"] = bool(result["review_needed_fields"])
+
+
 def _apply_cyclobetting_ocr_cards(result: dict, source_message_id: int,
                                    blocks: list[dict]) -> None:
     """Recover clearly selected V5 coupon lines when the generic parser missed them."""
-    if result.get("legs"):
+    if result.get("legs") and result.get("record_type") not in {
+        "commentary", "recap", "outcome_recap", "unknown"
+    }:
         return
     odds_line = re.compile(
         r"(?im)^\s*(?P<pick>[^\n@]{1,100}?)\s*@\s*(?P<odds>\d{1,2}[.,]\d{2,4})\s*\(D\)\s*$"
@@ -3172,6 +3353,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if is_cyclobetting:
             result["source_texts"] = list(item["texts"])
             _apply_cyclobetting_ocr_cards(result, message_id, parse_blocks)
+            _apply_cyclobetting_simple_receipts(result, message_id, parse_blocks)
             _apply_cyclobetting_examples(
                 result, message_id, source, parse_blocks, channel_rule.get("training_examples")
             )
