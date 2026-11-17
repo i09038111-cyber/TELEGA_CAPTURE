@@ -2785,6 +2785,79 @@ def _apply_faktor_reviewed_examples(results: list[dict], grouped: dict[int, dict
     return output
 
 
+def _apply_cyclobetting_examples(result: dict, source_message_id: int, source: str,
+                                     blocks: list[dict], training_path: str | None) -> None:
+    """Restore only manually reviewed Cyclobetting fields by exact source post ID."""
+    if not training_path:
+        return
+    path = Path(__file__).resolve().parents[1] / training_path
+    example = None
+    try:
+        with path.open(encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    candidate = json.loads(line)
+                    if int(candidate.get("source_message_id", -1)) == int(source_message_id):
+                        example = candidate
+                        break
+                except (json.JSONDecodeError, TypeError, ValueError):
+                    continue
+    except OSError:
+        return
+    if not example:
+        return
+    rows = example.get("legs") or [{
+        "leg_index": example.get("leg_index", 0),
+        **(example.get("fields") or {}),
+    }]
+    legs = result.setdefault("legs", [])
+    by_sha = {str(block.get("media_sha")): block for block in blocks if block.get("media_sha")}
+    sha = (example.get("media_sha256") or [None])[0]
+    for row in rows:
+        try:
+            index = int(row.get("leg_index", 0))
+        except (TypeError, ValueError):
+            continue
+        if index < 0 or index > 30:
+            continue
+        while len(legs) <= index:
+            legs.append({
+                "event": None, "selection": None, "odds": None,
+                "reported_status": None, "evidence": {}, "warnings": [],
+            })
+        leg = legs[index]
+        fields = row.get("fields") or row
+        for field in ("event", "selection", "odds", "reported_status"):
+            value = fields.get(field)
+            if value in (None, ""):
+                continue
+            if field == "reported_status" and value not in {"WIN", "LOSS", "REFUND"}:
+                continue
+            leg[field] = str(value)
+            evidence = {
+                "source": "cyclobetting_reviewed_training_example",
+                "source_message_id": int(source_message_id),
+                "media_sha": sha,
+                "text": str((example.get("evidence") or {}).get("text") or ""),
+                "raw": str(value),
+            }
+            if sha in by_sha:
+                evidence["ocr_text"] = by_sha[sha].get("text")
+            leg.setdefault("evidence", {})[field] = evidence
+            if field == "reported_status":
+                leg["reported_status_marker"] = {
+                    "WIN": "✅", "LOSS": "✖️", "REFUND": "♻️"
+                }[value]
+    if legs:
+        result["record_type"] = "tip_card" if len(legs) == 1 else "text_list"
+        result["ticket_structure"] = "single" if len(legs) == 1 else result.get("ticket_structure", "unknown")
+        result["review_needed_fields"] = sorted({
+            field for leg in legs for field in ("event", "selection", "odds")
+            if not leg.get(field)
+        })
+        result["review_needed"] = bool(result["review_needed_fields"])
+
+
 _CYCLOBETTING_UNIT_LINE = re.compile(
     r"^\\s*\\d+(?:[.,]\\d+)?\\s*(?P<marker>✅|✖️?|❌|♻️?|🔄|🔁)?\\s*$"
 )
@@ -2971,6 +3044,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         )
         if is_cyclobetting:
             result["source_texts"] = list(item["texts"])
+            _apply_cyclobetting_examples(
+                result, message_id, source, parse_blocks, channel_rule.get("training_examples")
+            )
             _apply_cyclobetting_caption_statuses(result, item["texts"], message_id)
         if is_vplus:
             _apply_vplus_stake_from_ocr(result, parse_blocks)
