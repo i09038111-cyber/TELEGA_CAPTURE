@@ -2921,6 +2921,133 @@ def _apply_cyclobetting_caption_statuses(result: dict, texts: list[str], message
         }
 
 
+
+def _cyclobetting_event_from_ocr(text: str, pick: str | None = None) -> str | None:
+    """Read a matchup from the V5 coupon's event line without guessing names."""
+    separators = re.compile(r"(?i)\s+(?:ША|М7|M7|ФА|ФЕЯ|МАШ|МАЯ|МАМ|МА|МР|№\d+|ШАЯ|ШРАМ|ТА|РАЯ|ГАЯ|ФАЯ)\s+")
+    for raw in str(text or "").splitlines():
+        line = re.sub(r"\s+", " ", raw).strip(" .|>")
+        if not line or "@" in line or len(line) < 5:
+            continue
+        pair = re.split(r"(?i)\s*-?vs\.?-?\s*", line, maxsplit=1)
+        if len(pair) == 2:
+            left, right = (part.strip(" -—–") for part in pair)
+            if left and right:
+                return f"{left} — {right}"
+        pair = separators.split(line, maxsplit=1)
+        if len(pair) == 2:
+            left, right = (part.strip(" -—–") for part in pair)
+            left = re.sub(r"(?i)^№\s*м\s+", "New ", left)
+            left = re.sub(r"(?i)^\$1\.\s*", "St. ", left)
+            left = re.sub(r"(?i)^зап\s+", "San ", left)
+            right = re.sub(r"(?i)^газ\s+", "Las ", right)
+            if left and right and len(left) > 2 and len(right) > 2:
+                return f"{left} — {right}"
+        pair = re.split(r"\s+[—–]\s+", line, maxsplit=1)
+        if len(pair) == 2 and len(pair[0]) > 2 and len(pair[1]) > 2:
+            return f"{pair[0].strip()} — {pair[1].strip()}"
+    if pick:
+        selected_team = re.sub(r"\s*[-+]\s*\d+(?:[.,]\d+)?\s*$", "", pick.strip())
+        selected_team = re.sub(r"(?i)\s+under\s+\d+(?:[.,]\d+)?\s*$", "", selected_team)
+        selected_team = re.sub(r"(?i)\s+over\s+\d+(?:[.,]\d+)?\s*$", "", selected_team)
+        if len(selected_team) > 3 and not re.search(r"(?i)\b(?:under|over|total|points|rebounds|assists)\b", selected_team):
+            for raw in str(text or "").splitlines():
+                line = re.sub(r"\s+", " ", raw).strip()
+                if selected_team.casefold() not in line.casefold() or "@" in line:
+                    continue
+                before, sep, after = line.partition(selected_team)
+                if sep:
+                    before = before.strip(" -—–")
+                    after = after.strip(" -—–")
+                    if before and not after:
+                        return f"{before} — {selected_team}"
+                    if after and not before:
+                        return f"{selected_team} — {after}"
+    return None
+
+
+def _apply_cyclobetting_ocr_cards(result: dict, source_message_id: int,
+                                   blocks: list[dict]) -> None:
+    """Recover clearly selected V5 coupon lines when the generic parser missed them."""
+    if result.get("legs"):
+        return
+    odds_line = re.compile(
+        r"(?im)^\s*(?P<pick>[^\n@]{1,100}?)\s*@\s*(?P<odds>\d{1,2}[.,]\d{2,4})\s*\(D\)\s*$"
+    )
+    legs = []
+    for block in blocks:
+        text = str(block.get("text") or "")
+        matches = list(odds_line.finditer(text))
+        if not matches:
+            continue
+        btts = bool(re.search(r"(?i)both\s+teams\s+to\s+score", text))
+        player = None
+        player_market = None
+        for raw in text.splitlines():
+            prop = re.search(
+                r"(?i)^\s*(.+?)\s+Total\s+(Points|Rebounds|Assists|Touchdowns|Rushing Yards|Passing Yards)\s*$",
+                raw.strip(),
+            )
+            if prop:
+                player = prop.group(1).strip()
+                player_market = f"Total {prop.group(2)}"
+                break
+        for match in matches:
+            pick = re.sub(r"\s+", " ", match.group("pick")).strip(" .,:-—–")
+            if pick.casefold() in {"no", "№", "#"} and btts:
+                pick = "Обе забьют: нет"
+            elif pick.casefold() == "yes" and btts:
+                pick = "Обе забьют: да"
+            pick = re.sub(r"\s*\[\s*\d+\s*[-:]\s*\d+\s*\]\s*$", "", pick).strip()
+            if not pick:
+                continue
+            event = _cyclobetting_event_from_ocr(text, pick)
+            sha = block.get("media_sha")
+            text_evidence = match.group(0).strip()
+            evidence = {
+                "source": "cyclobetting_v5_coupon_ocr",
+                "source_message_id": int(source_message_id),
+                "media_sha": sha,
+                "text": text_evidence,
+            }
+            leg = {
+                "event": event,
+                "participant": player,
+                "competition": None,
+                "market": player_market,
+                "selection": pick,
+                "odds": match.group("odds").replace(",", "."),
+                "live": False,
+                "event_time_raw": None,
+                "score_raw": None,
+                "reported_status": None,
+                "evidence": {
+                    "selection": {**evidence, "raw": pick},
+                    "odds": {**evidence, "raw": match.group("odds")},
+                },
+                "warnings": [] if event else ["event not resolved from screenshot"],
+            }
+            if event:
+                leg["evidence"]["event"] = {**evidence, "raw": event}
+            legs.append(leg)
+    if not legs:
+        return
+    result["legs"] = legs
+    result["record_type"] = "tip_card" if len(legs) == 1 else "text_list"
+    result["ticket_structure"] = "single" if len(legs) == 1 else "unknown"
+    result["ticket_structure_evidence"] = (
+        "One explicit V5 selected coupon line" if len(legs) == 1
+        else "Multiple selected V5 coupon lines; relationship not inferred"
+    )
+    result["review_needed_fields"] = sorted({
+        field for leg in legs for field in ("event", "selection", "odds")
+        if not leg.get(field)
+    })
+    result["review_needed"] = bool(
+        result["review_needed_fields"] or any(leg["warnings"] for leg in legs)
+    )
+
+
 def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             corrections_path: Path | list[Path] | None, source: str,
             review_state_path: Path | None = None) -> dict:
@@ -3044,6 +3171,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         )
         if is_cyclobetting:
             result["source_texts"] = list(item["texts"])
+            _apply_cyclobetting_ocr_cards(result, message_id, parse_blocks)
             _apply_cyclobetting_examples(
                 result, message_id, source, parse_blocks, channel_rule.get("training_examples")
             )
