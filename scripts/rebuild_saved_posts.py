@@ -2849,8 +2849,25 @@ def _apply_cyclobetting_examples(result: dict, source_message_id: int, source: s
                     "WIN": "✅", "LOSS": "✖️", "REFUND": "♻️"
                 }[value]
     if legs:
-        result["record_type"] = "tip_card" if len(legs) == 1 else "text_list"
-        result["ticket_structure"] = "single" if len(legs) == 1 else result.get("ticket_structure", "unknown")
+        structure = example.get("ticket_structure")
+        if structure:
+            result["ticket_structure"] = structure
+        if result.get("ticket_structure") == "express":
+            result["record_type"] = "bookmaker_slip"
+        else:
+            result["record_type"] = "tip_card" if len(legs) == 1 else "text_list"
+            if len(legs) == 1:
+                result["ticket_structure"] = "single"
+        total_odds = example.get("total_odds")
+        if total_odds not in (None, ""):
+            result["total_odds"] = str(total_odds)
+        parent_status = example.get("reported_status")
+        if parent_status in {"WIN", "LOSS", "REFUND"} and result.get("ticket_structure") == "express":
+            result["_cyclobetting_reviewed_parent_status"] = parent_status
+            result["reported_status"] = parent_status
+            result["reported_status_marker"] = {"WIN": "✅", "LOSS": "✖️", "REFUND": "♻️"}[parent_status]
+            result["reported_status_scope"] = "express_coupon"
+            result["author_status"] = parent_status
         result["review_needed_fields"] = sorted({
             field for leg in legs for field in ("event", "selection", "odds")
             if not leg.get(field)
@@ -2910,6 +2927,13 @@ def _apply_cyclobetting_caption_statuses(result: dict, texts: list[str], message
     result["reported_status"] = None
     result["reported_status_marker"] = None
     result["reported_outcomes"] = []
+    reviewed_parent_status = result.get("_cyclobetting_reviewed_parent_status")
+    if result.get("ticket_structure") == "express" and reviewed_parent_status in {"WIN", "LOSS", "REFUND"}:
+        result["reported_status"] = reviewed_parent_status
+        result["reported_status_marker"] = {"WIN": "✅", "LOSS": "✖️", "REFUND": "♻️"}[reviewed_parent_status]
+        result["reported_status_scope"] = "express_coupon"
+        result["author_status"] = reviewed_parent_status
+        return
     if len(markers) != len(legs) or not legs:
         fields = list(result.get("review_needed_fields") or [])
         if "status_alignment" not in fields:
@@ -3577,7 +3601,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             computed_status = result.get("reported_status")
         if is_masterdraw or is_ameneli:
             computed_status = None
+        reviewed_parent_status = result.get("_cyclobetting_reviewed_parent_status")
+        if is_cyclobetting and reviewed_parent_status in status_markers.values():
+            computed_status = reviewed_parent_status
         result["reported_status"] = computed_status
+        result.pop("_cyclobetting_reviewed_parent_status", None)
 
         result["source_message_count"] = len(item["saved_ids"])
         result["source_label"] = source
