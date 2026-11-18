@@ -4720,7 +4720,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         elif not legs and record.get("reported_status") is None:
             fields.add("reported_status")
         if parser_profile in {"faktor_article_singles", "quickintent", "vip_room_account2_single",
-                              "ten_stavok_sport", "statist_nba", "vseprosport", "rvatbukov", "panagea"}:
+                              "ten_stavok_sport", "statist_nba", "vseprosport", "rvatbukov", "panagea", "istorik_stavit"}:
             # These profiles explicitly permit unresolved author result status.
             fields.discard("reported_status")
         if parser_profile == "quickintent" and any(
@@ -4882,7 +4882,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 "SV_BET_STATUS_ODDS.txt" if is_svbet_esports else
                 "FAMILY_ROOM_STATUS_ODDS.txt" if is_family_room_results else
                 "RVATBUKOV_STATUS_ODDS.txt" if is_rvatbukov else
-                "CUPIS_TRADE_STATUS_ODDS.txt"
+                Path(channel_rule.get("export_file") or "CUPIS_TRADE_STATUS_ODDS.txt").name
             )
         export_path = output.with_name(export_name)
         export_path.write_text(
