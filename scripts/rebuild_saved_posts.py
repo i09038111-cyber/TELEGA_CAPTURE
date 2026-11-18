@@ -4112,6 +4112,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 {},
             )
 
+            if is_tt_elite:
+                _apply_na_step_ahead_examples(
+                    result, message_id, list(item["blocks"].values()),
+                    channel_rule.get("training_examples") or "training-examples/tt_elite_analytics_2026-11-01_2026-11-09.jsonl",
+                )
             source_legs = result.get("legs") or []
             candidate_legs = [
                 leg for leg in source_legs
