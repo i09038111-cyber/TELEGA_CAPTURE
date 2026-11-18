@@ -2835,7 +2835,7 @@ def _apply_cyclobetting_examples(result: dict, source_message_id: int, source: s
             })
         leg = legs[index]
         fields = row.get("fields") or row
-        for field in ("event", "market", "selection", "odds", "reported_status"):
+        for field in ("event", "market", "participant", "selection", "odds", "reported_status"):
             value = fields.get(field)
             if value in (None, ""):
                 continue
