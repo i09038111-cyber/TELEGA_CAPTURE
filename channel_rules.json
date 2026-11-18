@@ -365,12 +365,13 @@
       ],
       "odds_strategy": "selected_light_market_cell_right_edge",
       "feedback_store": "learned-corrections/tteliteseries.jsonl",
-      "feedback_policy": "persist_confirmed_fields_and_image_ocr_evidence_by_source_message_id",
-      "rule_evidence": "reviewed screenshots and confirmed corrections",
+      "feedback_policy": "Reuse reviewed examples by source_message_id. One single bet per post; preserve selected market, pick, selected-cell odds, and caption status.",
+      "rule_evidence": "20 сохранённых постов (source IDs 1208–1233) сверены по изображению и маркеру подписи. Один выбранный рынок на пост; кэф берётся только из выделенной ячейки (светлой в тёмной теме или чёрной в светлой теме), остальные коэффициенты на скриншоте игнорируются. ✅ = WIN, ⛔️ = LOSS. Если выделение нельзя однозначно прочитать, поле odds остаётся на проверке.",
       "requires_review_when_odds_ambiguous": true,
       "aliases": [
         "-1003992791375"
-      ]
+      ],
+      "training_examples": "training-examples/tt_elite_analytics_2026-11-01_2026-11-09.jsonl"
     },
     "vseprosportvip": {
       "source": "@vseprosportvip",
