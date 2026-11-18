@@ -1200,7 +1200,6 @@ def _apply_panpopan_three_draw_express(result: dict, texts: list[str], blocks: l
             current_event = None
 
     primary_match = re.search(r"(?i)📀\s*Кэф\s*(\d+(?:[.,]\d+)?)\s*\(БК\s*Олимп\)", full_text)
-    alternate_match = re.search(r"(?i)🐵\s*Кэф\s*(\d+(?:[.,]\d+)?)\s*\(БК\s*Pinnacle\)", full_text)
     status_match = re.search(r"(?m)^\s*(✅|❌)(?:\s*(\d+)\s*из\s*3)?\s*$", full_text)
     primary_leg_odds = []
     for block in blocks:
@@ -1227,8 +1226,8 @@ def _apply_panpopan_three_draw_express(result: dict, texts: list[str], blocks: l
     result["total_odds"] = primary_match.group(1).replace(",", ".") if primary_match else None
     result["odds"] = result["total_odds"]
     result["total_odds_bookmaker"] = "Олимп" if primary_match else None
-    result["alternate_total_odds"] = alternate_match.group(1).replace(",", ".") if alternate_match else None
-    result["alternate_total_odds_bookmaker"] = "Pinnacle" if alternate_match else None
+    result.pop("alternate_total_odds", None)
+    result.pop("alternate_total_odds_bookmaker", None)
     result["stake"] = None
     result["reported_status"] = {"✅": "WIN", "❌": "LOSS"}.get(status_match.group(1)) if status_match else None
     result["author_status"] = result["reported_status"]
@@ -1262,7 +1261,7 @@ def _apply_panpopan_three_draw_express(result: dict, texts: list[str], blocks: l
                 continue
             for field in (
                 "record_type", "ticket_structure", "ticket_number", "total_odds",
-                "total_odds_bookmaker", "alternate_total_odds", "alternate_total_odds_bookmaker",
+                "total_odds_bookmaker",
                 "stake", "reported_status", "author_status", "reported_status_marker",
                 "status_detail", "raw_status_markers", "ticket_policy_note",
             ):
@@ -1274,6 +1273,8 @@ def _apply_panpopan_three_draw_express(result: dict, texts: list[str], blocks: l
             break
     except (OSError, json.JSONDecodeError, TypeError, ValueError):
         pass
+    result.pop("alternate_total_odds", None)
+    result.pop("alternate_total_odds_bookmaker", None)
 
 
 def _ameneli_status_tokens(value: str) -> list[str]:
