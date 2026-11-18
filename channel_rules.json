@@ -849,14 +849,13 @@
         "ticket_number",
         "legs",
         "total_odds",
-        "alternate_total_odds",
         "reported_status",
         "source_message_id"
       ],
       "stake_required": false,
       "stake_policy": "Do not record stakes, bookmaker Max bet limits, possible payouts, or other amounts visible in coupon screenshots.",
       "ticket_policy": "Each source post is one express of exactly three draw picks. Keep the three selections as legs inside the express. Never create standalone bets from the legs; the channel says singles are not included in its statistics.",
-      "odds_policy": "Use the author's 📀 coefficient from БК Олимп as the primary total express coefficient and 🐵 coefficient from Pinnacle as alternate. Do not calculate total odds from leg odds. Leg odds may be retained only inside the express.",
+      "odds_policy": "Use only the top/first coefficient marked 📀 Кэф … (БК Олимп) as the express total. Ignore the second coefficient (🐵 / БК Pinnacle) completely: do not parse, store, or export it. Do not calculate the total from the three leg odds. Leg coefficients may be kept only inside the express.",
       "status_markers": {
         "✅": "WIN",
         "❌": "LOSS",
@@ -868,12 +867,13 @@
         "ignore_standalone_leg_records",
         "ignore_bookmaker_max_bet_limits",
         "ignore_payout_amounts",
-        "ignore_coupon_ocr_duplicates"
+        "ignore_coupon_ocr_duplicates",
+        "ignore_second_bookmaker_total_odds"
       ],
       "training_examples": "training-examples/panpopan_2026-11-04.jsonl",
       "feedback_policy": "Reuse reviewed examples by source_message_id. Keep one parent express with three internal legs and no standalone leg records.",
       "source_link_template": "https://t.me/panpopan/{message_id}",
-      "rule_evidence": "Reviewed 10 saved posts (#13–#22; source IDs 3653, 3660, 3662, 3664, 3668, 3678, 3683, 3685, 3687, 3689). Each contains one express with three draws; author text says single bets are not included. All 10 have an explicit ❌ parent status. Олимп total coefficients are 23.35, 22.52, 22.79, 21.79, 19.92, 19.02, 33.06, 26.96, 20.15, 20.47; Pinnacle alternates are kept separately. No stake amount is captured.",
+      "rule_evidence": "Reviewed 16 saved posts (#13–#22 and #1–#6; source IDs 3653, 3660, 3662, 3664, 3668, 3678, 3683, 3685, 3687, 3689, 3693, 3696, 3698, 3700, 3705, 3710). Each is one express with three draws; singles are excluded by channel rule. Store only the top 📀 БК Олимп coefficient. Ignore the second 🐵 БК Pinnacle coefficient completely. No stake, max-bet limit, or payout amount is captured.",
       "export_file": "exports/PANPOPAN_PICKS_2026-11-04.txt"
     },
     "tokarev": {
