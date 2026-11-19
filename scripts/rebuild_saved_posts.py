@@ -3703,6 +3703,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             image_legs.sort(key=lambda leg: (leg.get("evidence", {}).get("market", {}).get("line_index", 0)))
             if not image_legs:
                 continue
+            if is_lucky_bets and all(
+                ((leg.get("evidence") or {}).get("odds") or {}).get("source")
+                == "reviewed_channel_training_example"
+                for leg in image_legs
+            ):
+                # Reviewed coupon prices supersede sparse OCR, which may mistake a market line for a price.
+                continue
             primary_text = (item["blocks"].get(digest) or {}).get("text", "")
             all_text = "\n".join([primary_text, *alternates])
             bonus_match = re.search(r"(?i)экспресс\s+бонус\s*[:：-]?\s*(\d+[.,]\d+)", all_text)
@@ -3959,6 +3966,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         structure, structure_evidence = classify_ticket_structure(
             item["texts"], list(item["blocks"].values()), result
         )
+        if is_lucky_bets and result.get("legs"):
+            # The channel rule defines every saved post as one express coupon,
+            # even when the screenshot omits an explicit "Экспресс" label.
+            structure = "express"
+            structure_evidence = "LUCKY BETS channel rule: one source post is one express with ordered legs"
         if is_panagea and result.get("legs"):
             structure = "independent_singles" if len(result["legs"]) > 1 else "single"
             structure_evidence = (
