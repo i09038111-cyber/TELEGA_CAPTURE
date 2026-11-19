@@ -30,6 +30,7 @@ def _apply_lucky_bets_coupon_schema(parent: dict) -> None:
     )
     parent["source_post_id"] = parent.get("source_message_id")
     parent["published_at"] = parent.get("source_post_date")
+    parent["publication_date"] = parent.get("source_post_date")
     parent["leg_count"] = len(legs)
     coupon_key = str(parent.get("coupon_number") or "unlabeled")
     parent["record_key"] = f"lucky_bets_parovoziki:{parent.get('source_message_id')}:coupon:{coupon_key}"
@@ -125,6 +126,7 @@ def _apply_lucky_bets_coupon_schema(parent: dict) -> None:
             "source_message_url": parent.get("source_message_url"),
             "source_post_date": parent.get("source_post_date"),
             "published_at": parent.get("source_post_date"),
+            "publication_date": parent.get("source_post_date"),
             "parent_record_type": "EXPRESS_PARENT",
             "parent_record_key": parent["record_key"],
             "parent_source_message_id": parent.get("source_message_id"),
