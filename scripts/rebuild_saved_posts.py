@@ -3657,6 +3657,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             )
             if not has_reviewed_status:
                 computed_status = result["reported_status"]
+        elif is_makson_plussuet and result.get("reported_status") in status_markers.values():
+            # Preserve the explicit source-caption status for a reviewed Makson coupon.
+            computed_status = result["reported_status"]
         if ((is_lucky_bets or is_masterdraw) and not any(status in status_markers for status in explicit_statuses)
                 and result.get("reported_status") not in status_markers):
             computed_status = None
@@ -4726,7 +4729,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         elif not legs and record.get("reported_status") is None:
             fields.add("reported_status")
         if parser_profile in {"faktor_article_singles", "quickintent", "vip_room_account2_single",
-                              "ten_stavok_sport", "statist_nba", "vseprosport", "rvatbukov", "panagea", "istorik_stavit"}:
+                              "ten_stavok_sport", "statist_nba", "vseprosport", "rvatbukov", "panagea",
+                              "istorik_stavit", "makson_plussuet"}:
             # These profiles explicitly permit unresolved author result status.
             fields.discard("reported_status")
         if parser_profile == "quickintent" and any(
