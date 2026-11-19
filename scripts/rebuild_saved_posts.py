@@ -1478,7 +1478,7 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
             "evidence": {key: dict(evidence) for key in ("event", "market", "odds")},
             "warnings": [],
         }
-        for field in ("leg_number", "ticket_id", "ticket_structure", "stake", "alternate_odds", "event_date", "verified_outcome",
+        for field in ("leg_number", "ticket_id", "ticket_structure", "stake", "alternate_odds", "event_date", "live", "verified_outcome",
                       "verified_score", "match_date", "market_period", "participant", "competition",
                       "report_date", "report_category", "market_period_evidence", "verification_note",
                       "verification_source", "verification_source_url", "review_flag", "odds_optional"):
@@ -4574,15 +4574,14 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if is_makson_plussuet:
             if item.get("record_type") in ("recap", "outcome_recap", "outcome_update", "settlement_update"):
                 item["exclude_from_bet_output"] = True
-            for field in ("reported_status", "reported_status_marker", "reported_status_scope",
-                          "author_status", "verified_ticket_status", "verified_status_source",
-                          "raw_status_markers", "verified_outcome", "verified_score", "match_date",
-                          "verification_source", "verification_source_url", "verification_note",
-                          "linked_outcomes", "outcome_update_source_message_id"):
+            # Keep explicit author-reported status markers; remove only externally verified outcomes.
+            for field in ("verified_ticket_status", "verified_status_source", "verified_outcome",
+                          "verified_score", "match_date", "verification_source",
+                          "verification_source_url", "verification_note", "linked_outcomes",
+                          "outcome_update_source_message_id"):
                 item.pop(field, None)
             for leg in item.get("legs") or []:
-                for field in ("reported_status", "reported_status_marker", "status_marker",
-                              "author_status", "verified_outcome", "verified_score", "match_date",
+                for field in ("verified_outcome", "verified_score", "match_date",
                               "verification_source", "verification_source_url", "verification_note"):
                     leg.pop(field, None)
         # Potential winnings are not part of the requested bet record. They
