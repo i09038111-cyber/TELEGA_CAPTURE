@@ -714,10 +714,20 @@
       "duplicate_policy": "Treat a repeated coupon ID as the same ticket; distinct coupon IDs in the same source post are distinct singles. Do not classify multiple single coupons as an express.",
       "record_key": "channel + source_message_id + ticket_id",
       "export_file": "exports/MAKSON_PLUSUET_PICKS.txt",
-      "rule_evidence": "Reviewed all 16 saved source posts (IDs 11694–11742). Screenshot ticket labels override narrative: posts 11715 and 11742 each contain two independent Одинар coupons; post 11718 is one explicit Экспресс x2 coupon. Preserve each independent single coupon and preserve the express as one bet with its ordered legs. Ignore all stake and payout amounts.",
+      "rule_evidence": "Ручная проверка архива из 18 сохранённых постов #11744–#11831 за 01–08.11.2026: 16 одиночных купонов и 2 явных Экспресс x2 (#11786 и #11826). #11786 содержит авторский итог WIN с ✅ для экспресса; остальные посты не дают явного статуса. В #11819 коэффициент из купона 2.95 имеет приоритет над подписью «3». #11821 — live-одинар, рынок Фора 1 (-2.5), кэф 1.90; счет на карточке не является статусом. Суммы ставки, выплаты и продажи игнорируются.",
       "period_policy": "Copy a market period only when stated on the coupon. Do not infer a period from the final score or from result checking.",
       "possible_payout_policy": "Ignore stake, possible winnings, and sell/cash-out amounts entirely.",
-      "result_handling_policy": "Collect only bet details and any status explicitly visible in the source channel post, with its source message ID. If no clear author status is present, leave status empty; do not infer, calculate, search, or verify the result. External result checking belongs in the separate TELEGA chat."
+      "result_handling_policy": "Сохранять только явный авторский статус, видимый в подписи исходного поста: ✅ = WIN, ❌ = LOSS. Статус экспресса относится ко всему купону; не назначать его отдельным плечам. Если маркера нет, статус пустой. Не выводить статус по счету, тексту прогноза, расчету или внешней проверке.",
+      "status_markers": {
+        "✅": "WIN",
+        "❌": "LOSS"
+      },
+      "review_notes": [
+        "Для поста #11786 сохранить один экспресс №17801643212 с двумя плечами и авторский статус WIN на уровне купона; статус плечам отдельно не присваивать.",
+        "Для поста #11826 сохранить один экспресс №17999327780 с двумя плечами; статус отсутствует.",
+        "Для поста #11819 использовать коэффициент купона 2.95, а не округлённое значение 3 в подписи.",
+        "Для live-поста #11821 сохранить Фору 1 (-2.5) @1.90; не использовать показанный счёт как результат."
+      ]
     },
     "lucky_bets_parovoziki": {
       "source": "LUCKY BETS - Паровозики",
