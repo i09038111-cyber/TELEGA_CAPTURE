@@ -17,6 +17,169 @@ from telega_capture.channel_rules import get_channel_rule, normalize_source
 
 MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌", "VOID": "🔄"}
 
+def _apply_lucky_bets_coupon_schema(parent: dict) -> None:
+    """Represent one Lucky Bets publication as one express parent with linked virtual legs."""
+    legs = parent.get("legs") or []
+    if not legs:
+        return
+    parent["source_record_type"] = parent.get("record_type")
+    parent["record_type"] = "EXPRESS_PARENT"
+    parent["ticket_structure"] = "express"
+    parent["coupon_number"] = (
+        parent.get("coupon_number") or parent.get("ticket_number") or parent.get("ticket_id")
+    )
+    parent["source_post_id"] = parent.get("source_message_id")
+    parent["published_at"] = parent.get("source_post_date")
+    parent["leg_count"] = len(legs)
+    coupon_key = str(parent.get("coupon_number") or "unlabeled")
+    parent["record_key"] = f"lucky_bets_parovoziki:{parent.get('source_message_id')}:coupon:{coupon_key}"
+
+    odds_values = []
+    for leg in legs:
+        leg.setdefault("current_odds", leg.get("odds"))
+        if "previous_odds" not in leg:
+            leg["previous_odds"] = leg.get("prior_odds") or leg.get("odds_previous")
+        try:
+            odds = Decimal(str(leg.get("current_odds") or leg.get("odds")).replace(",", "."))
+        except (InvalidOperation, TypeError, ValueError):
+            odds = None
+        if odds is None or odds <= 0:
+            odds_values = []
+            break
+        odds_values.append(odds)
+    if odds_values:
+        product = Decimal("1")
+        for odds in odds_values:
+            product *= odds
+        parent["leg_odds_product"] = format(product, "f")
+        total_raw = parent.get("total_odds")
+        try:
+            visible_total = Decimal(str(total_raw).replace(",", ".")) if total_raw not in (None, "") else None
+        except (InvalidOperation, TypeError, ValueError):
+            visible_total = None
+        if visible_total is not None:
+            quantum = Decimal("1").scaleb(visible_total.as_tuple().exponent)
+            displayed_product = product.quantize(quantum)
+            parent["coefficient_discrepancy"] = displayed_product != visible_total
+            parent["coefficient_discrepancy_details"] = {
+                "visible_coupon_total": str(total_raw),
+                "leg_odds_product": format(product, "f"),
+                "product_at_coupon_precision": format(displayed_product, "f"),
+                "precision": abs(visible_total.as_tuple().exponent),
+            }
+        else:
+            parent["coefficient_discrepancy"] = None
+            parent["coefficient_discrepancy_details"] = None
+    else:
+        parent["leg_odds_product"] = None
+        parent["coefficient_discrepancy"] = None
+        parent["coefficient_discrepancy_details"] = None
+
+    child_records = []
+    all_missing = set()
+    for index, leg in enumerate(legs, 1):
+        market = leg.get("market") or leg.get("market_interpretation")
+        selection_side = (
+            leg.get("selection_side") or leg.get("selected_team")
+            or leg.get("chosen_side") or leg.get("side")
+        )
+        line_value = leg.get("line") or leg.get("handicap_line") or leg.get("total_line")
+        event_date = leg.get("event_date") or leg.get("match_date")
+        tournament = leg.get("tournament") or leg.get("competition")
+        current_odds = leg.get("current_odds") or leg.get("odds")
+        previous_odds = (
+            leg.get("previous_odds") or leg.get("prior_odds") or leg.get("odds_previous")
+        )
+        needs_side = bool(re.search(
+            r"(?i)(?:\bфора\b|\bф\s*[+-]?\s*\d|handicap|"
+            r"индивидуальн\w*\s+тотал|\bит[бм]\s*\d*)",
+            " ".join(str(value or "") for value in (
+                market, leg.get("selection"), leg.get("selection_display")
+            ))
+        ))
+        missing = [
+            field for field, value in (
+                ("event", leg.get("event")),
+                ("event_date", event_date),
+                ("sport", leg.get("sport")),
+                ("tournament", tournament),
+                ("market", market),
+                ("market_period", leg.get("market_period")),
+                ("selection", leg.get("selection") or leg.get("selection_display")),
+                ("odds", current_odds),
+            ) if value in (None, "")
+        ]
+        if needs_side and not selection_side:
+            missing.append("selection_side")
+        if needs_side and line_value in (None, ""):
+            missing.append("line")
+        missing = sorted(set(missing))
+        all_missing.update(missing)
+        child_records.append({
+            "record_type": "EXPRESS_LEG",
+            "ticket_structure": "virtual_single",
+            "calculation_mode": "virtual_single",
+            "origin": "express_leg",
+            "source_message_id": parent.get("source_message_id"),
+            "source_post_id": parent.get("source_message_id"),
+            "source_message_url": parent.get("source_message_url"),
+            "source_post_date": parent.get("source_post_date"),
+            "published_at": parent.get("source_post_date"),
+            "parent_record_type": "EXPRESS_PARENT",
+            "parent_record_key": parent["record_key"],
+            "parent_source_message_id": parent.get("source_message_id"),
+            "parent_ticket_id": parent.get("ticket_id"),
+            "coupon_number": parent.get("coupon_number"),
+            "expected_leg_count": len(legs),
+            "leg_index": index,
+            "leg_number": index,
+            "record_key": f"{parent['record_key']}:leg:{index}",
+            "event": leg.get("event"),
+            "event_date": event_date,
+            "sport": leg.get("sport"),
+            "tournament": tournament,
+            "competition": leg.get("competition"),
+            "market": market,
+            "market_period": leg.get("market_period"),
+            "market_period_evidence": leg.get("market_period_evidence"),
+            "match_date": leg.get("match_date"),
+            "selection": leg.get("selection"),
+            "selection_display": leg.get("selection_display"),
+            "selection_side": selection_side,
+            "selected_team": selection_side,
+            "line": line_value,
+            "handicap_line": leg.get("handicap_line"),
+            "total_line": leg.get("total_line"),
+            "odds": current_odds,
+            "current_odds": current_odds,
+            "previous_odds": previous_odds,
+            "alternate_odds": leg.get("alternate_odds"),
+            "reported_status": leg.get("reported_status"),
+            "reported_status_marker": leg.get("reported_status_marker"),
+            "author_status": leg.get("author_status"),
+            "verified_outcome": leg.get("verified_outcome"),
+            "verified_score": leg.get("verified_score"),
+            "evidence": leg.get("evidence") or {},
+            "review_needed_fields": missing,
+            "review_needed": bool(missing),
+            "review_flag": "NEEDS_REVIEW" if missing else None,
+        })
+
+    parent["express_leg_records"] = child_records
+    parent["missing_or_ambiguous_fields"] = sorted(all_missing)
+    parent["review_needed_fields"] = sorted(set(parent.get("review_needed_fields") or []) | all_missing)
+    if parent.get("coupon_number") in (None, ""):
+        all_missing.add("coupon_number")
+        parent["review_needed_fields"] = sorted(set(parent["review_needed_fields"]) | {"coupon_number"})
+    parent["missing_or_ambiguous_fields"] = sorted(all_missing)
+    parent["missing_or_ambiguous_field_count"] = (
+        sum(len(child["review_needed_fields"]) for child in child_records)
+        + int(parent.get("coupon_number") in (None, ""))
+    )
+    parent["review_needed"] = bool(parent["review_needed_fields"])
+    parent["review_flag"] = "NEEDS_REVIEW" if parent["review_needed"] else None
+
+
 _MONTH_NUMBERS = {
     "января": "01", "февраля": "02", "марта": "03", "апреля": "04",
     "мая": "05", "июня": "06", "июля": "07", "августа": "08",
@@ -292,7 +455,8 @@ def _expand_explicit_express_singles(
                 }
 
         # Profiles with their own child export keep that representation.
-        if parent.get("express_leg_singles") or channel_rule.get("express_legs_as_singles"):
+        if (parent.get("express_leg_singles") or channel_rule.get("express_legs_as_singles")
+                or channel_rule.get("express_leg_records_field")):
             continue
         for index, leg in enumerate(legs, 1):
             key = leg_key(leg)
@@ -3986,6 +4150,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if is_cyclobetting and reviewed_structure:
             structure = reviewed_structure
             structure_evidence = "Structure confirmed by reviewed Cyclobetting screenshot examples"
+        if is_lucky_bets and result.get("legs"):
+            structure = "express"
+            structure_evidence = "LUCKY BETS rule: every published coupon is one express parent with linked legs"
         result["ticket_structure"] = structure
         result["ticket_structure_evidence"] = structure_evidence
         if is_ameneli:
@@ -4581,6 +4748,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for index, leg in enumerate(parent.get("legs") or [], 1)
             ]
 
+    if is_lucky_bets and channel_rule.get("express_leg_records_field"):
+        for parent in results:
+            _apply_lucky_bets_coupon_schema(parent)
+
     bets = []
     record_type_counts: dict[str, int] = defaultdict(int)
     records_without_bets = []
@@ -4734,7 +4905,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if not is_vplus:
             fields.discard("stake")
         if legs and any(leg.get("reported_status") is None for leg in legs):
-            if not (parser_profile in {"na_step_ahead", "timeofsnooker", "dvoynik", "dodep_bet", "cyclobetting"}
+            if parser_profile == "lucky_bets_parovoziki":
+                fields.discard("reported_status")
+            elif not (parser_profile in {"na_step_ahead", "timeofsnooker", "dvoynik", "dodep_bet", "cyclobetting"}
                     and record.get("ticket_structure") == "express"
                     and record.get("reported_status") in allowed_statuses):
                 fields.add("reported_status")
@@ -4912,7 +5085,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             encoding="utf-8",
         )
 
-    if is_na_step_ahead or is_makson_plussuet or is_masterdraw:
+    if is_na_step_ahead or is_makson_plussuet or is_masterdraw or is_lucky_bets:
         single_lines = []
         express_blocks = []
         status_names = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND"}
@@ -4969,8 +5142,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             source_id = item.get("source_message_id")
             if item.get("ticket_structure") == "express":
                 express_parts = []
-                children = item.get("express_leg_singles") or []
-                if is_na_step_ahead or is_masterdraw:
+                children = (item.get("express_leg_records") or []) if is_lucky_bets else (item.get("express_leg_singles") or [])
+                if is_na_step_ahead or is_masterdraw or is_lucky_bets:
                     if len(children) != len(legs):
                         raise RuntimeError(
                             f"Экспресс #{source_id}: число одиночных плеч не совпадает с числом плеч купона"
@@ -5016,7 +5189,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 if item.get("settlement_source_message_id"):
                     express_meta.append(f"обновление #{item['settlement_source_message_id']}")
                 parent_odds = item.get("total_odds")
-                if parent_odds is None and item.get("calculated_total_odds") is not None:
+                if (not is_lucky_bets and parent_odds is None
+                        and item.get("calculated_total_odds") is not None):
                     parent_odds = f"{item['calculated_total_odds']} (расчётный)"
                 title = (
                     status_export_line(item, item, parent_author_status, parent_odds, "экспресс")
@@ -5092,15 +5266,27 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             single_lines = compact_singles
             express_blocks = compact_expresses
         singles_header = (
-            "ОДИНОЧКИ (включая плечи экспрессов)" if is_na_step_ahead or is_masterdraw
-            else "ОДИНОЧНЫЕ СТАВКИ"
+            "ВИРТУАЛЬНЫЕ ОДИНОЧКИ (плечи экспрессов)" if is_lucky_bets else
+            ("ОДИНОЧКИ (включая плечи экспрессов)" if is_na_step_ahead or is_masterdraw
+             else "ОДИНОЧНЫЕ СТАВКИ")
         )
         export_lines = [singles_header, *single_lines, "", "ЭКСПРЕССЫ", *express_blocks]
+        if is_lucky_bets:
+            missing_field_count = sum(int(item.get("missing_or_ambiguous_field_count") or 0) for item in bets)
+            discrepancy_count = sum(item.get("coefficient_discrepancy") is True for item in bets)
+            export_lines.extend([
+                "", "СВОДКА СБОРА",
+                f"Купонов: {len(bets)}",
+                f"Плеч: {sum(len(item.get('legs') or []) for item in bets)}",
+                f"Пропущенных/неоднозначных полей: {missing_field_count}",
+                f"Купонов с расхождением коэффициентов: {discrepancy_count}",
+            ])
         export_filename = channel_rule.get("export_filename")
         if not export_filename:
-            export_filename = "MASTERDRAW_PICKS.txt" if is_masterdraw else (
-                "MAKSON_PLUSUET_PICKS.txt" if is_makson_plussuet else "NA_STEP_AHEAD_PICKS.txt"
-            )
+            export_filename = ("LUCKY_BETS_PAROVOZIKI_PICKS.txt" if is_lucky_bets else
+                ("MASTERDRAW_PICKS.txt" if is_masterdraw else (
+                    "MAKSON_PLUSUET_PICKS.txt" if is_makson_plussuet else "NA_STEP_AHEAD_PICKS.txt"
+                )))
         output.with_name(str(export_filename)).write_text(
             "\n\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
         )
@@ -5428,6 +5614,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     )
     express_parent_records = sum(item.get("ticket_structure") == "express" for item in bets)
     express_leg_single_records = sum(len(item.get("express_leg_singles") or []) for item in bets)
+    express_leg_records = sum(len(item.get("express_leg_records") or []) for item in bets)
     logical_bet_records = (
         sum(len(item.get("legs") or []) for item in bets) if is_ameneli else
         coupon_bet_records + (express_leg_single_records if is_masterdraw else 0)
@@ -5442,6 +5629,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         "bet_legs": sum(len(item["legs"]) for item in bets),
         "express_parent_records": express_parent_records,
         "express_leg_single_records": express_leg_single_records,
+        "express_leg_records": express_leg_records,
+        "coefficient_discrepancies": sum(item.get("coefficient_discrepancy") is True for item in bets),
+        "missing_or_ambiguous_fields": sum(int(item.get("missing_or_ambiguous_field_count") or 0) for item in bets),
         "linked_outcome_updates": linked,
         "cross_post_settlements": cross_linked,
         "unmatched_outcome_updates": len(unmatched_updates),
