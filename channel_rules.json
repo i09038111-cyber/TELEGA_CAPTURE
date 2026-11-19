@@ -750,7 +750,7 @@
       "ticket_policy": "Collect each source post as one express record. Keep its ordered legs inside that express only; do not create separate single-bet records for the legs.",
       "express_policy": "preserve_express_parent_and_ordered_legs_only",
       "express_legs_as_singles": false,
-      "status_policy": "Capture only explicit author status markers. Never infer or externally verify outcomes; an absent status remains null.",
+      "status_policy": "Сохранять только явные авторские маркеры WIN/LOSS/REFUND. Отсутствие маркера оставлять пустым без NEEDS_REVIEW. «Пари заключено», «Прогноз принят» и «Подписаться на результат прогноза» — интерфейсные подписи, не исход. Не выводить и не проверять статус по счёту или извне.",
       "stake_policy": "ignore_stake_amounts_entirely",
       "total_odds_policy": "Retain the displayed coupon total as author reported. If absent, calculate the product of leg odds only when needed and label it calculated.",
       "filters": [
@@ -762,7 +762,17 @@
       "record_key": "channel + source_message_id",
       "deduplication_policy": "Repeated source_message_id updates the existing express record; do not create a duplicate express.",
       "training_examples": "training-examples/lucky_bets_parovoziki_2026-11-04.jsonl",
-      "rule_evidence": "18 saved posts checked against ticket screenshots. Each has seven legs. OCR omitted or misaligned legs in posts #507, #520, #521 and #522. Stakes and potential winnings are excluded. #519 remains a distinct posted coupon. Updated by user instruction: this channel exports express coupons only; component legs remain nested in the parent and are never emitted as standalone singles."
+      "rule_evidence": "18 saved posts checked against ticket screenshots. Each has seven legs. OCR omitted or misaligned legs in posts #507, #520, #521 and #522. Stakes and potential winnings are excluded. #519 remains a distinct posted coupon. Updated by user instruction: this channel exports express coupons only; component legs remain nested in the parent and are never emitted as standalone singles. Дополнительно вручную сверены посты #525, #526, #527, #529, #531, #532, #533, #534, #538 и #539: 10 экспресс-купонов, 73 упорядоченных плеча (7, 7, 7, 9, 8, 7, 7, 7, 7, 7). Общие коэффициенты взяты с изображений. В #527 принят правый кэф 1.81 и общий 127.13; в #532 общий кэф 133.12. Принятие купона/прогноза не является статусом.",
+      "odds_policy": "Для каждого плеча брать коэффициент, показанный на купоне. Если рядом видны прежний и принятый коэффициенты, брать принятый справа; прежний сохранять только как alternate_odds. Общий коэффициент брать с купона; не выводить его из суммы или возможной выплаты.",
+      "review_notes": [
+        "Пост #525 — 7 плеч, включая первое Ротор — ФК Уфа, ТМ(2.5) @1.66; общий кэф с картинки 57.3067.",
+        "Пост #527: при отображении 1.85 → 1.81 брать принятый правый кэф 1.81; общий принятый коэффициент 127.13.",
+        "Пост #529 — 9 плеч; последнее Лейпциг — Манчестер Сити, Фора 2 (-1) @1.84.",
+        "Пост #531 — 8 плеч, не 7; общий кэф 75.75.",
+        "Пост #532: общий кэф на изображении 133.12, OCR-значение 155.12 неверно.",
+        "Пост #533: номер купона 4577226664, 7 плеч, общий кэф 35.76.",
+        "Посты #538 и #539 — по 7 плеч; кнопки подписки/принятия не задают статус."
+      ]
     },
     "masterdraw": {
       "source": "Мастерская Ничьих",
