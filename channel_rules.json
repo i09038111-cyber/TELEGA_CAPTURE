@@ -806,7 +806,8 @@
         "leg_count",
         "missing_or_ambiguous_field_count",
         "coefficient_discrepancy_count"
-      ]
+      ],
+      "source_link_template": "https://t.me/c/3300602690/{message_id}"
     },
     "masterdraw": {
       "source": "Мастерская Ничьих",
