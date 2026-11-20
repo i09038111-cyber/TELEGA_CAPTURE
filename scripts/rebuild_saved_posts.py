@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from telega_capture.parser import parse_message
+from telega_capture.masterdraw import apply_coupon as apply_masterdraw_coupon
 from telega_capture.channel_rules import get_channel_rule, normalize_source
 
 
@@ -442,7 +443,7 @@ def _expand_explicit_express_singles(
                 markers = re.findall(r"[✅❌]", match[1])
                 if len(markers) == len(legs):
                     summaries.append(markers)
-        if len(summaries) == 1:
+        if len(summaries) == 1 and not channel_rule.get("masterdraw_coupon_layout"):
             markers = summaries[0]
             parent["author_leg_status_counts"] = {
                 "WIN": markers.count("✅"), "LOSS": markers.count("❌")
@@ -1280,7 +1281,8 @@ def _validate_express_leg_count(result: dict, blocks: list[dict], texts: list[st
             warnings.append(warning)
 
 
-def _apply_masterdraw_status_sequence(result: dict, texts: list[str], source_message_id: int) -> None:
+def _apply_masterdraw_status_sequence(result: dict, texts: list[str], source_message_id: int,
+                                      *, coupon_layout: bool = False) -> None:
     """Map only a clear source-caption marker sequence to ordered coupon legs."""
     marker_re = re.compile(r"(?:✅|☑️?|✔️?|❌|⛔️?|♻️?|🔁)")
     marker_status = {
@@ -1290,18 +1292,29 @@ def _apply_masterdraw_status_sequence(result: dict, texts: list[str], source_mes
     }
     markers = []
     marker_lines = []
+    caption_sequences = set()
     for text in texts:
+        caption_markers = []
         for line in str(text).splitlines():
             found = marker_re.findall(line)
             if found and not marker_re.sub("", line).strip():
-                markers.extend(found)
-                marker_lines.append(line.strip())
+                caption_markers.extend(found)
+                if line.strip() not in marker_lines or not coupon_layout:
+                    marker_lines.append(line.strip())
+        markers.extend(caption_markers)
+        if caption_markers:
+            caption_sequences.add(tuple(caption_markers))
+    if coupon_layout and len(caption_sequences) == 1:
+        markers = next(iter(caption_sequences))
     legs = result.get("legs") or []
     for leg in legs:
         leg["reported_status"] = None
         leg["reported_status_marker"] = None
         leg["author_status"] = None
-    if markers and len(markers) == len(legs):
+    reliable_order = not coupon_layout or (
+        len(caption_sequences) == 1 and "coupon_layout" not in result.get("review_needed_fields", [])
+    )
+    if markers and reliable_order and len(markers) == len(legs):
         source_line = " ".join(marker_lines)
         for leg, marker in zip(legs, markers):
             status = marker_status.get(marker)
@@ -1324,13 +1337,32 @@ def _apply_masterdraw_status_sequence(result: dict, texts: list[str], source_mes
         result["review_needed_fields"] = fields
         result["review_needed"] = True
         result.setdefault("warnings", []).append(
-            f"caption has {len(markers)} status markers for {len(legs)} extracted legs"
+            f"cannot align {len(markers)} caption markers to {len(legs)} extracted legs"
+            if coupon_layout else f"caption has {len(markers)} status markers for {len(legs)} extracted legs"
         )
-    # The caption markers refer to the ordered component picks; the source has
-    # no independent marker for the combined express parent.
+    # Only a separately labeled express marker can settle the parent.
     result["reported_status"] = None
     result["reported_status_marker"] = None
     result["author_status"] = None
+    if coupon_layout:
+        parent_markers = {
+            match.group(1)
+            for text in texts for line in text.splitlines()
+            if (match := re.fullmatch(
+                r"\s*экспресс\s*(?:[:—-]\s*)?(" + marker_re.pattern + r")\s*", line, re.I
+            ))
+        }
+        if len(parent_markers) == 1:
+            marker = next(iter(parent_markers))
+            result["reported_status"] = result["author_status"] = marker_status[marker]
+            result["reported_status_marker"] = marker
+            result.setdefault("evidence", {})["reported_status"] = {
+                "source": "masterdraw_explicit_parent_caption_marker",
+                "source_message_id": source_message_id,
+                "raw": marker,
+            }
+        elif parent_markers:
+            result.setdefault("review_needed_fields", []).append("parent_status_alignment")
 
 
 def _apply_panpopan_three_draw_express(result: dict, texts: list[str], blocks: list[dict], source_message_id: int) -> None:
@@ -3520,6 +3552,15 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_na_step_ahead = parser_profile == "na_step_ahead"
     is_lucky_bets = parser_profile == "lucky_bets_parovoziki"
     is_masterdraw = parser_profile == "masterdraw_express_legs"
+    use_masterdraw_coupon = bool(channel_rule.get("masterdraw_coupon_layout"))
+    masterdraw_examples = {}
+    masterdraw_price_cache = {}
+    if use_masterdraw_coupon:
+        for filename in channel_rule["masterdraw_coupon_layout"]:
+            training_path = Path(__file__).resolve().parents[1] / filename
+            for example in read_jsonl(training_path):
+                if example.get("reviewed") and example.get("media_sha256"):
+                    masterdraw_examples[(example["source_message_id"], tuple(example["media_sha256"]))] = example
     is_hockey_bomond = parser_profile == "hockey_bomond"
     is_ameneli = parser_profile == "ameneli_bets"
     is_panpopan = parser_profile == "panpopan_three_draw_express"
@@ -3567,10 +3608,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 if isinstance(corrected, str) and corrected.strip():
                     ocr_text = corrected.strip()
                     break
-            if not digest or not ocr_text:
+            if not digest or (not ocr_text and not (
+                    use_masterdraw_coupon and str(attachment.get("mime") or "").startswith("image/"))):
                 continue
             image_hashes.add(digest)
             target["blocks"].setdefault(digest, {
+                **({"filename": attachment.get("filename")} if use_masterdraw_coupon else {}),
                 "text": ocr_text,
                 "media_sha": digest,
                 "engine": "saved_posts_ocr",
@@ -3658,7 +3701,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             _apply_ameneli_text_picks(result, item["texts"], message_id)
         if is_panpopan:
             _apply_panpopan_three_draw_express(result, item["texts"], parse_blocks, message_id)
-        if is_na_step_ahead or is_makson_plussuet or is_lucky_bets or is_masterdraw or is_ameneli or is_tokarev:
+        if use_masterdraw_coupon:
+            example = masterdraw_examples.get((message_id, tuple(item["blocks"])))
+            apply_masterdraw_coupon(
+                result, item, example, posts_path.parent / "media", masterdraw_price_cache
+            )
+        if is_na_step_ahead or is_makson_plussuet or is_lucky_bets or (
+                is_masterdraw and not use_masterdraw_coupon) or is_ameneli or is_tokarev:
             _apply_na_step_ahead_examples(
                 result, message_id, parse_blocks,
                 channel_rule.get("training_examples") or "training-examples/na_step_ahead_2026-11-03.jsonl",
@@ -3697,7 +3746,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     leg.pop(field, None)
                     (leg.get("evidence") or {}).pop(field, None)
         if is_masterdraw:
-            _apply_masterdraw_status_sequence(result, item["texts"], message_id)
+            _apply_masterdraw_status_sequence(
+                result, item["texts"], message_id, coupon_layout=use_masterdraw_coupon
+            )
             _validate_express_leg_count(result, parse_blocks)
         elif is_lucky_bets:
             _validate_express_leg_count(result, parse_blocks)
@@ -3849,7 +3900,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             # Keep the express status only when it is explicitly printed on the post.
             computed_status = result.get("reported_status")
         if is_masterdraw or is_ameneli:
-            computed_status = None
+            computed_status = result.get("author_status") if use_masterdraw_coupon else None
         reviewed_parent_status = result.get("_cyclobetting_reviewed_parent_status")
         if is_cyclobetting and reviewed_parent_status in status_markers:
             computed_status = reviewed_parent_status
@@ -3876,7 +3927,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         # when it cannot read Cyrillic. Prefer an exact primary-OCR sequence;
         # use alternate OCR only when every alternate agrees and existing
         # primary prices confirm the same leg order.
-        for digest, alternates in item["ocr_alternates"].items():
+        for digest, alternates in (() if use_masterdraw_coupon else item["ocr_alternates"].items()):
             image_legs = [leg for leg in result.get("legs") or []
                           if (leg.get("evidence", {}).get("market") or {}).get("media_sha") == digest]
             image_legs.sort(key=lambda leg: (leg.get("evidence", {}).get("market", {}).get("line_index", 0)))
@@ -4155,10 +4206,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             structure_evidence = (
                 "Panagea rule from 16 reviewed text-list examples: each matchup-pick line is an independent single"
             )
-        if is_masterdraw and len(result.get("legs") or []) > 1:
+        if use_masterdraw_coupon and result.get("ticket_structure") == "express":
             structure = "express"
-            structure_evidence = "DrawXMaster channel rule: reviewed posts contain ordered express legs"
-        if is_masterdraw and len(result.get("legs") or []) > 1:
+            structure_evidence = "@masterdraw coupon with ordered regulation-time draw rows"
+        elif is_masterdraw and len(result.get("legs") or []) > 1:
             structure = "express"
             structure_evidence = "DrawXMaster channel rule: reviewed posts contain ordered express legs"
         reviewed_structure = result.pop("_cyclobetting_reviewed_ticket_structure", None)
@@ -4770,6 +4821,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     "leg_number": index,
                     "ticket_id": leg.get("ticket_id") or parent.get("ticket_id"),
                     "parent_ticket_id": parent.get("ticket_id"),
+                    **({"coupon_number": parent.get("coupon_number")} if use_masterdraw_coupon else {}),
                     "stake": leg.get("stake") if is_masterdraw and (leg.get("evidence") or {}).get("stake") else None,
                     **{field: leg.get(field) for field in copied_leg_fields},
                 }
@@ -4826,6 +4878,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             ]
         if item.get("exclude_from_bet_output"):
             continue
+        if use_masterdraw_coupon and item.get("ticket_structure") == "express":
+            if not item.get("total_odds"):
+                item["review_needed_fields"] = sorted(set(item.get("review_needed_fields") or []) | {"total_odds"})
+            if not item.get("legs"):
+                bets.append(item)
+                continue
         if item.get("legs") and (
                 is_status_odds_only or is_vseprosport or item.get("record_type") not in ("recap", "outcome_recap")):
             if is_status_odds_only:
@@ -4957,6 +5015,16 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
     for record in bets:
         normalize_export_record(record)
+        if use_masterdraw_coupon:
+            missing = set(record["review_needed_fields"])
+            leg_fields = {"event", "selection", "odds", "reported_status"}
+            record["missing_or_ambiguous_field_count"] = len(missing - leg_fields) + sum(
+                not leg.get(field)
+                for leg in record.get("legs") or [] for field in missing & leg_fields
+            )
+            # A coupon without decoded legs can still have unresolved prices and statuses.
+            if not record.get("legs"):
+                record["missing_or_ambiguous_field_count"] += len(missing & leg_fields)
 
     output.parent.mkdir(parents=True, exist_ok=True)
     temp = output.with_suffix(output.suffix + ".tmp")
@@ -5268,18 +5336,23 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 post_label = f"Пост Telegram №{item.get('source_message_id')}"
                 if item.get("ticket_structure") == "express":
                     total_odds = item.get("total_odds")
+                    parent_status = item.get("author_status") if use_masterdraw_coupon else None
                     compact_expresses.append(
-                        f"{source_url} | {coupon_label} | {post_label} | Экспресс | @{total_odds or 'кэф не указан'} | статус не указан"
+                        f"{source_url} | {coupon_label} | {post_label} | Экспресс | "
+                        f"@{total_odds or 'кэф не указан'} | {parent_status or 'статус не указан'}"
                     )
                     for index, child in enumerate(item.get("express_leg_singles") or [], 1):
                         odds = child.get("odds")
-                        if not odds:
+                        if not odds and not use_masterdraw_coupon:
                             continue
                         status = child.get("reported_status") or child.get("author_status")
                         detail = f"плечо {child.get('leg_number') or index}"
-                        line = f"{source_url} | {coupon_label} | {post_label} | {detail} | @{odds}"
+                        line = f"{source_url} | {coupon_label} | {post_label} | {detail} | @{odds or 'кэф не указан'}"
                         if status:
                             line += f" | {status}"
+                        if use_masterdraw_coupon and (not odds or not status or not child.get("event")):
+                            event = child.get("event") or "матч не указан"
+                            line += f" | {event} | {child.get('selection') or 'исход не указан'}"
                         compact_singles.append(line)
                 else:
                     for index, leg in enumerate(item.get("legs") or [], 1):

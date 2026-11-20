@@ -828,6 +828,11 @@
         "-1003616893750"
       ],
       "parser_profile": "masterdraw_express_legs",
+      "masterdraw_coupon_layout": [
+        "training-examples/masterdraw_2026-11-04.jsonl",
+        "training-examples/masterdraw_2026-11-20.jsonl"
+      ],
+      "source_link_template": "https://t.me/masterdraw/{message_id}",
       "result_mode": "full_bet_records",
       "fields": [
         "event",
@@ -836,6 +841,8 @@
         "reported_status",
         "ticket_structure",
         "source_message_id",
+        "coupon_number",
+        "total_odds",
         "leg_number"
       ],
       "stake_required": false,
@@ -843,10 +850,10 @@
       "express_policy": "preserve_parent_and_numbered_legs",
       "express_legs_as_singles": true,
       "express_leg_stake_policy": "Do not copy the express stake to child singles; include a child stake only when the source explicitly states an individual leg amount.",
-      "status_policy": "Capture only explicit author status markers visible in the source post or attached ticket. If no clear marker is visible, leave status null; never infer or externally verify an outcome.",
+      "status_policy": "Capture ordered leg markers from the caption and a separately labeled express marker from the caption when present. If no clear marker is visible, leave status null; never infer or externally verify an outcome.",
       "express_count_validation": "Compare a visible Экспресс (N)/Экспресс xN label with the extracted ordered leg count and flag mismatches for review.",
       "deduplication_policy": "Key the express parent by channel + source post ID + ticket ID; key each child by channel + source post ID + ticket ID + leg number. Re-imports do not create duplicate bets.",
-      "rule_evidence": "Manually reviewed six saved ticket posts (source IDs 130, 133–137): six express parents and 18 ordered legs. Each caption has three explicit status markers aligned to the three legs. Parent status remains empty because no separate parent marker is shown. Market is draw in regulation time. Exact leg prices and visible parent coefficients are stored in training examples.",
+      "rule_evidence": "Manually reviewed six saved ticket posts (source IDs 130, 133–137): six express parents and 18 ordered legs. Each caption has three explicit status markers aligned to the three legs. Parent status remains empty because no separate parent marker is shown. Market is draw in regulation time. A second verified batch (139–143, author coupons 98–102) records another five screenshots and 15 legs. Read row and footer prices from separate image regions; flag missing values, unresolved row alignment or an inconsistent product for review.",
       "status_markers": {
         "✅": "WIN",
         "❌": "LOSS"
@@ -855,6 +862,7 @@
       "stake_policy": "Capture an amount only when explicitly shown. Never copy the combined express amount to a child leg.",
       "training_examples": "training-examples/masterdraw_2026-11-04.jsonl",
       "export_file": "exports/MASTERDRAW_2026-11-04.txt",
+      "export_filename": "MASTERDRAW_PICKS.txt",
       "status_odds_only_export": true
     },
     "ameneli_bets": {

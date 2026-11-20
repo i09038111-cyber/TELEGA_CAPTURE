@@ -69,14 +69,14 @@ Export each coupon as one express record with its ordered legs nested inside it.
 
 Training data: `training-examples/lucky_bets_parovoziki_2026-11-04.jsonl`. Export: `exports/LUCKY_BETS_PAROVOZIKI_2026-11-04.txt`.
 
-## Мастерская Ничьих
+## Мастерская Ничьих (@masterdraw)
 
-- Parse the ticket market “Ничья (осн. время)” as a draw in regulation time.
-- Keep each coupon as one express parent and emit all ordered legs as separate single records, linked by source post, ticket ID, and leg number. Parent status stays empty unless a separate parent marker is visible.
-- Map a caption-only sequence of status markers to legs in source order only when the marker count equals the extracted leg count. Missing markers stay null; mismatches require review. Do not externally verify results or infer leg outcomes.
-- Keep the parent coefficient shown on the coupon. Capture stake only when explicitly visible and never copy a combined express stake to child singles.
-- Six reviewed saved posts (IDs 130, 133–137) contain six express parents and 18 legs. Status sequences: 130 ✅✅❌; 133 ❌✅❌; 134 ❌❌❌; 135 ✅❌✅; 136 ✅✅❌; 137 ❌❌❌. Parent coefficients: 32.92, 43.47, 43.36, 37.00, 36.79, and 38.07, as printed on the screenshots.
-- Training data: `training-examples/masterdraw_2026-11-04.jsonl`. The global parser now recognizes the regulation-time draw market so future tickets with this format are not silently discarded. Reviewed export: `exports/MASTERDRAW_2026-11-04.txt`.
+- Один пост с купоном содержит один экспресс. Каждая строка «Ничья (осн. время)» задаёт одно плечо. Одни и те же плечи выгружаются внутри экспресса и как отдельные одиночные представления.
+- Матчи читаются по строкам рынка. Tesseract читает коэффициенты плеч сверху вниз из правой колонки, а общий коэффициент отдельно из синей строки под купоном. Сверка произведения с показанным итогом с точностью до сотых служит проверкой OCR. При расхождении сохраняется прочитанный итог, а коэффициенты плеч отправляются на проверку. Если медиа или раскладка недоступны, JSONL и TXT сохраняют контекст для ручной сверки.
+- Номер купона читается из отдельной строки подписи с эмодзи-цифрами, включая 🅾️ как ноль, или из строки «Купон №…». ID Telegram берётся из метаданных пересылки, а внутренний идентификатор записи имеет формат `masterdraw-<ID поста>`.
+- Строка эмодзи задаёт результаты плеч по порядку только при однозначной раскладке и совпадении количества. Статус экспресса берётся из отдельной строки «Экспресс» с явным маркером, если такая строка есть.
+- Обучающие примеры `training-examples/masterdraw_2026-11-04.jsonl` и `training-examples/masterdraw_2026-11-20.jsonl` привязаны к ID поста и SHA-256 вложения. Во втором срезе проверены посты №139–143, купоны №98–102, 15 плеч и общие коэффициенты 39.20, 39.08, 40.85, 42.60 и 35.36. Пост №142 содержит выигрыш второго плеча, остальные 14 плеч проиграны. Статусы всех пяти экспрессов пустые.
+- Штатная пересборка `scripts/rebuild_saved_posts.py --source @masterdraw` читает `saved_posts.json` и соседний каталог `media/`. Ей нужны Pillow и Tesseract с языком `eng` для коэффициентов, а при первичном сборе постов полное OCR использует `rus+eng`. Выходы пересборки — JSONL и `MASTERDRAW_PICKS.txt`. При проверке сборки проверьте `records_needing_review`, `missing_or_ambiguous_fields` и `coefficient_discrepancies`.
 
 ## Ameneli Bets
 
