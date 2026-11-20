@@ -84,7 +84,8 @@ class GoodzonTests(unittest.TestCase):
         (media_dir / filename).touch()
         reader = ImagePriceReader(media_dir)
         reader.executable = "tesseract"
-        with patch("telega_capture.goodzon.goodzon_image_price", return_value=(None, None)):
+        with patch("telega_capture.goodzon.goodzon_image_price",
+                   return_value=(None, "goodzon_multiple_selected_cells")):
             prices, ambiguous = reader.read([{
                 "media_sha": "saved-highlight",
                 "filename": filename,

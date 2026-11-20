@@ -109,18 +109,21 @@ class ImagePriceReader:
                 if key not in self.cache:
                     self.cache[key] = goodzon_image_price(image, self.executable, self.language, caption)
                 value, source = self.cache[key]
-                ambiguous |= source == "goodzon_multiple_selected_cells"
+                block_ambiguous = source == "goodzon_multiple_selected_cells"
                 if value:
                     prices.append((value, _evidence(source, value, digest)))
                     continue
-                if ambiguous:
-                    continue
+            else:
+                block_ambiguous = False
             archived_value = _valid_price(block.get("highlighted_odds"))
             if archived_value:
                 prices.append((
                     archived_value,
                     _evidence("goodzon_archived_selected_cell", archived_value, digest),
                 ))
+                continue
+            ambiguous |= block_ambiguous
+            if block_ambiguous:
                 continue
             # Older archives can lack media. An explicit label or a unique
             # standalone price on a named Pinnacle card can still identify odds.
