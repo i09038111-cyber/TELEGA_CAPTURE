@@ -472,10 +472,14 @@
         "-1003609035112"
       ],
       "parser_profile": "midasbet_esports",
-      "result_mode": "status_odds_only_when_status_visible",
+      "result_mode": "full_bet_records",
       "fields": [
+        "source_message_id",
+        "event",
+        "selection",
+        "odds",
         "reported_status",
-        "odds"
+        "evidence"
       ],
       "stake_required": false,
       "status_markers": {
@@ -484,8 +488,8 @@
         "⛔️": "LOSS",
         "❌": "LOSS"
       },
-      "status_alignment": "map terminal post-level status markers to extracted picks in source order; if markers are fewer than picks, leave remaining picks unknown",
-      "status_scope": "only treat final post-level result markers as pick settlement; ignore checkmarks attached to intermediate score or map-result lines",
+      "status_alignment": "Map terminal post-level markers to extracted picks in source order. If markers are fewer than picks, keep unmatched statuses unknown and flag the count mismatch for review.",
+      "status_scope": "A terminal result marker can appear in the final result block even when a short call-to-action follows. Ignore checkmarks attached to intermediate score or map-result lines. Preserve exact marker and source text as evidence.",
       "odds_strategy": "explicit_caption_coefficient_then_trailing_caption_odds_then_single_unambiguous_price",
       "odds_priority": [
         "Коэффициент <decimal>",
@@ -508,10 +512,14 @@
       "feedback_store": "training-examples/midasbet_2026-11-03.jsonl",
       "training_examples": "training-examples/midasbet_2026-11-03.jsonl",
       "feedback_policy": "persist manually parsed event, selection, odds, status, source message id, and ambiguity notes per pick",
-      "rule_evidence": "User provided all MIDAS BET saved posts; manually reviewed 31 posts and the attached final graphic. Clear post-level statuses were mapped in pick order; non-terminal scoreboard markers were not propagated.",
+      "rule_evidence": "User provided MIDAS BET posts and confirmed source details matter. Preserve complete pick/context fields for settled and unsettled posts. Explicit terminal markers map to picks in source order; ignore intermediate scoreboard marks. Manually reviewed training examples include #612: MOUZ — TYLOO, Фора 2 (+11.5), 1.63, explicit ⛔ LOSS.",
       "settled_fields": [
+        "source_message_url",
+        "event",
+        "selection",
+        "odds",
         "reported_status",
-        "odds"
+        "evidence"
       ],
       "settled_review_fields": [
         "odds"
@@ -519,11 +527,14 @@
       "unsettled_fields": [
         "event",
         "selection",
-        "odds"
+        "odds",
+        "reported_status",
+        "evidence"
       ],
       "ticket_structure_required": false,
       "last_user_confirmation": "2026-11-03: user confirmed 0 ambiguous cards after rebuild; for multi-pick posts, assign terminal status markers left-to-right to picks in source order.",
-      "export_file": "exports/MIDAS_BET_2026-11-03.txt"
+      "export_file": "exports/MIDAS_BET_2026-11-03.txt",
+      "context_policy": "Preserve the full parsed bet details from the source post: event, exact market/selection, map or series scope, line, odds, status, and supporting text. Analytical prose is context, not an extra bet. Do not reduce settled picks to status and odds."
     },
     "antigol": {
       "source": "@anti_gol",
