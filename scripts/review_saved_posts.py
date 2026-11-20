@@ -400,6 +400,9 @@ async def collect(config_path: Path, output: Path, source: str,
             original_id = source_post_id(first)
             key_seed = f"{source}:{original_id or ''}:" + ",".join(str(m.id) for m in group)
             post_key = sha256(key_seed.encode()).hexdigest()[:20]
+            post_caption = "\n\n".join(
+                (m.message or "").strip() for m in group if (m.message or "").strip()
+            )
             attachments = []
             for message in group:
                 if not message.media:
