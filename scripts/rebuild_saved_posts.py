@@ -3511,6 +3511,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_rvatbukov = parser_profile == "rvatbukov"
     is_panagea = parser_profile == "panagea"
     is_cupis = parser_profile == "cupis"
+    is_best_sports_witch = parser_profile == "best_sports_witch"
     is_infinity = parser_profile == "infinitybets"
     is_tt_elite = parser_profile == "tt_elite"
     is_midasbet = parser_profile == "midasbet_esports"
@@ -3584,7 +3585,14 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 )
 
     correction_paths = corrections_path if isinstance(corrections_path, list) else [corrections_path]
-    corrections = [correction for path in correction_paths for correction in read_jsonl(path)]
+    witch_training_ids = set()
+    if is_best_sports_witch and channel_rule.get("training_examples"):
+        training_path = Path(__file__).resolve().parents[1] / channel_rule["training_examples"]
+        witch_training = read_jsonl(training_path)
+        witch_training_ids = {int(row["source_message_id"]) for row in witch_training if row.get("reviewed")}
+    else:
+        witch_training = []
+    corrections = witch_training + [correction for path in correction_paths for correction in read_jsonl(path)]
     previous = {int(item["source_message_id"]): item for item in read_jsonl(previous_path)
                 if item.get("source_message_id") is not None}
     reviewed_legs: dict[int, set[int]] = defaultdict(set)
@@ -4207,7 +4215,20 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     if warning != "coupon structure is unresolved"
                 ]
 
-        if is_status_odds_only and not is_midasbet and not is_antigol and not is_tokarev and not is_family_room_results:
+        reviewed_witch_legs = [
+            leg for leg in result.get("legs") or []
+            if leg.get("reviewed") and all(leg.get(field) for field in ("event", "selection", "odds"))
+        ] if message_id in witch_training_ids else []
+        if reviewed_witch_legs:
+            legs = result["legs"] = reviewed_witch_legs
+            result["record_type"] = "bookmaker_slip"
+            result["ticket_structure"] = "single" if len(legs) == 1 else "independent_singles"
+            result["ticket_structure_evidence"] = "Reviewed Best Sports Witch coupons"
+            result["total_odds"] = None
+            result["reported_status"] = legs[0].get("reported_status") if len(legs) == 1 else None
+            result["reported_status_marker"] = legs[0].get("reported_status_marker") if len(legs) == 1 else None
+        if (is_status_odds_only and not reviewed_witch_legs and not is_midasbet and not is_antigol
+                and not is_tokarev and not is_family_room_results):
             # These sources export only their marked status and coefficient.
             # Bookmaker-market OCR is not a prediction coefficient.
             all_texts = list(item["texts"]) + [
@@ -4923,7 +4944,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if parser_profile in {"faktor_article_singles", "quickintent", "vip_room_account2_single",
                               "ten_stavok_sport", "statist_nba", "vseprosport", "rvatbukov", "panagea",
                               "istorik_stavit", "makson_plussuet", "lucky_bets_parovoziki",
-                              "midasbet_esports"}:
+                              "midasbet_esports", "best_sports_witch"}:
             # These profiles explicitly permit unresolved author result status.
             fields.discard("reported_status")
         if parser_profile == "quickintent" and any(
