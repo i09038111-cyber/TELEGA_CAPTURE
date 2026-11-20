@@ -868,6 +868,11 @@ def _apply_midasbet_examples(result: dict, source_message_id: int) -> None:
         return
     if not examples:
         return
+    if any(item.get("exclude_from_bet_output") for item in examples):
+        result["legs"] = []
+        result["exclude_from_bet_output"] = True
+        result.setdefault("training", {})["source"] = "midasbet_reviewed_training_example"
+        return
 
     legs = []
     for item in examples:
