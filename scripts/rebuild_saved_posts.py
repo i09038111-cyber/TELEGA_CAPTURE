@@ -13,6 +13,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from telega_capture.parser import parse_message
 from telega_capture.masterdraw import apply_coupon as apply_masterdraw_coupon
+from telega_capture import goodzon
 from telega_capture.channel_rules import get_channel_rule, normalize_source
 
 
@@ -3543,6 +3544,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     is_rvatbukov = parser_profile == "rvatbukov"
     is_panagea = parser_profile == "panagea"
     is_cupis = parser_profile == "cupis"
+    is_goodzon = parser_profile == "goodzonbet"
+    goodzon_reader = goodzon.ImagePriceReader(posts_path.parent / "media") if is_goodzon else None
     is_best_sports_witch = parser_profile == "best_sports_witch"
     is_infinity = parser_profile == "infinitybets"
     is_tt_elite = parser_profile == "tt_elite"
@@ -3600,6 +3603,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         body = str(post.get("text") or "").strip()
         if body and body not in target["texts"]:
             target["texts"].append(body)
+        if is_goodzon:
+            target.setdefault("source_links", set()).update(
+                link for link in post.get("source_links") or [] if isinstance(link, str)
+            )
         for attachment in post.get("attachments") or []:
             digest = attachment.get("sha256")
             ocr_text = str(attachment.get("ocr_text") or "").strip()
@@ -3608,12 +3615,14 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 if isinstance(corrected, str) and corrected.strip():
                     ocr_text = corrected.strip()
                     break
-            if not digest or (not ocr_text and not (
-                    use_masterdraw_coupon and str(attachment.get("mime") or "").startswith("image/"))):
+            is_image = str(attachment.get("mime") or "").startswith("image/")
+            usable_image = ((use_masterdraw_coupon or is_goodzon) and is_image
+                            or is_goodzon and attachment.get("highlighted_odds"))
+            if not digest or not (ocr_text or usable_image):
                 continue
             image_hashes.add(digest)
             target["blocks"].setdefault(digest, {
-                **({"filename": attachment.get("filename")} if use_masterdraw_coupon else {}),
+                **({"filename": attachment.get("filename")} if use_masterdraw_coupon or is_goodzon else {}),
                 "text": ocr_text,
                 "media_sha": digest,
                 "engine": "saved_posts_ocr",
@@ -4052,7 +4061,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         # stale rows or unreviewed parser guesses.
         old = previous.get(message_id)
         current_media_ids = {block.get("media_sha") for block in item["blocks"].values() if block.get("media_sha")}
-        if old and reviewed_legs.get(message_id) and media_ids(old) & current_media_ids:
+        if not is_goodzon and old and reviewed_legs.get(message_id) and media_ids(old) & current_media_ids:
             old_legs = old.get("legs") or []
             for index, leg in enumerate(result.get("legs") or []):
                 if index not in reviewed_legs[message_id] or index >= len(old_legs):
@@ -4124,6 +4133,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     result[field] = value
                 else:
                     leg[field] = value
+                    if is_goodzon and correction.get("reviewed"):
+                        leg.setdefault("evidence", {})[field] = {
+                            "source": "goodzon_reviewed_field",
+                            "raw": value,
+                            "media_sha": (correction.get("evidence") or {}).get("media_sha"),
+                            "text": (correction.get("evidence") or {}).get("text"),
+                        }
             if correction.get("reviewed"):
                 leg["reviewed"] = True
                 if correction.get("fields", {}).get("odds"):
@@ -4278,7 +4294,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             result["total_odds"] = None
             result["reported_status"] = legs[0].get("reported_status") if len(legs) == 1 else None
             result["reported_status_marker"] = legs[0].get("reported_status_marker") if len(legs) == 1 else None
-        if (is_status_odds_only and not reviewed_witch_legs and not is_midasbet and not is_antigol
+        if is_goodzon:
+            goodzon.apply_profile(result, item, goodzon_reader, channel_rule)
+        elif (is_status_odds_only and not reviewed_witch_legs and not is_midasbet and not is_antigol
                 and not is_tokarev and not is_family_room_results):
             # These sources export only their marked status and coefficient.
             # Bookmaker-market OCR is not a prediction coefficient.
@@ -4300,17 +4318,6 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             # The channel post carries the publisher's coefficient. OCR on the
             # attached bookmaker screen can contain unrelated market prices.
             explicit_coefficients = find_explicit_coefficients(item["texts"])
-            if parser_profile == "goodzonbet":
-                caption_prices = []
-                for text in item["texts"]:
-                    caption_prices.extend(
-                        (match.group(1).replace(",", "."), match.group(0))
-                        for match in re.finditer(
-                            r"(?i)\bза\s*(\d+[.,]\d{1,3})\b", text
-                        )
-                    )
-                if caption_prices:
-                    explicit_coefficients = caption_prices
             if is_infinity:
                 caption_coefficients = []
                 for text in item["texts"]:
@@ -4662,7 +4669,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     by_id = {item["source_message_id"]: item for item in results}
     linked = 0
     unmatched_updates = []
-    for recap in results:
+    if is_goodzon:
+        goodzon_reports, linked, unmatched_updates = goodzon.link_reports(results)
+    for recap in ([] if is_goodzon else results):
         references = recap.get("telegram_references") or []
         outcomes = recap.get("reported_outcomes") or []
         # Unlinked receipt posts are handled below by exact event+market+odds
@@ -4713,7 +4722,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     # link. Transfer only when event, odds, and market identify one unique leg.
     cross_linked = 0
     bet_targets = [r for r in results if r.get("legs") and r.get("record_type") not in ("recap", "outcome_recap")]
-    for recap in results:
+    for recap in ([] if is_goodzon else results):
         if recap.get("record_type") not in ("recap", "outcome_recap"):
             continue
         for result_leg in recap.get("legs") or []:
@@ -4907,7 +4916,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     for leg in item["legs"]
                     for warning in leg.get("warnings") or []
                 )
-                if is_tokarev:
+                if is_tokarev or is_goodzon:
                     missing.extend(item.get("review_needed_fields") or [])
                 item["review_needed"] = bool(missing or relevant_warnings)
                 if any("conflicting status markers" in warning.casefold()
@@ -4990,14 +4999,14 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         fields = set(record.get("review_needed_fields") or [])
         if not is_vplus:
             fields.discard("stake")
-        if legs and any(leg.get("reported_status") is None for leg in legs):
+        if not is_goodzon and legs and any(leg.get("reported_status") is None for leg in legs):
             if parser_profile == "lucky_bets_parovoziki":
                 fields.discard("reported_status")
             elif not (parser_profile in {"na_step_ahead", "timeofsnooker", "dvoynik", "dodep_bet", "cyclobetting"}
                     and record.get("ticket_structure") == "express"
                     and record.get("reported_status") in allowed_statuses):
                 fields.add("reported_status")
-        elif not legs and record.get("reported_status") is None:
+        elif not is_goodzon and not legs and record.get("reported_status") is None:
             fields.add("reported_status")
         if parser_profile in {"faktor_article_singles", "quickintent", "vip_room_account2_single",
                               "ten_stavok_sport", "statist_nba", "vseprosport", "rvatbukov", "panagea",
@@ -5106,7 +5115,15 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             "\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
         )
 
-    if is_status_odds_only:
+    if is_goodzon:
+        output.with_name(channel_rule["export_filename"]).write_text(goodzon.export_picks(bets), encoding="utf-8")
+        reports_path = output.with_name(channel_rule["report_filename"])
+        reports_temp = reports_path.with_suffix(".jsonl.tmp")
+        with reports_temp.open("w", encoding="utf-8") as stream:
+            for report in goodzon_reports:
+                stream.write(json.dumps(report, ensure_ascii=False) + "\n")
+        reports_temp.replace(reports_path)
+    elif is_status_odds_only:
         export_lines = []
         status_labels = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND", "VOID": "VOID"}
         if is_tokarev:

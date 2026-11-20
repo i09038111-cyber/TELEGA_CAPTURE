@@ -24,6 +24,8 @@ from urllib.parse import unquote, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from telega_capture.config import Config
 from telega_capture.channel_rules import get_channel_rule, normalize_source
+from telega_capture.saved_image_odds import orange_box_selected_odds
+from telega_capture.goodzon import private_link as goodzon_private_link
 from telethon import TelegramClient, utils
 from rebuild_saved_posts import rebuild as rebuild_saved_posts
 
@@ -398,9 +400,6 @@ async def collect(config_path: Path, output: Path, source: str,
             original_id = source_post_id(first)
             key_seed = f"{source}:{original_id or ''}:" + ",".join(str(m.id) for m in group)
             post_key = sha256(key_seed.encode()).hexdigest()[:20]
-            post_caption = "\n\n".join(
-                (m.message or "").strip() for m in group if (m.message or "").strip()
-            )
             attachments = []
             for message in group:
                 if not message.media:
@@ -420,7 +419,7 @@ async def collect(config_path: Path, output: Path, source: str,
                     temp_path.replace(final)
                 attachment = {"sha256": digest, "filename": final.name, "mime": mime}
                 if mime.startswith("image/"):
-                    attachment.update(run_ocr(final, source, post_caption))
+                    attachment.update(run_ocr(final, source))
                 attachments.append(attachment)
             records.append({
                 "key": post_key,
@@ -437,6 +436,12 @@ async def collect(config_path: Path, output: Path, source: str,
                 "text": post_caption,
                 "attachments": attachments,
             })
+            if channel_rule.get("parser_profile") == "goodzonbet":
+                records[-1]["source_links"] = sorted({
+                    entity.url
+                    for message in group for entity in getattr(message, "entities", None) or []
+                    if getattr(entity, "url", None)
+                })
             if index == 1 or index % 10 == 0 or index == total:
                 print(f"Посты обработаны: {index}/{total}", flush=True)
     finally:
@@ -471,463 +476,6 @@ async def collect(config_path: Path, output: Path, source: str,
     return records, output
 
 
-def _orange_box_selected_odds(path: Path, executable: str, language: str) -> str | None:
-    """OCR each separate orange-marked price region and accept one unique coefficient."""
-    try:
-        from collections import deque
-        from PIL import Image, ImageOps
-        image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
-    except (ImportError, OSError, ValueError):
-        return None
-
-    image.thumbnail((900, 900))
-    width, height = image.size
-    if width < 60 or height < 40:
-        return None
-
-    pixels = image.load()
-    mask = bytearray(width * height)
-    for y in range(height):
-        offset = y * width
-        for x in range(width):
-            red, green, blue = pixels[x, y]
-            if red >= 190 and 45 <= green <= 185 and blue <= 125 and red > green * 1.2 and red > blue * 1.35:
-                mask[offset + x] = 1
-
-    seen = bytearray(width * height)
-    prices = set()
-    for start_index, marked in enumerate(mask):
-        if not marked or seen[start_index]:
-            continue
-        queue = deque([start_index])
-        seen[start_index] = 1
-        min_x = max_x = start_index % width
-        min_y = max_y = start_index // width
-        count = 0
-        while queue:
-            index = queue.popleft()
-            x, y = index % width, index // width
-            count += 1
-            min_x, max_x = min(min_x, x), max(max_x, x)
-            min_y, max_y = min(min_y, y), max(max_y, y)
-            for dy in (-1, 0, 1):
-                ny = y + dy
-                if ny < 0 or ny >= height:
-                    continue
-                row = ny * width
-                for dx in (-1, 0, 1):
-                    nx = x + dx
-                    if dx == 0 and dy == 0 or nx < 0 or nx >= width:
-                        continue
-                    neighbor = row + nx
-                    if mask[neighbor] and not seen[neighbor]:
-                        seen[neighbor] = 1
-                        queue.append(neighbor)
-
-        box_width, box_height = max_x - min_x + 1, max_y - min_y + 1
-        if (count < 8 or box_width < 18 or box_height < 9
-                or box_width > width * 0.55 or box_height > height * 0.16
-                or not 0.65 <= box_width / box_height <= 10):
-            continue
-        # Include the outline and a small margin; the numeric crop is enlarged
-        # before OCR to preserve the narrow coefficient font.
-        crop = image.crop((
-            max(0, min_x - 2), max(0, min_y - 2),
-            min(width, max_x + 3), min(height, max_y + 3),
-        ))
-        crop = crop.resize((crop.width * 7, crop.height * 7))
-        with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
-            crop.save(tmp.name)
-            result = subprocess.run(
-                [executable, tmp.name, "stdout", "-l", language, "--psm", "7",
-                 "-c", "tessedit_char_whitelist=0123456789.,"],
-                capture_output=True, text=True,
-            )
-        if result.returncode:
-            continue
-        for raw in re.findall(r"(?<!\d)(\d{1,2}[.,]\d{1,3})(?!\d)", result.stdout):
-            try:
-                value = float(raw.replace(",", "."))
-            except ValueError:
-                continue
-            if 1.01 <= value <= 100:
-                prices.add(f"{value:.3f}".rstrip("0").rstrip("."))
-
-    return next(iter(prices)) if len(prices) == 1 else None
-
-
-def _caption_team_total_price(tsv_text: str, caption: str) -> str | None:
-    """Match a Goodzon team-total caption to its line and price cells in bookmaker OCR."""
-    caption_norm = re.sub(r"[^a-zа-я0-9.,]+", " ", caption.casefold()).strip()
-    line_match = re.search(
-        r"(?i)\b(?:итб|итм|тб|тм|больше|меньше|over|under|б|м)\s*(\d{1,2}[.,]\d{1,2})",
-        caption,
-    )
-    if not line_match or not re.search(r"(?i)\b(?:итб|итм|ит\s+)", caption):
-        return None
-    cue = line_match.group(0).casefold()
-    is_over = bool(re.search(r"(?i)\b(?:итб|тб|больше|over|б)\b", cue))
-    is_under = bool(re.search(r"(?i)\b(?:итм|тм|меньше|under|м)\b", cue))
-    if is_over == is_under:
-        return None
-    try:
-        target_line = float(line_match.group(1).replace(",", "."))
-    except ValueError:
-        return None
-
-    tokens = []
-    for row in tsv_text.splitlines()[1:]:
-        cols = row.split("\t")
-        if len(cols) < 12:
-            continue
-        raw = cols[11].strip()
-        try:
-            left, top, width, height = map(int, cols[6:10])
-            confidence = float(cols[10])
-        except (ValueError, TypeError):
-            continue
-        if confidence < 15 or not raw:
-            continue
-        tokens.append({
-            "text": raw.casefold().strip(" .,:;"),
-            "left": left, "top": top, "width": width, "height": height,
-        })
-    if not tokens:
-        return None
-
-    # The caption uses «Аякс», while bookmaker screenshots spell the team «Ajax».
-    aliases = {"аякс": "ajax", "ajax": "ajax"}
-    wanted_aliases = {
-        normalized for name, normalized in aliases.items()
-        if name in caption_norm
-    }
-    team_headers = []
-    for token in tokens:
-        if token["text"] != "team":
-            continue
-        nearby_totals = [
-            other for other in tokens
-            if "total" in other["text"]
-            and abs(other["top"] - token["top"]) <= max(30, token["height"])
-            and other["left"] >= token["left"]
-        ]
-        if not nearby_totals:
-            continue
-        totals = min(nearby_totals, key=lambda other: abs(other["top"] - token["top"]))
-        team_headers.append({
-            "left": token["left"],
-            "top": min(token["top"], totals["top"]),
-        })
-    team_headers.sort(key=lambda header: header["left"])
-    if not team_headers:
-        return None
-
-    matched_headers = []
-    for index, header in enumerate(team_headers):
-        section_end = (
-            team_headers[index + 1]["left"]
-            if index + 1 < len(team_headers)
-            else max(token["left"] + token["width"] for token in tokens)
-        )
-        has_caption_team = any(
-            any(
-                alias in token["text"]
-                # Low-resolution team labels may have one mistaken leading
-                # glyph (e.g. "MJAXAMSTERDAM" for "AJAX AMSTERDAM").
-                or (len(alias) >= 4 and alias[-3:] in token["text"])
-                for alias in wanted_aliases
-            )
-            and header["left"] - 10 <= token["left"] < section_end
-            and header["top"] <= token["top"] <= header["top"] + max(
-                65, int(max(item["top"] for item in tokens) * 0.15)
-            )
-            for token in tokens
-        )
-        if has_caption_team or (not wanted_aliases and len(team_headers) == 1):
-            matched_headers.append((header, section_end))
-    if len(matched_headers) != 1:
-        return None
-
-    header, section_end = matched_headers[0]
-    line_tokens = []
-    for token in tokens:
-        raw = token["text"].replace(",", ".")
-        if not re.fullmatch(r"\d{1,2}\.\d{1,2}", raw):
-            continue
-        try:
-            value = float(raw)
-        except ValueError:
-            continue
-        if (abs(value - target_line) < 0.001
-                and header["left"] <= token["left"] < section_end
-                and token["top"] > header["top"] + 10):
-            line_tokens.append(token)
-    if len(line_tokens) != 1:
-        return None
-
-    line = line_tokens[0]
-    center_y = line["top"] + line["height"] / 2
-    odds = []
-    for token in tokens:
-        raw = token["text"].replace(",", ".")
-        if not re.fullmatch(r"\d{1,2}\.\d{2,3}", raw):
-            continue
-        try:
-            value = float(raw)
-        except ValueError:
-            continue
-        if (1.01 <= value <= 100
-                and line["left"] + line["width"] < token["left"] < section_end
-                and abs(token["top"] + token["height"] / 2 - center_y)
-                    <= max(12, line["height"])):
-            odds.append(token)
-    odds.sort(key=lambda token: token["left"])
-    if len(odds) != 2:
-        return None
-    return odds[0 if is_over else 1]["text"].replace(",", ".")
-
-
-def _selected_price_from_filled_cells(
-    path: Path, executable: str, language: str
-) -> str | None:
-    """Find compact dark/vivid odds cells, then OCR only the number inside each cell."""
-    try:
-        from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageStat
-        image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
-    except (ImportError, OSError, ValueError):
-        return None
-
-    width, height = image.size
-    if width < 80 or height < 40:
-        return None
-    hsv = image.convert("HSV")
-    _, saturation, value = hsv.split()
-    dark = value.point(lambda pixel: 255 if pixel <= 145 else 0)
-    vivid_sat = saturation.point(lambda pixel: 255 if pixel >= 70 else 0)
-    vivid_value = value.point(lambda pixel: 255 if pixel >= 90 else 0)
-    vivid = ImageChops.darker(vivid_sat, vivid_value)
-    mask_image = ImageChops.lighter(dark, vivid)
-    mask_image = mask_image.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
-    mask_pixels = mask_image.load()
-    min_run = max(28, int(width * 0.015))
-    row_runs = []
-    for y in range(height):
-        x = 0
-        while x < width:
-            if mask_pixels[x, y] == 0:
-                x += 1
-                continue
-            left = x
-            while x < width and mask_pixels[x, y] != 0:
-                x += 1
-            if x - left >= min_run:
-                row_runs.append((y, left, x - 1))
-
-    groups = []
-    for y, left, right in row_runs:
-        match = next(
-            (group for group in reversed(groups)
-             if y - group[-1][0] <= 4
-             and min(right, group[0][2]) - max(left, group[0][1]) + 1
-                 >= 0.55 * min(right - left + 1, group[0][2] - group[0][1] + 1)),
-            None,
-        )
-        if match is None:
-            groups.append([(y, left, right)])
-        else:
-            match.append((y, left, right))
-
-    boxes = []
-    for group in groups:
-        top = min(run[0] for run in group)
-        bottom = max(run[0] for run in group) + 1
-        left = min(run[1] for run in group)
-        right = max(run[2] for run in group) + 1
-        box_width, box_height = right - left, bottom - top
-        if (box_width > width * 0.80 or box_height > height * 0.14
-                or box_height < max(8, int(height * 0.01))
-                or not 1.3 <= box_width / box_height <= 18):
-            continue
-        density = ImageStat.Stat(mask_image.crop((left, top, right, bottom))).mean[0] / 255
-        if density >= 0.45:
-            boxes.append((density, left, top, right, bottom))
-    boxes.sort(reverse=True)
-    boxes = boxes[:12]
-
-    found = []
-    for _, left, top, right, bottom in boxes:
-        crop = image.crop((
-            max(0, left - 2), max(0, top - 2),
-            min(width, right + 2), min(height, bottom + 2),
-        ))
-        candidates = [crop]
-        if crop.height and crop.width / crop.height >= 6:
-            # Wide highlighted rows include the pick text on the left and
-            # the odds on the right. OCR that price cell first.
-            candidates.insert(
-                0, crop.crop((int(crop.width * 0.55), 0, crop.width, crop.height))
-            )
-        for candidate in candidates:
-            if candidate.width < 12 or candidate.height < 8:
-                continue
-            candidate = candidate.resize((candidate.width * 6, candidate.height * 6))
-            if ImageStat.Stat(candidate.convert("L")).mean[0] < 145:
-                candidate = ImageOps.invert(candidate)
-            values = set()
-            with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
-                candidate.save(tmp.name)
-                for psm in ("7", "6"):
-                    result = subprocess.run(
-                        [executable, tmp.name, "stdout", "-l", language, "--psm", psm,
-                         "-c", "tessedit_char_whitelist=0123456789.,"],
-                        capture_output=True, text=True,
-                    )
-                    if result.returncode:
-                        continue
-                    for raw in re.findall(r"(?<!\d)(\d{1,2}[.,]\d{1,3})(?!\d)", result.stdout):
-                        try:
-                            value = float(raw.replace(",", "."))
-                        except ValueError:
-                            continue
-                        if 1.01 <= value <= 100:
-                            values.add(f"{value:.3f}".rstrip("0").rstrip("."))
-                    if len(values) == 1:
-                        break
-            if len(values) == 1:
-                found.append(next(iter(values)))
-                break
-    return found[0] if len(found) == 1 else None
-
-
-def _goodzon_selected_price(
-    path: Path, executable: str, language: str, caption: str = ""
-) -> str | None:
-    """Read only the selected odds from a Goodzon bookmaker screenshot."""
-    try:
-        from PIL import Image, ImageEnhance, ImageOps
-        image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
-    except (ImportError, OSError, ValueError):
-        return None
-
-    width, height = image.size
-    longest = max(width, height)
-    scale = 3 if longest <= 900 else 2 if longest <= 1400 else 1
-    if scale > 1:
-        resampling = getattr(Image, "Resampling", Image).LANCZOS
-        image = image.resize((width * scale, height * scale), resampling)
-
-    temp_path = None
-    enhanced_path = None
-    try:
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
-            temp_path = Path(tmp.name)
-        image.save(temp_path)
-
-        ocr = subprocess.run(
-            [executable, str(temp_path), "stdout", "-l", language, "--psm", "6", "tsv"],
-            capture_output=True, text=True,
-        )
-        value = None
-        if ocr.returncode == 0:
-            value = _caption_team_total_price(ocr.stdout, caption)
-            if not value:
-                value = _selected_price_by_cell_contrast(temp_path, ocr.stdout)
-            if not value:
-                value = _selected_price_from_filled_cells(temp_path, executable, language)
-
-        if not value:
-            # PSM 3 recovers small odds cells missed by the block-layout OCR.
-            # The selected fill is enough to choose the coefficient even if
-            # the team/market text in the post is absent or garbled.
-            enhanced = ImageEnhance.Contrast(image).enhance(1.8)
-            with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
-                enhanced_path = Path(tmp.name)
-            enhanced.save(enhanced_path)
-            enhanced_ocr = subprocess.run(
-                [executable, str(enhanced_path), "stdout", "-l", language,
-                 "--psm", "3", "tsv"],
-                capture_output=True, text=True,
-            )
-            if enhanced_ocr.returncode == 0:
-                value = _caption_team_total_price(enhanced_ocr.stdout, caption)
-                if not value:
-                    value = _selected_price_by_cell_contrast(
-                        temp_path, enhanced_ocr.stdout
-                    )
-
-        if not value:
-            value = _orange_box_selected_odds(path, executable, language)
-        return value
-    except (OSError, subprocess.SubprocessError):
-        return None
-    finally:
-        if temp_path:
-            temp_path.unlink(missing_ok=True)
-        if enhanced_path:
-            enhanced_path.unlink(missing_ok=True)
-def _selected_price_by_cell_contrast(path: Path, tsv_text: str) -> str | None:
-    """Choose an odds token only when its surrounding cell is visibly selected."""
-    try:
-        from PIL import Image, ImageOps
-        image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
-    except (ImportError, OSError, ValueError):
-        return None
-
-    width, height = image.size
-    pixels = image.load()
-    scores: dict[str, float] = {}
-    for row in tsv_text.splitlines()[1:]:
-        cols = row.split("\t")
-        if len(cols) < 12:
-            continue
-        raw = cols[11].strip().replace(",", ".")
-        if not re.fullmatch(r"\d{1,2}\.\d{1,3}", raw):
-            continue
-        try:
-            value = float(raw)
-            confidence = float(cols[10])
-            left, top, token_width, token_height = map(int, cols[6:10])
-        except (ValueError, TypeError):
-            continue
-        if not 1.01 <= value <= 100 or confidence < 20 or token_width < 4 or token_height < 4:
-            continue
-
-        # Sample the cell fill around the odds, excluding the printed digits.
-        margin_x = max(5, min(12, token_width // 3))
-        margin_y = max(4, min(10, token_height // 4))
-        x0, y0 = max(0, left - margin_x), max(0, top - margin_y)
-        x1, y1 = min(width, left + token_width + margin_x), min(height, top + token_height + margin_y)
-        excluded = (left - 1, top - 1, left + token_width + 1, top + token_height + 1)
-        luminance = []
-        saturation = []
-        for y in range(y0, y1):
-            for x in range(x0, x1):
-                if excluded[0] <= x < excluded[2] and excluded[1] <= y < excluded[3]:
-                    continue
-                red, green, blue = pixels[x, y]
-                luminance.append(0.2126 * red + 0.7152 * green + 0.0722 * blue)
-                maximum, minimum = max(red, green, blue), min(red, green, blue)
-                saturation.append((maximum - minimum) / maximum if maximum else 0.0)
-        if not luminance:
-            continue
-        luminance.sort()
-        saturation.sort()
-        median_lum = luminance[len(luminance) // 2]
-        median_sat = saturation[len(saturation) // 2]
-        key = f"{value:.3f}".rstrip("0").rstrip(".")
-        score = 255 - median_lum + 100 * median_sat
-        scores[key] = max(scores.get(key, 0.0), score)
-
-    if not scores:
-        return None
-    ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
-    # A lone OCR number is not enough: require evidence of a dark or vivid
-    # selected fill. With several prices, require a clearly stronger cell.
-    if ranked[0][1] < 90:
-        return None
-    if len(ranked) == 1 or ranked[0][1] - ranked[1][1] >= 25:
-        return ranked[0][0]
-    return None
 def _tt_elite_selected_odds(path: Path, executable: str, language: str) -> str | None:
     """Read odds from the light-filled selected market cell in TT Elite screenshots."""
     try:
@@ -1023,7 +571,7 @@ def _tt_elite_selected_odds(path: Path, executable: str, language: str) -> str |
     # If more than one selected cell produces odds, leave the card ambiguous.
     return found[0] if len(found) == 1 else None
 
-def run_ocr(path: Path, source: str = "", caption_text: str = "") -> dict:
+def run_ocr(path: Path, source: str = "") -> dict:
     executable = shutil.which("tesseract")
     if not executable:
         return {"ocr_text": "", "ocr_confidence": None, "ocr_note": "Tesseract в Termux не найден"}
@@ -1060,11 +608,7 @@ def run_ocr(path: Path, source: str = "", caption_text: str = "") -> dict:
         if odds_strategy == "selected_light_market_cell_right_edge":
             highlighted_odds = _tt_elite_selected_odds(path, executable, language)
         elif odds_strategy == "orange_box_selected_odds":
-            highlighted_odds = _orange_box_selected_odds(path, executable, language)
-        elif odds_strategy == "selected_price_by_cell_contrast":
-            highlighted_odds = _goodzon_selected_price(
-                path, executable, language, caption_text
-            )
+            highlighted_odds = orange_box_selected_odds(path, executable, language)
         return {
             "ocr_text": result.stdout.strip(),
             "highlighted_odds": highlighted_odds,
@@ -1081,7 +625,7 @@ def refresh_profile_image_odds(
     """Re-read selected-price regions from already collected images without Telegram."""
     rule = get_channel_rule(source)
     strategy = rule.get("odds_strategy")
-    if not strategy:
+    if not strategy or rule.get("parser_profile") == "goodzonbet":
         return 0
     executable = shutil.which("tesseract")
     if not executable:
@@ -1140,13 +684,7 @@ def refresh_profile_image_odds(
         for attachment in post.get("attachments") or []:
             if not str(attachment.get("mime") or "").startswith("image/") or caption_has_odds:
                 continue
-            # Re-run once with the current Goodzon visual-reader version; this
-            # refreshes cached misses and values from older, weaker heuristics.
-            if (strategy == "selected_price_by_cell_contrast"
-                    and attachment.get("highlighted_odds_version") == 5):
-                continue
-            if (strategy != "selected_price_by_cell_contrast"
-                    and attachment.get("highlighted_odds")):
+            if attachment.get("highlighted_odds"):
                 continue
             filename = attachment.get("filename")
             if not filename:
@@ -1159,18 +697,12 @@ def refresh_profile_image_odds(
     total = len(jobs)
     for index, (post, attachment, image_path) in enumerate(jobs, 1):
         if strategy == "orange_box_selected_odds":
-            value = _orange_box_selected_odds(image_path, executable, language)
+            value = orange_box_selected_odds(image_path, executable, language)
         elif strategy == "selected_light_market_cell_right_edge":
             value = _tt_elite_selected_odds(image_path, executable, language)
-        elif strategy == "selected_price_by_cell_contrast":
-            value = _goodzon_selected_price(
-                image_path, executable, language, str(post.get("text") or "")
-            )
         else:
             continue
         attachment["highlighted_odds"] = value
-        if strategy == "selected_price_by_cell_contrast":
-            attachment["highlighted_odds_version"] = 5
         updated += 1
         if index == 1 or index % 5 == 0 or index == total:
             print(f"Проверка коэффициентов на изображениях: {index}/{total}", flush=True)
@@ -1287,7 +819,7 @@ def needs_review(record: dict) -> bool:
     legs = record.get("legs") or []
     if is_status_odds_only_source(record):
         source = record.get("source_label") or record.get("source_chat_id") or ""
-        if get_channel_rule(source).get("parser_profile") == "tokarev_coupon":
+        if get_channel_rule(source).get("parser_profile") in {"tokarev_coupon", "goodzonbet"}:
             return bool(record.get("review_needed_fields") or _status_odds_missing_fields(record))
         return bool(_status_odds_missing_fields(record))
     missing = any(not leg.get(field) for leg in legs for field in ("event", "selection", "odds"))
@@ -1299,6 +831,9 @@ def has_unresolved_required_fields(record: dict | None) -> bool:
     if not record:
         return True
     if is_status_odds_only_source(record):
+        source = record.get("source_label") or record.get("source_chat_id") or ""
+        if get_channel_rule(source).get("parser_profile") == "goodzonbet":
+            return needs_review(record)
         return bool(_status_odds_missing_fields(record))
     if record.get("review_needed_fields"):
         return True
@@ -1427,6 +962,14 @@ button{padding:10px 14px;margin:8px 8px 0 0}.parsed{border:1px solid #596779;bor
     return page.replace("__COUNT__", str(len(posts))).replace("__CARDS__", content).replace("__TOKEN__", token).encode("utf-8")
 
 
+def saved_post_link(source: str, source_username: str, source_id: int | None) -> str:
+    if not source_id:
+        return ""
+    if get_channel_rule(source).get("parser_profile") == "goodzonbet":
+        return goodzon_private_link(int(source_id))
+    return f"https://t.me/{source_username}/{int(source_id)}"
+
+
 def make_post_card(post: dict, review: dict, index: int, source: str = "@solovyev_project") -> str:
     status = review.get("status", "pending")
     label = {"pending": "Нужно проверить", "correct": "Проверено", "changes": "Нужны изменения"}.get(status, "Нужно проверить")
@@ -1445,7 +988,8 @@ def make_post_card(post: dict, review: dict, index: int, source: str = "@solovye
             media.append(f'<video controls src="/media/{digest}"></video>')
         else:
             media.append(f'<p>Вложение: {escape(attachment.get("filename", "файл"))}</p>')
-    link = f'<a target="_blank" rel="noopener" href="https://t.me/{escape(source_username, quote=True)}/{int(source_id)}">Открыть исходный пост</a>' if source_id else "Источник поста не определён"
+    source_link = saved_post_link(source, source_username, source_id)
+    link = f'<a target="_blank" rel="noopener" href="{escape(source_link, quote=True)}">Открыть исходный пост</a>' if source_link else "Источник поста не определён"
     ids = ", ".join(map(str, post.get("saved_message_ids", [])))
     diagnostic = post.get("_review_diagnostics")
     diagnostic_html = ""
@@ -1471,7 +1015,7 @@ def make_print_page(posts: list[dict], state: dict, source: str = "@solovyev_pro
         source_id = post.get("source_message_id")
         source_username = str(post.get("source_username") or source.lstrip("@"))
         source_name = str(post.get("source_name") or source_username)
-        source_link = f'https://t.me/{source_username}/{int(source_id)}' if source_id else ""
+        source_link = saved_post_link(source, source_username, source_id)
         attachments = []
         for attachment in post.get("attachments", []):
             digest = attachment["sha256"]
@@ -1747,7 +1291,11 @@ def main() -> int:
         bundle_path.parent.mkdir(parents=True, exist_ok=True)
         included = set()
         with zipfile.ZipFile(bundle_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for path in (output / "saved_posts.json", parsed_path, output / "review_state.json"):
+            outputs = [output / "saved_posts.json", parsed_path, output / "review_state.json"]
+            rule = get_channel_rule(args.source)
+            if rule.get("parser_profile") == "goodzonbet":
+                outputs.extend(parsed_path.with_name(rule[key]) for key in ("export_filename", "report_filename"))
+            for path in outputs:
                 if path.is_file() and path not in included:
                     archive.write(path, path.relative_to(output) if path.is_relative_to(output) else Path("parsed") / path.name)
                     included.add(path)

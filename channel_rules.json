@@ -428,8 +428,10 @@
       "source": "Goodzon Bet",
       "aliases": [
         "GoodzonBet",
-        "-1003266699676"
+        "-1003266699676",
+        "c/3266699676"
       ],
+      "peer_id": -1003266699676,
       "parser_profile": "goodzonbet",
       "result_mode": "status_odds_only_when_status_visible",
       "fields": [
@@ -440,7 +442,11 @@
         "✅": "WIN",
         "⛔": "LOSS",
         "❌": "LOSS",
-        "🔁": "REFUND"
+        "🔁": "REFUND",
+        "🔄": "REFUND",
+        "♻️": "REFUND",
+        "↩️": "REFUND",
+        "↪️": "REFUND"
       },
       "settled_fields": [
         "reported_status",
@@ -450,19 +456,23 @@
         "odds"
       ],
       "unsettled_fields": [
+        "event",
+        "selection",
         "odds"
       ],
       "stake_required": false,
-      "rule_evidence": "User-reviewed Goodzon Bet examples are stored in training-examples/goodzonbet_2026-11-03.jsonl. When a post contains a clear result marker, collect only that status and the odds from the uniquely selected bookmaker cell. Selected cell fills observed: dark, yellow, orange, green. Do not require match or selection, and do not substitute adjacent unselected prices.",
-      "odds_strategy": "selected_price_by_cell_contrast",
       "odds_strategy_precedence": [
-        "selected_bookmaker_cell",
+        "reviewed_price",
+        "selected_bookmaker_cell_or_pinnacle_odds_column",
         "explicit_caption_coefficient",
-        "unique_ocr_coefficient"
+        "identified_ocr_coefficient"
       ],
       "feedback_store": "learned-corrections/goodzonbet.jsonl",
       "feedback_policy": "persist_confirmed_status_odds_and_image_ocr_evidence_by_source_message_id",
-      "training_examples": "training-examples/goodzonbet_2026-11-03.jsonl"
+      "training_examples": "training-examples/goodzonbet_2026-11-03.jsonl",
+      "verified_examples": "training-examples/goodzonbet_2026-11-20.jsonl",
+      "export_filename": "GOODZON_BET_PICKS.txt",
+      "report_filename": "GOODZON_BET_REPORTS.jsonl"
     },
     "midasbet": {
       "source": "MIDAS BET | Dota 2 & CS2",
