@@ -14,6 +14,10 @@ python scripts/rebuild_saved_posts.py --input saved_posts.json --output rebuilt.
 
 For verification, the review archive must include the media directory and the TOKAREV rule must list both reviewed training files. The output TXT contains one line per source post; the legs of an express remain together.
 
+## TOKAREV correction follow-up (2026-11-20)
+
+The screenshot for post #13292 visibly shows express total `3.72`; the reviewed example now stores it, with status left unset. The summary's former zero could mask unresolved review fields because the counter only read profile-specific `missing_or_ambiguous_field_count` values, which most profiles do not populate. It now falls back to distinct `review_needed_fields`; unparsed source posts remain separately visible in `source_posts_without_bets`.
+
 Дата: 26.10.2026, Asia/Yekaterinburg. Исходный коммит текущего исправления:
 `4c2c506c28e63f2a7b6a2fb9178a7e290576a4e4`.
 

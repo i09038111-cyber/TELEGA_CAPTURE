@@ -28,6 +28,17 @@ def _tokarev_caption_status(captions: list[str], status_markers: dict[str, str])
     }
     return next(iter(found.items())) if len(found) == 1 else None
 
+
+def _count_missing_or_ambiguous_fields(records: list[dict]) -> int:
+    """Count unresolved fields for every profile, not only profiles with custom counters."""
+    total = 0
+    for record in records:
+        explicit = record.get("missing_or_ambiguous_field_count")
+        explicit_count = max(0, int(explicit or 0))
+        review_count = len(set(record.get("review_needed_fields") or []))
+        total += max(explicit_count, review_count)
+    return total
+
 def _apply_lucky_bets_coupon_schema(parent: dict) -> None:
     """Represent one Lucky Bets publication as one express parent with linked virtual legs."""
     legs = parent.get("legs") or []
@@ -1721,7 +1732,8 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
     result["reported_status"] = example.get("reported_status")
     if result["reported_status"] is None and example.get("author_status") is not None:
         result["reported_status"] = example.get("author_status")
-    elif result["reported_status"] is None and "author_status" not in example:
+    elif (result["reported_status"] is None and "author_status" not in example
+          and example.get("channel") != "TOKAREV"):
         result["reported_status"] = "unknown"
     result["reported_status_marker"] = example.get("raw_status_markers")
     result["review_needed_fields"] = list(example.get("review_needed_fields") or [])
@@ -5787,7 +5799,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         "express_leg_single_records": express_leg_single_records,
         "express_leg_records": express_leg_records,
         "coefficient_discrepancies": sum(item.get("coefficient_discrepancy") is True for item in bets),
-        "missing_or_ambiguous_fields": sum(int(item.get("missing_or_ambiguous_field_count") or 0) for item in bets),
+        "missing_or_ambiguous_fields": _count_missing_or_ambiguous_fields(bets),
         "linked_outcome_updates": linked,
         "cross_post_settlements": cross_linked,
         "unmatched_outcome_updates": len(unmatched_updates),
