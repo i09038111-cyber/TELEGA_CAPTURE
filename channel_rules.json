@@ -1232,16 +1232,19 @@
         "odds",
         "reported_status",
         "source_message_id",
-        "event_date"
+        "event_date",
+        "event_time_raw"
       ],
       "stake_required": false,
+      "export_filename": "PROGNOZYSEGODNYA_PICKS.txt",
       "ticket_policy": "Each article post with one explicit final recommendation is a single bet. Multiple items in a roundup are linked to their detailed source posts and not counted twice.",
-      "period_policy": "Select posts by the match date in the post heading, not Telegram publication date. Include match dates from 2026-10-19 through 2026-10-31 inclusive.",
+      "period_policy": "Read the explicit match date and time from the heading. Do not substitute the Telegram publication date.",
       "selection_policy": "Read the recommendation and coefficient from the closing line marked Ставка на матч or Прогноз на матч. Do not extract selections from analysis paragraphs.",
-      "status_policy": "The reviewed posts show no explicit result statuses. Keep reported_status empty; never infer a result.",
+      "status_policy": "Leave reported_status empty without flagging it for review. Emoji in editorial analysis do not report a settlement.",
       "deduplication_policy": "The 25 October three-pick roundup in post 1312 repeats detailed picks in posts 1297-1299; retain those source references but do not create duplicate bets.",
       "rule_evidence": "Reviewed 55 saved posts dated by match headings in 19-31 October 2026. Generic rebuild omitted six explicit recommendation posts and classified 13 valid recommendation posts as text_list. A three-item roundup repeats the detailed picks from posts 1297-1299.",
-      "training_examples": "training-examples/prognozysegodnya_match_date_2026-10-19_2026-10-31.jsonl"
+      "training_examples": "training-examples/prognozysegodnya_match_date_2026-10-19_2026-10-31.jsonl",
+      "november_training_examples": "training-examples/prognozysegodnya_match_date_2026-11-01_2026-11-12.jsonl"
     },
     "morskoy": {
       "aliases": [

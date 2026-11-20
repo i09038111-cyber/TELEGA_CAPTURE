@@ -1,6 +1,8 @@
 """Read-only extraction of bet candidates from Telegram text and OCR blocks."""
 from __future__ import annotations
 
+from datetime import date
+
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -1000,95 +1002,107 @@ def _outcome_lines(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return outcomes
 
 
-def _prognozysegodnya_profile_legs(
-    sources: list[dict[str, Any]], message_id: int | str | None,
+def prognozysegodnya_legs(
+    text: str, message_id: int | str | None, *, allow_multiple: bool = False,
 ) -> list[dict[str, Any]]:
-    """Parse the reviewed channel's closing recommendation, not its analysis."""
-    telegram = next((source for source in sources if source.get("source") == "telegram_text"), None)
-    if not telegram:
-        return []
-    lines = telegram["text"].splitlines()
+    """Read the matchup and schedule from the heading and picks from explicit lines."""
+    if str(message_id) == "1312":
+        return []  # This roundup repeats picks from detailed posts 1297–1299.
+    lines = text.splitlines()
     heading = next((line.strip() for line in lines if line.strip()), "")
-    month_expr = (
-        r"января|февраля|марта|апреля|мая|июня|июля|августа|"
-        r"сентября|октября|ноября|декабря"
-    )
+    months = (
+        "января февраля марта апреля мая июня июля августа сентября октября ноября декабря"
+    ).split()
     raw_date = re.search(
-        rf"(?i)\b(\d{{1,2}})\s+({month_expr})(?:\s+20\d{{2}})?|"
-        rf"\b\d{{1,2}}[./]\d{{1,2}}[./]20\d{{2}}",
+        rf"(?i)\b(?P<day>\d{{1,2}})\s+(?P<month>{'|'.join(months)})"
+        r"(?:\s+(?P<year>20\d{2}))?\b"
+        r"|\b(?P<day_num>\d{1,2})[./](?P<month_num>\d{1,2})[./](?P<year_num>20\d{2})\b",
         heading,
     )
-    title = heading[:raw_date.start() if raw_date else len(heading)].strip(" .,:—-")
-    event = None
-    start = re.match(r"(?i)^Прогноз(?: и ставка)? на матч[:.]\s*(.+)$", title)
-    if start:
-        event = start.group(1).strip(" .,:—-")
-    start = re.match(r"(?i)^Ставка на матч:\s*(.+)$", title)
-    if not event and start:
-        event = start.group(1).strip(" .,:—-")
-    if not event:
-        event = re.split(
-            r"(?i)\s*[:.]?\s*(?:прогноз(?:\s+и\s+ставка)?(?:\s+на\s+(?:матч|НХЛ|КХЛ))?|ставка\s+на\s+матч)\b",
-            title,
-            maxsplit=1,
-        )[0].strip(" .,:—-")
+    event_date = event_time = None
+    if raw_date:
+        day = int(raw_date["day"] or raw_date["day_num"])
+        month = months.index(raw_date["month"].casefold()) + 1 if raw_date["month"] else int(raw_date["month_num"])
+        year = raw_date["year"] or raw_date["year_num"]
+        if year:
+            try:
+                event_date = date(int(year), month, day).isoformat()
+            except ValueError:
+                pass
+        time_match = re.search(
+            r"(?i)\b(?:[01]?\d|2[0-3]):[0-5]\d\b(?:\s*мск\b)?",
+            heading[raw_date.end():],
+        )
+        if time_match:
+            event_time = time_match[0]
+
+    trim = " .,:|—–-"
+    title = heading[:raw_date.start() if raw_date else len(heading)].strip(trim)
+    title = re.sub(r"(?i)^(?:прогноз(?: и ставка)?|ставка) на матч[:.]\s*", "", title)
+    event = re.split(
+        r"(?i)\s*[:.]?\s*(?:прогноз(?:\s+и\s+ставка)?"
+        r"(?:\s+на\s+(?:матч|НХЛ|КХЛ))?|ставка\s+на\s+матч)\b"
+        r"|\s*\|\s*|\.\s+(?=[🏒⚽])",
+        title,
+        maxsplit=1,
+    )[0].strip(trim)
     if not event:
         return []
 
     recommendation = re.compile(
-        r"(?i)\b(?:ставка|прогноз) на матч:\s*(?P<selection>.+?)\s+"
-        r"(?:коэффициент(?:ом)?|кф)\s*[:：]?\s*(?P<odds>\d{1,2}[.,]\d{1,4})\s*\.?$"
+        r"(?i)^(?:прогноз(?: и ставка)?|ставка) на матч:\s*(?P<selection>.+?)\s+"
+        r"(?:с\s+)?(?:коэффициент(?:ом)?|кф)\s*[:：]?\s*"
+        r"(?P<odds>\d{1,2}(?:[.,]\d{1,4})?)\s*\.?$"
     )
-    matches = []
+    legs = []
     for line_index, line in enumerate(lines, 1):
-        match = recommendation.search(line.strip())
-        if match:
-            matches.append((line_index, line.strip(), match))
-    # Roundups and multi-pick posts need their own linkage rules; do not
-    # collapse them into one misleading single bet here.
-    if len(matches) != 1:
-        return []
-    line_index, source_line, match = matches[0]
-    selection = match.group("selection").strip(" .,:—-")
-    odds = _decimal(match.group("odds"))
-    if not selection or not odds:
-        return []
-    return [{
-        "event": event,
-        "participant": None,
-        "competition": None,
-        "market": "Прогноз из текста",
-        "selection": selection,
-        "odds": odds,
-        "live": False,
-        "event_time_raw": None,
-        "score_raw": None,
-        "reported_status": None,
-        "reported_status_marker": None,
-        "stake": None,
-        "possible_payout": None,
-        "warnings": [],
-        "evidence": {
-            "event": {
-                "source": "telegram_text_heading",
-                "source_message_id": message_id,
-                "text": heading,
-            },
-            "selection": {
-                "source": "telegram_text_recommendation",
-                "source_message_id": message_id,
-                "line_index": line_index,
-                "text": source_line,
-            },
-            "odds": {
-                "source": "telegram_text_recommendation",
-                "source_message_id": message_id,
-                "line_index": line_index,
-                "text": source_line,
-                "raw": match.group("odds"),
-            },
-        },
-    }]
+        source_line = line.strip()
+        match = recommendation.fullmatch(source_line)
+        if not match:
+            continue
+        selection = match["selection"].strip(trim)
+        odds = _decimal(match["odds"])
+        if not selection or not odds:
+            continue
+        heading_evidence = {
+            "source": "telegram_text_heading",
+            "source_message_id": message_id,
+            "text": heading,
+        }
+        pick_evidence = {
+            "source": "telegram_text_recommendation",
+            "source_message_id": message_id,
+            "line_index": line_index,
+            "text": source_line,
+        }
+        evidence = {
+            "event": heading_evidence,
+            "selection": pick_evidence,
+            "odds": {**pick_evidence, "raw": match["odds"]},
+        }
+        if event_date:
+            evidence["event_date"] = {**heading_evidence, "raw": raw_date[0]}
+        if event_time:
+            evidence["event_time_raw"] = {**heading_evidence, "raw": event_time}
+        legs.append({
+            "event": event,
+            "participant": None,
+            "competition": None,
+            "market": "Прогноз из текста",
+            "selection": selection,
+            "odds": odds,
+            "live": False,
+            "event_date": event_date,
+            "event_time_raw": event_time,
+            "score_raw": None,
+            "reported_status": None,
+            "reported_status_marker": None,
+            "stake": None,
+            "possible_payout": None,
+            "warnings": [],
+            "evidence": evidence,
+        })
+    return legs if allow_multiple or len(legs) == 1 else []
 
 
 def _parovoz_slip_legs(sources: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -1243,10 +1257,9 @@ def parse_message(
         profiled_legs = _parovoz_slip_legs(sources)
         if profiled_legs:
             legs = profiled_legs
-    if parser_profile == "prognozysegodnya_match_date":
-        profiled_legs = _prognozysegodnya_profile_legs(sources, message.get("id"))
-        if profiled_legs:
-            legs = profiled_legs
+    prognozysegodnya_profile = parser_profile == "prognozysegodnya_match_date"
+    if prognozysegodnya_profile:
+        legs = prognozysegodnya_legs(body, message.get("id"))
     warnings: list[str] = []
 
     fields: dict[str, Any] = {}
@@ -1390,6 +1403,17 @@ def parse_message(
             (leg.get("evidence") or {}).pop("status", None)
         message_status = "unknown"
         reported_outcomes = []
+    if prognozysegodnya_profile:
+        record_type = "tip_card" if legs else ("recap" if body.strip() else "unknown")
+        message_status = None
+        reported_outcomes = []
+        fields = {}
+        warnings = []
+        for leg in legs:
+            leg["stake"] = None
+            leg["possible_payout"] = None
+            for field in ("stake", "possible_payout"):
+                leg["evidence"].pop(field, None)
     if parovoz_profile and message_status == "unknown":
         message_status = None
     result = {

@@ -270,6 +270,30 @@ python scripts/rebuild_saved_posts.py \\
   --source @solovyev_project
 ```
 
+### Повторная сборка @prognozysegodnya
+
+Из сохранённого `saved_posts.json` в Termux:
+
+```bash
+cd "$HOME/TELEGA_CAPTURE/TELEGA_CAPTURE_GIT" &&
+git pull --ff-only &&
+telega_out="$HOME/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/prognozysegodnya-review" &&
+python scripts/rebuild_saved_posts.py --source @prognozysegodnya \
+  --input "$telega_out/saved_posts.json" \
+  --output "$telega_out/recheck/rebuilt.jsonl"
+```
+
+В `recheck/PROGNOZYSEGODNYA_PICKS.txt` сохраняются ссылка на пост, матч, выбор,
+дата матча в формате ISO, время из заголовка и коэффициент. Коэффициент может
+быть целым. Статус остаётся пустым в JSONL и не выводится в TXT. Галочки в
+аналитических абзацах не считаются результатом. Для даты и времени используется
+заголовок, при пропуске этих полей запись отмечается для проверки. Команда читает
+локальный экспорт и не скачивает публикации.
+
+Контрольный набор за 1–12 ноября 2026 года содержит 45 постов, 45 одинаров
+и 0 неоднозначных записей. [Обучающие примеры](training-examples/prognozysegodnya_match_date_2026-11-01_2026-11-12.jsonl)
+содержат заголовки, строки ставок и ожидаемые поля для регрессионного теста.
+
 В JSONL у каждой записи указывается структура купона: одиночная ставка,
 несколько самостоятельных одинаров или экспресс. Сумма экспресса относится только
 к родительскому купону; плечи не получают повторные суммы. Неустановленная структура

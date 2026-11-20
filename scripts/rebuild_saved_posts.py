@@ -11,7 +11,7 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from telega_capture.parser import parse_message
+from telega_capture.parser import parse_message, prognozysegodnya_legs
 from telega_capture.masterdraw import apply_coupon as apply_masterdraw_coupon
 from telega_capture import goodzon
 from telega_capture.channel_rules import get_channel_rule, normalize_source
@@ -2761,71 +2761,6 @@ def classify_ticket_structure(texts: list[str], blocks: list[dict], result: dict
     return "unknown", "multiple selections without reliable coupon-structure evidence"
 
 
-def _apply_prognozysegodnya_profile(result: dict, texts: list[str], message_id: int) -> None:
-    text = "\n".join(texts)
-    # This date-bounded channel posts editorial analyses; only the closing pick line is the bet.
-    month_expr = r"января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря"
-    heading = next((line.strip() for line in text.splitlines() if line.strip()), "")
-    raw_date = re.search(rf"(?i)\b(\d{{1,2}})\s+({month_expr})(?:\s+(20\d{{2}}))?|\b(\d{{1,2}})[./](\d{{1,2}})[./](20\d{{2}})", heading)
-    event = None
-    date_cut = raw_date.start() if raw_date else len(heading)
-    title = heading[:date_cut].strip(" .,:—-")
-    start = re.match(r"(?i)^Прогноз(?: и ставка)? на матч[:.]\s*(.+)$", title)
-    if start:
-        event = start.group(1).strip(" .,:—-")
-    start = re.match(r"(?i)^Ставка на матч:\s*(.+)$", title)
-    if not event and start:
-        event = start.group(1).strip(" .,:—-")
-    if not event:
-        # Article headings commonly append an editorial suffix to the matchup,
-        # e.g. "Удинезе — Милан: прогноз и ставка на матч". Keep that suffix
-        # out of the event field while still accepting headings that begin
-        # with "Прогноз на матч: ..." (handled above).
-        event = re.split(
-            r"(?i)\s*[:.]?\s*(?:прогноз(?:\s+и\s+ставка)?(?:\s+на\s+(?:матч|НХЛ|КХЛ))?|ставка\s+на\s+матч)\b",
-            title,
-            maxsplit=1,
-        )[0].strip(" .,:—-")
-    bets = []
-    for line_no, raw in enumerate(text.splitlines(), 1):
-        line = raw.strip()
-        match = re.search(r"(?i)\b(?:с\s+)?(?:коэффициент(?:ом)?|кф)\s*[:：]?\s*(\d{1,2}[.,]\d{1,4})", line)
-        if not match or not re.search(r"(?i)(?:ставка|прогноз) на матч:|\bкф\b", line):
-            continue
-        odds = match.group(1).replace(",", ".")
-        head = re.split(r"(?i)\b(?:с\s+)?(?:коэффициент(?:ом)?|кф)\b", line, maxsplit=1)[0]
-        if re.search(r"(?i)\bкф\b", line) and not re.search(r"(?i)(?:ставка|прогноз) на матч:", line):
-            continue  # multi-pick recap; the detailed source posts are the canonical bets
-        selection = re.sub(r"(?i)^.*?(?:ставка|прогноз) на матч:\s*", "", head).strip(" .,:—-")
-        if event and selection:
-            bets.append((event, selection, odds, line_no, raw.strip()))
-    if message_id == 1312:
-        bets = []  # roundup repeats picks from detailed posts #1297–#1299
-    result["legs"] = [{
-        "event": event,
-        "participant": None,
-        "competition": None,
-        "market": "Прогноз из текста",
-        "selection": selection,
-        "odds": odds,
-        "live": False,
-        "event_time_raw": None,
-        "score_raw": None,
-        "reported_status": None,
-        "reported_status_marker": None,
-        "stake": None,
-        "warnings": [],
-        "evidence": {"event": {"source": "telegram_text_heading", "source_message_id": message_id, "text": heading},
-                     "selection": {"source": "telegram_text_recommendation", "source_message_id": message_id, "line_index": line_no, "text": source_line},
-                     "odds": {"source": "telegram_text_recommendation", "source_message_id": message_id, "line_index": line_no, "text": source_line}},
-    } for event, selection, odds, line_no, source_line in bets]
-    result["record_type"] = "tip_card" if len(bets) == 1 else ("recap" if not bets else "text_list")
-    result["reported_status"] = None
-    result.pop("reported_status_marker", None)
-    result["ticket_structure"] = "single" if len(bets) <= 1 else "independent_singles"
-    result["ticket_structure_evidence"] = "Channel profile: explicit final recommendation and coefficient; status not present"
-
-
 def _apply_na_step_ahead_multi_coupon_examples(results: list[dict], grouped: dict[int, dict],
                                                         channel_rule: dict, source: str) -> list[dict]:
     """Split manually reviewed, distinct coupons captured in one source screenshot."""
@@ -4201,8 +4136,6 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             )
 
         result["legs"], duplicate_count = deduplicate_legs(result.get("legs") or [])
-        if is_prognozysegodnya:
-            _apply_prognozysegodnya_profile(result, item["texts"], message_id)
         if duplicate_count:
             result.setdefault("warnings", []).append(
                 f"collapsed {duplicate_count} repeated OCR leg(s) within this source post"
@@ -4212,6 +4145,17 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         structure, structure_evidence = classify_ticket_structure(
             item["texts"], list(item["blocks"].values()), result
         )
+        if is_prognozysegodnya:
+            # Keep this editorial profile authoritative after generic review and OCR handling.
+            result["legs"] = prognozysegodnya_legs(
+                "\n\n".join(item["texts"]), message_id, allow_multiple=True
+            )
+            leg_count = len(result["legs"])
+            result["record_type"] = "tip_card" if leg_count == 1 else ("text_list" if leg_count else "recap")
+            result["reported_status"] = None
+            result.pop("reported_status_marker", None)
+            structure = "single" if leg_count <= 1 else "independent_singles"
+            structure_evidence = "Channel profile: explicit recommendations in an editorial post"
         if is_lucky_bets and result.get("legs"):
             # The channel rule defines every saved post as one express coupon,
             # even when the screenshot omits an explicit "Экспресс" label.
@@ -4931,6 +4875,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 leg.pop("odds_optional", None)
             if not (is_vseprosport or is_kedikiim) and item.get("ticket_structure") == "unknown":
                 missing.append("ticket_structure")
+            if is_prognozysegodnya:
+                missing.extend(field for field in ("event_date", "event_time_raw")
+                               if any(not leg.get(field) for leg in item["legs"]))
             if item.get("unresolved_coupon_count"):
                 missing.append("additional_coupon")
             if item.get("unresolved_mentioned_selection"):
@@ -5011,7 +4958,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if parser_profile in {"faktor_article_singles", "quickintent", "vip_room_account2_single",
                               "ten_stavok_sport", "statist_nba", "vseprosport", "rvatbukov", "panagea",
                               "istorik_stavit", "makson_plussuet", "lucky_bets_parovoziki",
-                              "midasbet_esports", "best_sports_witch"}:
+                              "midasbet_esports", "best_sports_witch", "prognozysegodnya_match_date"}:
             # These profiles explicitly permit unresolved author result status.
             fields.discard("reported_status")
         if parser_profile == "quickintent" and any(
@@ -5094,6 +5041,22 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             if formula:
                 line += " | " + "; ".join(formula)
         return line
+
+    if is_prognozysegodnya:
+        export_lines = [
+            " | ".join((
+                source_for_export(item),
+                str(leg.get("event") or ""),
+                str(leg.get("selection") or ""),
+                f"дата матча: {leg.get('event_date') or ''}",
+                f"время: {leg.get('event_time_raw') or ''}",
+                f"@{leg.get('odds') or ''}",
+            ))
+            for item in bets for leg in item.get("legs") or []
+        ]
+        output.with_name(channel_rule["export_filename"]).write_text(
+            "\n".join(export_lines) + ("\n" if export_lines else ""), encoding="utf-8"
+        )
 
     if is_panpopan:
         export_lines = [
