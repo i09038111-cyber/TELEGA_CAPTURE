@@ -120,6 +120,9 @@ Training data: `training-examples/lucky_bets_parovoziki_2026-11-04.jsonl`. Expor
 - Ignore stakes, possible returns, winnings, and profit figures. With an explicit status, TXT contains only source URL, coefficient, and status. Without a status, retain coupon type, event, selection, and coefficient.
 - Reviewed 33 saved posts (#13210–#13249). #13222 is a 9-leg express with all legs retained, including Liverpool–Villarreal, shots on target / P1 @1.23, and Porto individual total / over 1.5 @1.47; TXT must retain both market and selection, and #13222's latest reviewed training record overrides prior rebuilt fields and archived/gallery edits at the end of rebuild, Stuttgart–Atletico @2.03 and Roma–Slovan @1.12. Preserve the named team in individual totals and the statistic type in statistical markets. #13224 is WIN; #13228's 🅾️ is LOSS; #13249 is under 5.5 @1.65. No review flags remain.
 - Training: `training-examples/tokarev_2026-11-04.jsonl`. Export: `exports/TOKAREV_2026-11-04.txt`.
+- Follow-up review: 33 posts (#13250–#13292; 33 distinct post IDs) are represented in `training-examples/tokarev_2026-11-20.jsonl`: 25 singles and 8 express parents containing 16 ordered legs. Ticket statuses: 17 WIN, 5 LOSS, 11 unset. Only visible caption markers set status; accepted-ticket banners do not.
+- The follow-up covers Fonbet coupon screenshots, abbreviated totals, handicaps, foul and penalty-count markets, and quarter totals. #13284's first-leg price is 1.73 (previously displayed as 1.75); the screenshot shows an express total of 2.68, consistent with 1.73 × 1.55 at two decimals. #13292 has no visible express total, so it remains unset. Coupon legs remain nested and are not counted as separate bets; stake amounts are excluded.
+- Reviewed examples are applied by Telegram post ID and matching media SHA-256. When a channel profile lists multiple training files, later files take precedence on duplicate IDs.
 
 ## Ставка на X (@drawxmaster)
 
@@ -128,3 +131,4 @@ Training data: `training-examples/lucky_bets_parovoziki_2026-11-04.jsonl`. Expor
 - Map the three caption markers to the three legs left to right only when counts match. Keep parent status empty because no independent parent marker is present; do not infer or externally verify outcomes.
 - Reviewed nine saved posts (#142–#150; Telegram source IDs 185–193): nine three-leg expresses and 27 child singles. Eight displayed coupon coefficients match the products of the three leg odds. For #142, preserve the printed 15.9286 and separately record the visible-leg product 15.92865; never overwrite the printed value.
 - Training: `training-examples/drawxmaster_2026-11-05.jsonl`. Export: `DRAWXMASTER_PICKS.txt`.
+

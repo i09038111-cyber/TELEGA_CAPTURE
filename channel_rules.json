@@ -1005,12 +1005,17 @@
         "ignore_profit_amounts",
         "ignore_bet_accepted_as_outcome"
       ],
-      "training_examples": "training-examples/tokarev_2026-11-04.jsonl",
+      "training_examples": [
+        "training-examples/tokarev_2026-11-04.jsonl",
+        "training-examples/tokarev_2026-11-20.jsonl"
+      ],
       "export_file": "exports/TOKAREV_2026-11-04.txt",
       "source_link_template": "https://t.me/bettingbmb/{message_id}",
       "rule_evidence": "Manual review and user-confirmed corrections of saved posts 13210–13249. Post 13222 is a 9-leg express; preserve every ordered leg. Post 13224 has explicit ✅ = WIN. Post 13228 uses 🅾️ = LOSS. Post 13249 is under 5.5 @1.65. The bookmaker acceptance banner is not an outcome. Profit amounts are excluded. User correction for #13222 confirms Porto ITB 1.5 @1.47 and Liverpool–Villarreal P1 by shots on target @1.23; retain team and statistic in the selection. User-confirmed #13222: Liverpool–Villarreal shots on target, P1 @1.23; Porto individual total over 1.5 @1.47. Distinct market and selection fields must both appear in TXT.",
       "market_policy": "Preserve market/statistic type and any named participant as structured market and selection fields. For export, include both when they differ. Examples: Liverpool–Villarreal, shots on target / P1; Porto individual total / over 1.5.",
-      "reviewed_training_precedence": "Apply each reviewed training example after previous-record reuse and archived/gallery field corrections, so the latest confirmed example controls the final rebuilt fields."
+      "reviewed_training_precedence": "Apply a reviewed example only when both Telegram post ID and media SHA-256 match. Apply examples from every listed training file after previous-record reuse and archived/gallery field corrections.",
+      "coupon_ocr_policy": "Use reviewed TOKAREV examples to recover low-contrast Fonbet coupon screenshots, abbreviated totals, handicaps, and statistical markets. Preserve ordered express legs and only a visible coupon total. For updated odds, store the final displayed price and retain the earlier displayed price as evidence.",
+      "caption_status_policy": "Map a single explicit ✅, ❌, or 🅾️ in the Telegram caption to the source-post status. If markers conflict or are absent, leave the status null. Never treat Fonbet acceptance banners as settlement results."
     },
     "drawxmaster": {
       "source": "@drawxmaster",
@@ -1866,3 +1871,4 @@
     "returned_leg_odds_policy": "A refunded or voided bet contributes a settlement multiplier of 1.0. For an express, use 1.0 for the returned leg when recalculating the settled total. Preserve offered leg odds and the pre-settlement total separately; do not assign a leg-level refund status without direct evidence."
   }
 }
+
