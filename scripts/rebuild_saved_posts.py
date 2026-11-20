@@ -19,6 +19,15 @@ from telega_capture.channel_rules import get_channel_rule, normalize_source
 
 MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌", "VOID": "🔄"}
 
+
+def _tokarev_caption_status(captions: list[str], status_markers: dict[str, str]) -> tuple[str, str] | None:
+    """Return one explicit TOKAREV caption marker/status; conflicts stay unresolved."""
+    found = {
+        marker: status for marker, status in status_markers.items()
+        if any(marker in str(caption or "") for caption in captions)
+    }
+    return next(iter(found.items())) if len(found) == 1 else None
+
 def _apply_lucky_bets_coupon_schema(parent: dict) -> None:
     """Represent one Lucky Bets publication as one express parent with linked virtual legs."""
     legs = parent.get("legs") or []
@@ -1639,26 +1648,31 @@ def _ameneli_flag_status_review(result: dict, marker_count: int, leg_count: int,
 
 
 def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: list[dict],
-                                  training_examples: str = "training-examples/na_step_ahead_2026-11-03.jsonl") -> None:
+                                  training_examples: str | list[str] = "training-examples/na_step_ahead_2026-11-03.jsonl") -> None:
     """Reuse reviewed channel examples by Telegram source message ID."""
-    path = Path(__file__).resolve().parents[1] / training_examples
+    filenames = training_examples if isinstance(training_examples, list) else [training_examples]
     examples = []
-    try:
-        with path.open(encoding="utf-8") as handle:
-            for line in handle:
-                try:
-                    item = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if int(item.get("source_message_id", -1)) == int(source_message_id):
-                    examples.append(item)
-    except (OSError, TypeError, ValueError):
-        return
+    for filename in filenames:
+        path = Path(__file__).resolve().parents[1] / str(filename)
+        try:
+            with path.open(encoding="utf-8") as handle:
+                for line in handle:
+                    try:
+                        item = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if int(item.get("source_message_id", -1)) == int(source_message_id):
+                        examples.append(item)
+        except (OSError, TypeError, ValueError):
+            continue
     if not examples:
         return
-    example = examples[0]
+    # Later-listed files are the latest reviewed source when IDs overlap.
+    example = examples[-1]
     block_by_sha = {str(block.get("media_sha")): block for block in blocks if block.get("media_sha")}
     source_sha = (example.get("media_sha256") or [None])[0]
+    if source_sha and source_sha not in block_by_sha:
+        return
     legs = []
     for row in example.get("legs") or []:
         status = row.get("reported_status")
@@ -1682,7 +1696,7 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
             "evidence": {key: dict(evidence) for key in ("event", "market", "odds")},
             "warnings": [],
         }
-        for field in ("leg_number", "ticket_id", "ticket_structure", "stake", "alternate_odds", "event_date", "live", "verified_outcome",
+        for field in ("leg_number", "ticket_id", "ticket_structure", "stake", "alternate_odds", "previous_odds", "odds_change_evidence", "event_date", "live", "verified_outcome",
                       "verified_score", "match_date", "market_period", "participant", "competition",
                       "report_date", "report_category", "market_period_evidence", "verification_note",
                       "verification_source", "verification_source_url", "review_flag", "odds_optional"):
@@ -3661,10 +3675,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             for field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
                 result.pop(field, None)
                 (result.get("evidence") or {}).pop(field, None)
+            (result.get("evidence") or {}).pop("stake_payout_arrow", None)
             for tokarev_leg in result.get("legs") or []:
                 for field in ("stake", "possible_payout", "possible_winnings", "potential_return", "amount", "amount_raw"):
                     tokarev_leg.pop(field, None)
                     (tokarev_leg.get("evidence") or {}).pop(field, None)
+                (tokarev_leg.get("evidence") or {}).pop("stake_payout_arrow", None)
         if is_panpopan:
             # Bookmaker screenshots show limits and empty stake forms, not channel stake amounts.
             for field in ("stake", "possible_payout", "possible_winnings", "potential_return",
@@ -3838,8 +3854,25 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 and result.get("reported_status") not in status_markers):
             computed_status = None
         if is_tokarev:
-            # Unknown/unmapped markers stay null; never turn OCR's accepted-ticket banner into an outcome.
-            computed_status = result.get("reported_status") if result.get("reported_status") in status_markers.values() else None
+            # TOKAREV places explicit outcomes in the Telegram caption, separately
+            # from the Fonbet coupon image. Accepted-ticket text in OCR is not a result.
+            tokarev_markers = channel_rule.get("status_markers") or MARKERS
+            caption_outcome = _tokarev_caption_status(item["texts"], tokarev_markers)
+            if caption_outcome:
+                marker, caption_status = caption_outcome
+                result["reported_status_marker"] = marker
+                result["reported_status_evidence"] = {
+                    "source": "telegram_caption",
+                    "source_message_id": message_id,
+                    "raw_status_marker": marker,
+                }
+                computed_status = caption_status
+            elif any(marker in str(caption or "") for marker in tokarev_markers
+                     for caption in item["texts"]):
+                computed_status = None
+                result.setdefault("warnings", []).append("conflicting TOKAREV caption status markers")
+            else:
+                computed_status = result.get("reported_status") if result.get("reported_status") in status_markers.values() else None
         if is_panpopan:
             # Keep the express status only when it is explicitly printed on the post.
             computed_status = result.get("reported_status")
@@ -4861,7 +4894,20 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     for warning in leg.get("warnings") or []
                 )
                 if is_tokarev or is_goodzon:
-                    missing.extend(item.get("review_needed_fields") or [])
+                    reviewed_tokarev = is_tokarev and all(
+                        all((leg.get("evidence", {}).get(field) or {}).get("source")
+                            == "reviewed_channel_training_example"
+                            for field in ("event", "market", "odds"))
+                        for leg in item["legs"]
+                    )
+                    if reviewed_tokarev:
+                        missing.extend(
+                            field for leg in item["legs"]
+                            for field in ("event", "market", "selection", "odds")
+                            if not leg.get(field)
+                        )
+                    else:
+                        missing.extend(item.get("review_needed_fields") or [])
                 item["review_needed"] = bool(missing or relevant_warnings)
                 if any("conflicting status markers" in warning.casefold()
                        for leg in item["legs"] for warning in (leg.get("warnings") or [])):
@@ -4971,6 +5017,17 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
     for record in bets:
         normalize_export_record(record)
+        if is_tokarev and record.get("legs") and all(
+            all((leg.get("evidence", {}).get(field) or {}).get("source")
+                == "reviewed_channel_training_example"
+                for field in ("event", "market", "odds"))
+            for leg in record["legs"]
+        ):
+            missing = [field for leg in record["legs"]
+                       for field in ("event", "market", "selection", "odds")
+                       if not leg.get(field)]
+            record["review_needed_fields"] = sorted(set(missing))
+            record["review_needed"] = bool(missing)
         if use_masterdraw_coupon:
             missing = set(record["review_needed_fields"])
             leg_fields = {"event", "selection", "odds", "reported_status"}
@@ -5690,6 +5747,23 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 "\n".join(compact_status_lines) + "\n", encoding="utf-8"
             )
 
+    if is_tokarev:
+        # Final reviewed-coupon records are complete even when the explicitly
+        # visible ticket outcome is absent; absence of a marker is not an error.
+        for item in bets:
+            trusted = bool(item.get("legs")) and all(
+                all((leg.get("evidence", {}).get(field) or {}).get("source")
+                    == "reviewed_channel_training_example"
+                    for field in ("event", "market", "odds"))
+                for leg in item["legs"]
+            )
+            if trusted:
+                missing = [field for leg in item["legs"]
+                           for field in ("event", "market", "selection", "odds")
+                           if not leg.get(field)]
+                item["review_needed_fields"] = sorted(set(missing))
+                item["review_needed"] = bool(missing)
+
     coupon_bet_records = (
         sum(int(item.get("coupon_count") or 1) for item in bets)
         if is_makson_plussuet else len(bets)
@@ -5748,4 +5822,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
 

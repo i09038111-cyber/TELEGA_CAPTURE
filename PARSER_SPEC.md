@@ -134,6 +134,13 @@ Linked outcome evidence includes the recap post URL as well.
 For @bigwta, keep one accepted prediction card as one single unless the coupon visibly contains multiple ordered selections in one express. Preserve exact odds from the coupon when available. Do not export stake or possible payout. Terminal emoji in a pre-match prediction are observations only and never settle the bet; status remains unknown unless a separately reviewed recap establishes it. Recap/commentary posts are not new bets. `parse-archive --reviewed-json` accepts reviewed overrides with a channel-specific `channel_rule_profile`; recap-derived status evidence must be identified as review evidence and must not be represented as a marker on the original pre-match post.
 
 
+## TOKAREV reviewed coupon follow-up (2026-11-20)
+
+TOKAREV coupon corrections are held in a separate reviewed training file and loaded together with the earlier examples. A reviewed example applies only when both the Telegram post ID and the attached image SHA-256 match. Later-listed training files win if a reviewed post ID appears more than once.
+
+For `tokarev_coupon`, map one explicit status marker in the Telegram caption (`✅` WIN, `❌`/`🅾️` LOSS) to the source post. Conflicting or missing markers stay unset. Do not treat «Прогноз принят» or «Прогноз заключён» as a result. Keep each Fonbet express as one parent with its ordered legs nested, keep a displayed total only, and preserve updated leg prices with the preceding visible price as evidence. Exclude stake and payout amounts, including OCR misreads of odds-change rows.
+
 ## User-excluded channels
 
 Channels marked with `excluded_from_processing: true` in `channel_rules.json` are blocked from MTProto sync/audit, Saved Messages collection, archive parsing, saved-post rebuilds, and direct message parsing. The exclusion is checked before collection or review. A channel can be returned to processing only by removing its exclusion rule after the user asks.
+
