@@ -9,6 +9,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from rebuild_saved_posts import read_jsonl, rebuild
+from telega_capture.goodzon import ImagePriceReader
 from review_saved_posts import saved_post_link
 
 
@@ -75,6 +76,23 @@ class GoodzonTests(unittest.TestCase):
         self.assertIn("/1292 | @1.65 | WIN", txt)
         self.assertEqual(saved_post_link("Goodzon Bet", "Goodzon Bet", 33),
                          "https://t.me/c/3266699676/33")
+
+    def test_saved_highlighted_odds_survive_image_reread_miss(self):
+        media_dir = self.root / "media"
+        media_dir.mkdir()
+        filename = "selected.jpg"
+        (media_dir / filename).touch()
+        reader = ImagePriceReader(media_dir)
+        reader.executable = "tesseract"
+        with patch("telega_capture.goodzon.goodzon_image_price", return_value=(None, None)):
+            prices, ambiguous = reader.read([{
+                "media_sha": "saved-highlight",
+                "filename": filename,
+                "highlighted_odds": "1.65",
+            }], "✅ 0-6")
+        self.assertFalse(ambiguous)
+        self.assertEqual(prices[0][0], "1.65")
+        self.assertEqual(prices[0][1]["source"], "goodzon_archived_selected_cell")
 
     def test_reports_link_by_private_reference_or_unique_pick(self):
         posts = [

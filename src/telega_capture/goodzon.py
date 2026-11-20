@@ -113,11 +113,15 @@ class ImagePriceReader:
                 if value:
                     prices.append((value, _evidence(source, value, digest)))
                     continue
-            else:
-                value = _valid_price(block.get("highlighted_odds"))
-                if value:
-                    prices.append((value, _evidence("goodzon_archived_selected_cell", value, digest)))
+                if ambiguous:
                     continue
+            archived_value = _valid_price(block.get("highlighted_odds"))
+            if archived_value:
+                prices.append((
+                    archived_value,
+                    _evidence("goodzon_archived_selected_cell", archived_value, digest),
+                ))
+                continue
             # Older archives can lack media. An explicit label or a unique
             # standalone price on a named Pinnacle card can still identify odds.
             text = str(block.get("text") or "")
