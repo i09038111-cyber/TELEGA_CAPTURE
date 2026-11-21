@@ -3,11 +3,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from rebuild_saved_posts import _apply_na_step_ahead_examples, read_jsonl
+from rebuild_saved_posts import _apply_na_step_ahead_examples, read_jsonl, rebuild
 
 
 TRAINING = "training-examples/hockey_bomond_2026-11-21.jsonl"
@@ -52,6 +53,62 @@ class HockeyBomondTrainingTests(unittest.TestCase):
         self.assertEqual(single["legs"][0]["odds"], "1.80")
         self.assertIsNone(single["legs"][0]["reported_status"])
         self.assertIsNone(single["reported_status"])
+
+
+    def test_full_rebuild_writes_hockey_txt_without_status_scope_error(self):
+        posts = []
+        for message_id in (3261, 3263, 3286):
+            example = self.examples[message_id]
+            leg = example["legs"][0]
+            text = (
+                f"{leg['event']}\\n{leg['market']}: {leg['selection']}\\n"
+                f"Коэффициент {leg['odds']}\\n{example.get('raw_status_markers') or ''}"
+            )
+            if message_id == 3261:
+                text += "\\n" + "\\n".join(
+                    f"Коэффициент {1.70 + n / 100:.2f}✅" for n in range(35)
+                )
+            digest = example["media_sha256"][0]
+            posts.append({
+                "key": f"hockey-{message_id}",
+                "source_username": "c/1186883866",
+                "source_name": "Хоккейный Бомонд",
+                "saved_message_ids": [10000 + message_id],
+                "source_message_id": message_id,
+                "source_date": "2026-11-11T00:00:00+00:00",
+                "date": "2026-11-21T00:00:00+00:00",
+                "text": text,
+                "attachments": [{
+                    "sha256": digest,
+                    "filename": f"{digest}.jpg",
+                    "mime": "image/jpeg",
+                    "ocr_text": "BETBOOM",
+                    "highlighted_odds": None,
+                    "ocr_alternates": [],
+                    "ocr_confidence": 90,
+                    "ocr_note": "",
+                }],
+            })
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source_path = root / "saved_posts.json"
+            output_path = root / "recheck" / "rebuilt.jsonl"
+            source_path.write_text(json.dumps(posts, ensure_ascii=False), encoding="utf-8")
+            summary = rebuild(source_path, output_path, None, [], "Хоккейный Бомонд")
+            records = read_jsonl(output_path)
+            txt = output_path.with_name("HOCKEY_BOMOND_STATUS_ODDS.txt").read_text(encoding="utf-8")
+
+        self.assertEqual(summary["bet_records"], 3)
+        self.assertEqual(summary["missing_or_ambiguous_fields"], 0)
+        self.assertEqual(len(records), 3)
+        self.assertTrue(all(len(record["legs"]) == 1 for record in records))
+        self.assertIn("https://t.me/c/1186883866/3263 | @2.02 | LOSS", txt)
+        self.assertIn(
+            "https://t.me/c/1186883866/3286 | Эдмонтон - Филадельфия | Исход: П1",
+            txt,
+        )
+        self.assertEqual(txt.count("https://t.me/c/1186883866/3261"), 1)
 
     def test_caption_loss_is_applied_and_possible_payout_stays_unsettled(self):
         loss = self.apply_review(3263, [{"event": "Сиэтл - Рейнджерс", "reported_status": None}])

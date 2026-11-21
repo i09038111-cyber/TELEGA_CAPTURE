@@ -4145,6 +4145,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 result, message_id, parse_blocks,
                 channel_rule.get("training_examples") or "training-examples/hockey_bomond_2026-11-05.jsonl",
             )
+            # Exact reviewed cards replace parser ambiguity for this source post.
+            if result.get("training", {}).get("source") == "Хоккейный Бомонд_reviewed_training_example":
+                result["missing_or_ambiguous_field_count"] = len(
+                    set(result.get("review_needed_fields") or [])
+                )
 
         # Event date comes only from post text/OCR; Telegram publication date stays separate.
         date_blocks = list(item["blocks"].values())
@@ -5108,7 +5113,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if parser_profile in {"faktor_article_singles", "quickintent", "vip_room_account2_single",
                               "ten_stavok_sport", "statist_nba", "vseprosport", "rvatbukov", "panagea",
                               "istorik_stavit", "makson_plussuet", "lucky_bets_parovoziki",
-                              "midasbet_esports", "best_sports_witch", "prognozysegodnya_match_date"}:
+                              "midasbet_esports", "best_sports_witch", "prognozysegodnya_match_date",
+                              "hockey_bomond"}:
             # These profiles explicitly permit unresolved author result status.
             fields.discard("reported_status")
         if parser_profile == "quickintent" and any(
@@ -5256,7 +5262,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         for item in bets:
             for leg in item.get("legs") or []:
                 status = leg.get("reported_status") or leg.get("author_status")
-                if status in status_labels:
+                if status in {"WIN", "LOSS", "REFUND", "VOID"}:
                     export_lines.append(status_export_line(item, leg, status, leg.get("odds")))
                 else:
                     export_lines.append(no_status_export_line(item, leg, leg.get("odds")))
