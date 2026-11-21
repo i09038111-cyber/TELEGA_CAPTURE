@@ -5256,7 +5256,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         for item in bets:
             for leg in item.get("legs") or []:
                 status = leg.get("reported_status") or leg.get("author_status")
-                if status in status_labels:
+                if status in {"WIN", "LOSS", "REFUND", "VOID"}:
                     export_lines.append(status_export_line(item, leg, status, leg.get("odds")))
                 else:
                     export_lines.append(no_status_export_line(item, leg, leg.get("odds")))
