@@ -1310,7 +1310,7 @@ def main() -> int:
             rule = get_channel_rule(args.source)
             if rule.get("parser_profile") == "goodzonbet":
                 outputs.extend(parsed_path.with_name(rule[key]) for key in ("export_filename", "report_filename"))
-            elif rule.get("parser_profile") == "prognozysegodnya_match_date":
+            elif rule.get("parser_profile") in {"prognozysegodnya_match_date", "winstreak_results"}:
                 outputs.append(parsed_path.with_name(rule["export_filename"]))
             for path in outputs:
                 if path.is_file() and path not in included:

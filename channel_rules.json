@@ -629,8 +629,14 @@
         "never_use_ticket_settlement_1_00_as_original_odds"
       ],
       "feedback_store": "training-examples/winstreak_2026-11-03.jsonl",
-      "training_examples": "12 reviewed records with source media/OCR evidence; gallery confirmed stake 1000 for posts 14146, 14320, 14369.",
-      "rule_evidence": "Manually reviewed 12 saved WinStreak posts and attached images. In post 14085 the ticket's 1X market overrides simplified caption wording. Three posts contain no coefficient or readable ticket; leave odds null. Refund ticket 1.00 is settlement return, not original odds.",
+      "reviewed_examples": [
+        "training-examples/winstreak_2026-11-03.jsonl",
+        "training-examples/winstreak_2026-11-21.jsonl"
+      ],
+      "training_examples": "20 reviewed records in two batches; gallery confirmed stake 1000 for posts 14146, 14320, 14369.",
+      "rule_evidence": "Post 14085 uses the ticket's 1X over the caption. Post 14615 has a refund header and settlement 1.00, with no original odds. Posts 14465, 14573 and 14626 show final scores but no odds.",
+      "source_link_template": "https://t.me/c/1759600109/{message_id}",
+      "export_filename": "WINSTREAK_STATUS_ODDS.txt",
       "selection_policy": "prefer attached ticket market over simplified caption wording; use ticket to resolve team-only caption picks",
       "stake_policy": "Apply manually confirmed stake only by exact source message ID. Do not infer stake from promotion statistics or bookmaker ticket stake."
     },
