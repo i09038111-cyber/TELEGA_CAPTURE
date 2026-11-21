@@ -338,10 +338,22 @@ async def collect(config_path: Path, output: Path, source: str,
                     "Account2-сессия не подтвердила @Ilya0591984; "
                     "сбор остановлен (username=" + (username or "нет") + ")"
                 )
-        target = await resolve_source(client, source, channel_rule)
-        target_id = utils.get_peer_id(target)
-        source_username = str(getattr(target, "username", None) or (f"c/{target.id}" if getattr(target, "id", None) else source.lstrip("@")))
-        source_name = str(getattr(target, "title", None) or source_username)
+        if channel_rule.get("saved_messages_peer_id_only"):
+            # Forward metadata in Saved Messages is enough to identify this source.
+            # Do not resolve the channel entity or require channel membership/access.
+            target_id = int(channel_rule["peer_id"])
+            channel_number = abs(target_id) - 1_000_000_000_000
+            source_username = str(
+                channel_rule.get("public_username") or f"c/{channel_number}"
+            )
+            source_name = str(channel_rule.get("source") or source_username)
+        else:
+            target = await resolve_source(client, source, channel_rule)
+            target_id = utils.get_peer_id(target)
+            source_username = str(getattr(target, "username", None) or (
+                f"c/{target.id}" if getattr(target, "id", None) else source.lstrip("@")
+            ))
+            source_name = str(getattr(target, "title", None) or source_username)
         source_aliases = tuple(dict.fromkeys(
             [source_name, source_username, source, *(channel_rule.get("aliases") or [])]
         ))
