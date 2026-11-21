@@ -5262,7 +5262,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     export_lines.append(no_status_export_line(item, leg, leg.get("odds")))
         export_name = Path(channel_rule.get("export_filename") or "HOCKEY_BOMOND_STATUS_ODDS.txt").name
         output.with_name(export_name).write_text(
-            "\\n\\n".join(export_lines) + ("\\n" if export_lines else ""),
+            "\n\n".join(export_lines) + ("\n" if export_lines else ""),
             encoding="utf-8",
         )
 

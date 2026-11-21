@@ -10,7 +10,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from rebuild_saved_posts import _apply_na_step_ahead_examples, read_jsonl
 
 
-TRAINING = "training-examples/hockey_bomond_2026-11-05.jsonl"
+TRAINING = "training-examples/hockey_bomond_2026-11-21.jsonl"
+OLD_TRAINING = "training-examples/hockey_bomond_2026-11-05.jsonl"
 
 
 class HockeyBomondTrainingTests(unittest.TestCase):
@@ -29,7 +30,7 @@ class HockeyBomondTrainingTests(unittest.TestCase):
         return result
 
     def test_control_counts_eight_single_bets_and_statuses(self):
-        self.assertEqual(len(self.examples), 15)  # 7 earlier examples remain active.
+        self.assertEqual(len(self.examples), 8)
         new = [self.examples[mid] for mid in (3222, 3232, 3246, 3261, 3263, 3275, 3285, 3286)]
         self.assertTrue(all(row["reviewed"] for row in new))
         self.assertTrue(all(row["ticket_structure"] == "single" and len(row["legs"]) == 1 for row in new))
@@ -57,7 +58,7 @@ class HockeyBomondTrainingTests(unittest.TestCase):
         self.assertEqual(loss["legs"][0]["reported_status"], "LOSS")
         self.assertEqual(loss["legs"][0]["odds"], "2.02")
 
-        previous = self.examples[3207]
+        previous = {int(row["source_message_id"]): row for row in read_jsonl(ROOT / OLD_TRAINING)}[3207]
         self.assertIsNone(previous["reported_status"])
         self.assertIsNone(previous["author_status"])
         self.assertEqual(previous["legs"][0]["verified_outcome"], "LOSS")
