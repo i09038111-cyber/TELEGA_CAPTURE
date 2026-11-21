@@ -1088,8 +1088,9 @@
       "status_policy": "Capture only explicit post status markers or a settled-ticket label. A displayed possible payout (including stake-to-payout amounts) is not proof of settlement and must not populate reported_status. Keep externally verified outcomes and scores separately from the author's reported status. When no explicit post status exists, reported_status remains null.",
       "source_link_template": "https://t.me/c/1186883866/{message_id}",
       "training_examples": "training-examples/hockey_bomond_2026-11-05.jsonl",
-      "rule_evidence": "Ручная сверка сохранённых постов 3140, 3154, 3160, 3177, 3184, 3189 и 3207. Семь одиночных ставок; статусы и OCR купонов проверены по изображениям.",
-      "access_category": "closed"
+      "rule_evidence": "Ручная сверка сохранённых постов 3140, 3154, 3160, 3177, 3184, 3189 и 3207; дополнительно проверены посты 3222, 3232, 3246, 3261, 3263, 3275, 3285 и 3286 (6 WIN, 1 LOSS, 1 без статуса). Возможная выплата не задаёт статус. Пост 3261 — одна текущая ставка отдельно от исторического отчёта; пост 3286 — одинар без статуса.",
+      "access_category": "closed",
+      "export_filename": "HOCKEY_BOMOND_STATUS_ODDS.txt"
     },
     "kflg_kefology": {
       "source": "KFLG | Кэфология",

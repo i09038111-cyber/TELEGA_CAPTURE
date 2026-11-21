@@ -5249,6 +5249,23 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             for report in goodzon_reports:
                 stream.write(json.dumps(report, ensure_ascii=False) + "\n")
         reports_temp.replace(reports_path)
+    elif is_hockey_bomond:
+        # Hockey Bomond publishes one bookmaker coupon per post. Settled records
+        # stay compact; an unmarked coupon keeps the full pick details.
+        export_lines = []
+        for item in bets:
+            for leg in item.get("legs") or []:
+                status = leg.get("reported_status") or leg.get("author_status")
+                if status in status_labels:
+                    export_lines.append(status_export_line(item, leg, status, leg.get("odds")))
+                else:
+                    export_lines.append(no_status_export_line(item, leg, leg.get("odds")))
+        export_name = Path(channel_rule.get("export_filename") or "HOCKEY_BOMOND_STATUS_ODDS.txt").name
+        output.with_name(export_name).write_text(
+            "\\n\\n".join(export_lines) + ("\\n" if export_lines else ""),
+            encoding="utf-8",
+        )
+
     elif is_status_odds_only:
         export_lines = []
         status_labels = {"WIN": "WIN", "LOSS": "LOSS", "REFUND": "REFUND", "VOID": "VOID"}

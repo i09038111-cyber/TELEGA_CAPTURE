@@ -21,6 +21,30 @@ Global status rule: retain a status only when it is explicitly visible in the so
 | `⚽️WinStreak | Ставки на футбол` | Match, one free pick, explicit coefficient when present, and result status | Read the single selection line after the matchup; use caption `КФ`, then a unique trailing ticket OCR price; never use settlement return 1.00 as original odds. Map ✅/🔴/🔙 to WIN/LOSS/REFUND. Prefer ticket market when caption wording conflicts; ignore streak counters, promotions, and ticket return 1.00. Reapply 12 reviewed examples with media hashes and OCR evidence by source message ID; keep absent odds empty. Gallery confirmed stake 1000 on posts 14146, 14320, and 14369; apply only to those IDs and ignore promotion date fragments as stake. |
 | `@anti_gol` | Settled daily report: date, strategy category, source bet ID, status and odds | Parse numbered report rows; use the inline marker and trailing parenthesized coefficient. Ignore payout/profit amounts and summary aggregates. Do not invent match or selection from the category. |
 
+## Хоккейный Бомонд
+
+- Один пост с купоном BETBOOM — одна одиночная ставка; не создавай экспрессы и не объединяй разные публикации.
+- Сопоставляй матч и порядок команд по тексту и карточке. Из карточки сохраняй рынок, выбранную сторону и коэффициент. «Итоговая победа: Ком.1/Ком.2» относится к матчу; «Исход: П1/П2» и «Двойной шанс: X2» сохраняют выбранный рынок и период.
+- WIN или LOSS ставь только по явной отметке «Выигрыш»/✅/❌ в карточке или подписи текущего поста. Сумма вида «10 000 → 16 500» — возможная выплата и сама по себе не подтверждает исход. Внешний расчёт не подставлять в авторский статус.
+- В посте №3261 учитывай только текущую карточку Миннесота — Сан-Хосе; накопительный список коэффициентов в подписи не считать отдельными ставками. В посте №3263 три ❌ в подписи подтверждают LOSS. В посте №3286 сохраняй одинар Эдмонтон — Филадельфия @1.80 без статуса и игнорируй OCR-фрагменты как дополнительные плечи.
+- Проверенные примеры: `training-examples/hockey_bomond_2026-11-05.jsonl`, посты №3222, №3232, №3246, №3261, №3263, №3275, №3285 и №3286. Контроль среза: 8 одинаров — 6 WIN, 1 LOSS, 1 без статуса, 0 неоднозначных.
+- TXT: `HOCKEY_BOMOND_STATUS_ODDS.txt`. Для рассчитанной ставки строка содержит ссылку на пост, коэффициент и статус; для ставки без статуса сохраняются матч, рынок, период, дата матча и коэффициент.
+
+Пересобрать сохранённый набор на Termux без подключения к Telegram и скачивания изображений:
+
+```sh
+cd ~/TELEGA_CAPTURE/TELEGA_CAPTURE_GIT &&
+. .venv/bin/activate &&
+hockey_dir="$HOME/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/hockey-bomond-review" &&
+python scripts/rebuild_saved_posts.py --source "Хоккейный Бомонд" \
+  --input "$hockey_dir/saved_posts.json" \
+  --previous "$hockey_dir/rebuilt.jsonl" \
+  --review-state "$hockey_dir/review_state.json" \
+  --output "$hockey_dir/recheck/rebuilt_hockey_bomond.jsonl"
+```
+
+Результирующий TXT: `$hockey_dir/recheck/HOCKEY_BOMOND_STATUS_ODDS.txt`.
+
 ## Goodzon Bet
 
 - The saved-post rebuild reads images from `media/` next to `saved_posts.json`. It isolates the selected odds cell in landscape and portrait bookmakers' listings and locates the Pinnacle odds column from the card logo. A visually confirmed price takes precedence over a different caption price and the discrepancy is retained in JSONL. A reviewed odds correction takes precedence over OCR.
