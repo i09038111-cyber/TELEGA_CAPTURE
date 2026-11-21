@@ -4145,6 +4145,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 result, message_id, parse_blocks,
                 channel_rule.get("training_examples") or "training-examples/hockey_bomond_2026-11-05.jsonl",
             )
+            # Exact reviewed cards replace parser ambiguity for this source post.
+            if result.get("training", {}).get("source") == "Хоккейный Бомонд_reviewed_training_example":
+                result["missing_or_ambiguous_field_count"] = len(
+                    set(result.get("review_needed_fields") or [])
+                )
 
         # Event date comes only from post text/OCR; Telegram publication date stays separate.
         date_blocks = list(item["blocks"].values())
