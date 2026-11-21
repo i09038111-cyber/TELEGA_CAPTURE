@@ -4912,6 +4912,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             record["ticket_structure"] = example.get("ticket_structure") or "single"
             record["record_type"] = example.get("record_type") or "tip_card"
             record["reviewed"] = True
+            record["training"] = {"source": "reviewed_favorites_training_example"}
             record["review_needed_fields"] = [
                 field for field in record.get("review_needed_fields") or []
                 if field != "odds"

@@ -41,7 +41,10 @@ class KflgReviewRegressionTests(unittest.TestCase):
             output = root / "recheck" / "rebuilt_trained.jsonl"
             posts_path.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
 
-            rebuild_saved_posts.rebuild(posts_path, output, None, None, "@kefolog")
+            summary = rebuild_saved_posts.rebuild(
+                posts_path, output, None, None, "@kefolog"
+            )
+            self.assertEqual(summary["reviewed_training_records_applied"], 11)
 
             records = [
                 json.loads(line)
