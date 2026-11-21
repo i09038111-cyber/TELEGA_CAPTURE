@@ -4313,8 +4313,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 # without a "Кф" prefix. Restrict this to the first, flat-labeled
                 # caption line so the unit and settled profit cannot be mistaken for odds.
                 kflg_caption_odds = re.compile(
-                    r"(?im)^\\s*(?:⚽️?\\s*)?\\d+[.,]\\d+\\s*фл[еэ]т(?:а|ов)?"
-                    r"\\s*[.:：-]\\s*(?P<odds>\\d+[.,]\\d{1,3})\\s*$"
+                    r"(?im)^\s*(?:⚽️?\s*)?\d+[.,]\d+\s*фл[еэ]т(?:а|ов)?"
+                    r"\s*[.:：-]\s*(?P<odds>\d+[.,]\d{1,3})\s*$"
                 )
                 for caption_text in item["texts"]:
                     match = kflg_caption_odds.search(caption_text)

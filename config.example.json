@@ -1,8 +1,0 @@
-{
-  "sources": ["@replace_with_channel"],
-  "since": "2026-10-19",
-  "timezone": "Asia/Yekaterinburg",
-  "data_dir": "data",
-  "session": "data/telegram",
-  "overlap_ids": 200
-}
