@@ -4307,6 +4307,25 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             # The channel post carries the publisher's coefficient. OCR on the
             # attached bookmaker screen can contain unrelated market prices.
             explicit_coefficients = find_explicit_coefficients(item["texts"])
+            kflg_caption_match = None
+            if is_kflg_kefology and not explicit_coefficients:
+                # KFLG occasionally places its coefficient after the flat amount
+                # without a "Кф" prefix. Restrict this to the first, flat-labeled
+                # caption line so the unit and settled profit cannot be mistaken for odds.
+                kflg_caption_odds = re.compile(
+                    r"(?im)^\\s*(?:⚽️?\\s*)?\\d+[.,]\\d+\\s*фл[еэ]т(?:а|ов)?"
+                    r"\\s*[.:：-]\\s*(?P<odds>\\d+[.,]\\d{1,3})\\s*$"
+                )
+                for caption_text in item["texts"]:
+                    match = kflg_caption_odds.search(caption_text)
+                    if match:
+                        raw = match.group("odds")
+                        normalized = raw.replace(",", ".")
+                        if len(normalized.rsplit(".", 1)[-1]) == 1:
+                            normalized += "0"
+                        kflg_caption_match = (normalized, match.group(0))
+                        explicit_coefficients = [kflg_caption_match]
+                        break
             if is_infinity:
                 caption_coefficients = []
                 for text in item["texts"]:
@@ -4458,8 +4477,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                          if match.group(1).replace(",", ".") == coefficient),
                         source_match,
                     )
+                if is_kflg_kefology and kflg_caption_match:
+                    source_match = kflg_caption_match[1]
                 compact_leg["evidence"]["odds"] = {
-                    "source": ("tt_elite_selected_market_cell" if used_highlighted_odds else
+                    "source": ("kflg_caption_coefficient" if is_kflg_kefology and kflg_caption_match else
+                               "tt_elite_selected_market_cell" if used_highlighted_odds else
                                "infinity_caption_coefficient" if is_infinity else
                                "tt_elite_screenshot_or_caption_coefficient" if is_tt_elite else
                                "kedikiim_explicit_coefficient" if is_kedikiim else
@@ -4478,9 +4500,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                             None,
                         )
                     ),
-                    "text": ((f"Выбранное светлое поле рынка на скриншоте: {coefficient}" if is_tt_elite else
-                              f"Выделенное значение коэффициента на скриншоте: {coefficient}")
-                             if used_highlighted_odds else
+                    "text": (f"Коэффициент из подписи: {source_match}" if is_kflg_kefology and kflg_caption_match else
+                             f"Выбранное светлое поле рынка на скриншоте: {coefficient}" if is_tt_elite and used_highlighted_odds else
+                             f"Выделенное значение коэффициента на скриншоте: {coefficient}" if used_highlighted_odds else
                              f"Единственный коэффициент в OCR скриншота: {coefficient}"
                              if channel_rule.get("odds_strategy") else
                              source_match.group(0) if source_match else f"Кф: {coefficient}"),
@@ -4830,6 +4852,75 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         for parent in results:
             _apply_lucky_bets_coupon_schema(parent)
 
+    if is_kflg_kefology:
+        training_files = [
+            channel_rule.get("training_examples"),
+            *(channel_rule.get("historical_training_examples") or []),
+        ]
+        reviewed_examples = {}
+        repository_root = Path(__file__).resolve().parents[1]
+        for relative in training_files:
+            if not relative:
+                continue
+            training_path = repository_root / str(relative)
+            for example in read_jsonl(training_path):
+                if example.get("reviewed") and example.get("source_message_id") is not None:
+                    reviewed_examples[int(example["source_message_id"])] = example
+        for record in results:
+            message_id = int(record.get("source_message_id") or -1)
+            example = reviewed_examples.get(message_id)
+            if not example:
+                continue
+            expected_media = {str(value) for value in (
+                example.get("media_sha256") if isinstance(example.get("media_sha256"), list)
+                else [example.get("media_sha256")]
+            ) if value}
+            actual_media = {
+                str(image.get("media_sha")) for image in record.get("source_images") or []
+                if image.get("media_sha")
+            }
+            if expected_media and not expected_media.intersection(actual_media):
+                continue
+            fields = example.get("fields") or {}
+            legs = record.get("legs") or []
+            if len(legs) != 1 or example.get("leg_index", 0) != 0:
+                continue
+            leg = legs[0]
+            for field in ("odds", "reported_status"):
+                if fields.get(field) is not None:
+                    leg[field] = str(fields[field])
+            if fields.get("reported_status") in MARKERS:
+                marker = fields.get("reported_status_marker") or MARKERS[fields["reported_status"]]
+                leg["reported_status_marker"] = marker
+                record["reported_status"] = fields["reported_status"]
+                record["reported_status_marker"] = marker
+            if fields.get("odds") is not None:
+                evidence = {
+                    "source": "reviewed_channel_training_example",
+                    "text": example.get("caption") or "Verified KFLG caption and saved-post image.",
+                    "raw": str(fields["odds"]),
+                    "media_sha": next(iter(expected_media.intersection(actual_media)), None),
+                }
+                leg.setdefault("evidence", {})["odds"] = evidence
+                leg["reviewed"] = True
+            if fields.get("reported_status") is not None:
+                leg.setdefault("evidence", {})["status"] = {
+                    "source": "reviewed_channel_training_example",
+                    "text": example.get("caption") or "Verified KFLG caption marker.",
+                    "markers": [fields.get("reported_status_marker") or MARKERS[fields["reported_status"]]],
+                }
+            record["ticket_structure"] = example.get("ticket_structure") or "single"
+            record["record_type"] = example.get("record_type") or "tip_card"
+            record["reviewed"] = True
+            record["review_needed_fields"] = [
+                field for field in record.get("review_needed_fields") or []
+                if field != "odds"
+            ]
+            record["review_needed"] = bool(
+                record["review_needed_fields"] or record.get("warnings")
+                or any(leg.get("warnings") for leg in legs)
+            )
+
     bets = []
     record_type_counts: dict[str, int] = defaultdict(int)
     records_without_bets = []
@@ -5060,9 +5151,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     temp.replace(output)
 
     def source_for_export(item: dict) -> str:
-        return (f"Пост Telegram №{item.get('source_message_id')}"
-                if (is_kflg_kefology or is_svbet_esports)
-                else (item.get("source_message_url") or f"#{item.get('source_message_id') or 'source unknown'}"))
+        if is_kflg_kefology:
+            return item.get("source_message_url") or f"https://t.me/kefolog/{item.get('source_message_id')}"
+        if is_svbet_esports:
+            return f"Пост Telegram №{item.get('source_message_id')}"
+        return item.get("source_message_url") or f"#{item.get('source_message_id') or 'source unknown'}"
 
     def market_selection_text(leg: dict) -> str:
         market = leg.get("market")

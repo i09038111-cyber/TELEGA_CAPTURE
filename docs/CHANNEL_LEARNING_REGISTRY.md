@@ -132,3 +132,27 @@ Training data: `training-examples/lucky_bets_parovoziki_2026-11-04.jsonl`. Expor
 - Reviewed nine saved posts (#142–#150; Telegram source IDs 185–193): nine three-leg expresses and 27 child singles. Eight displayed coupon coefficients match the products of the three leg odds. For #142, preserve the printed 15.9286 and separately record the visible-leg product 15.92865; never overwrite the printed value.
 - Training: `training-examples/drawxmaster_2026-11-05.jsonl`. Export: `DRAWXMASTER_PICKS.txt`.
 
+
+
+## KFLG | Кэфология
+
+- One post is one single pick. The channel is collected from Telegram Saved Messages by peer ID `-1002221674905`; collection does not resolve or join the source channel.
+- Prefer a coefficient explicitly written in the caption, including the decimal after the flat label when `Кф` is omitted. Do not use unrelated bookmaker prices from the attached screenshot when the caption identifies the odds.
+- Map caption markers `✅` → WIN, `❌` → LOSS, and `🔄` → REFUND. If no explicit marker is present, preserve the full pick for review.
+- Export only the source publication link, coefficient, and confirmed status. Never export the author's flat stake or profit amounts.
+- Reviewed posts #1325–#1335 are 11 singles with no unresolved coefficient. The verified coefficients for #1332, #1333, and #1334 are 1.80, 1.93, and 2.29. The 🔄 markers on #1326, #1329, and #1331 are REFUND.
+- Training data: `training-examples/kflg_kefology_2026-11-21.jsonl`. Older examples #1316–#1324 remain in `training-examples/kflg_kefology_2026-11-06.jsonl`.
+- Correct public publication URLs are `https://t.me/kefolog/<Telegram post ID>`, for example #1334 → `https://t.me/kefolog/1334`.
+
+Rebuild the saved posts locally without Telegram access or image downloads:
+
+```sh
+cd ~/TELEGA_CAPTURE/TELEGA_CAPTURE_GIT &&
+. .venv/bin/activate &&
+telega_out="$HOME/storage/shared/Download/TELEGA_CAPTURE_MTPROTO/kflg-review" &&
+python scripts/rebuild_saved_posts.py --source @kefolog \
+  --input "$telega_out/saved_posts.json" \
+  --previous "$telega_out/rebuilt.jsonl" \
+  --review-state "$telega_out/review_state.json" \
+  --output "$telega_out/recheck/rebuilt_trained.jsonl"
+```

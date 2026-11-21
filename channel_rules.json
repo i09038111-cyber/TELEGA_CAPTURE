@@ -1112,13 +1112,22 @@
       "status_markers": {
         "✅": "WIN",
         "✅️": "WIN",
-        "❌": "LOSS"
+        "❌": "LOSS",
+        "🔄": "REFUND",
+        "🔄️": "REFUND"
       },
       "odds_strategy": "caption_coefficient_then_reviewed_selection",
       "stake_policy": "Do not export the author's flat stake or flat profit amounts.",
-      "status_policy": "Use only explicit ✅/❌ author markers. If absent, leave status empty and export the full bet.",
-      "rule_evidence": "Nine manually reviewed saved posts #1316–#1324. Eight have explicit result markers; #1321 has no result marker. Single picks; status-visible TXT keeps Telegram post ID, coefficient and status; unmarked post remains a full bet.",
-      "training_examples": "training-examples/kflg_kefology_2026-11-06.jsonl"
+      "status_policy": "✅ = WIN, ❌ = LOSS, 🔄 = REFUND when shown in the caption. Do not infer an outcome without an explicit marker.",
+      "rule_evidence": "11 reviewed single picks from saved posts #1325–#1335. Captions without «Кф» use the decimal after the flat label as odds; #1332–#1334 are 1.80, 1.93, 2.29. 🔄 on #1326, #1329 and #1331 means REFUND. Author flat and profit amounts are excluded. Public links use https://t.me/kefolog/{message_id}.",
+      "training_examples": "training-examples/kflg_kefology_2026-11-21.jsonl",
+      "saved_messages_peer_id_only": true,
+      "public_username": "kefolog",
+      "source_link_template": "https://t.me/kefolog/{message_id}",
+      "historical_training_examples": [
+        "training-examples/kflg_kefology_2026-11-06.jsonl"
+      ],
+      "peer_id": -1002221674905
     },
     "svbet_esports": {
       "source": "SV bet",
@@ -1871,4 +1880,3 @@
     "returned_leg_odds_policy": "A refunded or voided bet contributes a settlement multiplier of 1.0. For an express, use 1.0 for the returned leg when recalculating the settled total. Preserve offered leg odds and the pre-settlement total separately; do not assign a leg-level refund status without direct evidence."
   }
 }
-
