@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "description": "Registry of confirmed private Telegram sources. Channel access category is separate from parser/extraction profile.",
+  "categories": {
+    "closed": {
+      "archive_directory": "data/closed/<source>_<since>",
+      "account_session": "Use the authenticated Telegram account that has membership; session files stay local and are never committed.",
+      "sources": [
+        {
+          "rule_key": "ameneli_bets",
+          "title": "Ameneli Bets",
+          "peer_id": -1001711631706,
+          "evidence": "Private source link t.me/c"
+        },
+        {
+          "rule_key": "bankir_best_express_status",
+          "title": "BANKIR_BEST",
+          "peer_id": -1002170076244,
+          "evidence": "User-confirmed closed channel; private source links"
+        },
+        {
+          "rule_key": "hockey_bomond",
+          "title": "Хоккейный Бомонд",
+          "peer_id": -1001186883866,
+          "evidence": "Private source link t.me/c"
+        },
+        {
+          "rule_key": "vip_room",
+          "title": "VIP ROOM",
+          "peer_id": -1002295132322,
+          "account_group": "vip_room_account2",
+          "evidence": "Private source link t.me/c"
+        },
+        {
+          "rule_key": "vip5_flats",
+          "title": "VIP (+5) флетов",
+          "peer_id": -1003918604784,
+          "account_group": "vip_room_account2",
+          "history_since": "2026-10-19",
+          "profile_status": "reviewed",
+          "evidence": "54 archived posts from 2026-10-19 local time manually reviewed; channel rules and checked examples added",
+          "parser_profile": "vip5_flats",
+          "training_examples": "training-examples/vip5_flats_2026-11-08.jsonl",
+          "reviewed_posts": 54,
+          "reviewed_on": "2026-11-08"
+        },
+        {
+          "rule_key": "parovoz_podzemskiy",
+          "title": "PAROVOZ от PODZEMSKIY",
+          "peer_id": -1002005850194,
+          "history_since": "2026-11-01",
+          "parser_profile": "parovoz_podzemskiy",
+          "training_examples": "training-examples/parovoz_podzemskiy_2026-11-09.jsonl",
+          "evidence": "User confirmed this source has become a closed channel; collection requested from 2026-11-01."
+        }
+      ]
+    }
+  }
+}
