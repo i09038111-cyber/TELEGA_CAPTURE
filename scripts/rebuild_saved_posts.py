@@ -941,25 +941,12 @@ def _apply_midasbet_examples(result: dict, source_message_id: int) -> None:
 
 
 def _apply_winstreak(result: dict, texts: list[str], source_message_id: int,
-                     ocr_blocks: list[dict] | None = None) -> None:
-    """Parse WinStreak's single free-pick result posts and reuse reviewed examples."""
-    path = Path(__file__).resolve().parents[1] / "training-examples" / "winstreak_2026-11-03.jsonl"
-    examples = []
-    try:
-        with path.open(encoding="utf-8") as handle:
-            for line in handle:
-                try:
-                    item = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if int(item.get("source_message_id", -1)) == int(source_message_id):
-                    examples.append(item)
-    except (OSError, TypeError, ValueError):
-        examples = []
-
+                     ocr_blocks: list[dict], example: dict | None,
+                     status_markers: dict[str, str]) -> None:
+    """Parse one free-pick result; reviewed posts retain their verified context."""
     full_text = "\n".join(texts)
-    if examples:
-        rows = examples
+    if example is not None:
+        item = example
         training_source = "winstreak_reviewed_training_example"
     else:
         lines = [re.sub(r"^[\s\u200b\ufeff🍀]+", "", line).strip() for line in full_text.splitlines()]
@@ -970,12 +957,14 @@ def _apply_winstreak(result: dict, texts: list[str], source_message_id: int,
         event = re.sub(r"[\U0001F1E6-\U0001F1FF\uFE0F]+", "", lines[match_index]).strip()
         selection = next((line for line in lines[match_index + 1:] if line), "")
         odds_match = re.search(r"(?i)\bКФ\s*([0-9]+[.,][0-9]{1,3})", full_text)
-        odds = odds_match.group(1).replace(",", ".") if odds_match else None
+        odds = _decimal(odds_match.group(1)) if odds_match else None
+        if odds and Decimal(odds) <= Decimal("1.00"):
+            odds = None
         odds_source = "winstreak_caption_KF" if odds else None
         ticket_media_sha = None
         if odds is None:
             ticket_prices = []
-            for block in ocr_blocks or []:
+            for block in ocr_blocks:
                 ocr_text = str(block.get("text") or "")
                 if not re.search(r"(?i)\bОдинар\b", ocr_text):
                     continue
@@ -996,58 +985,69 @@ def _apply_winstreak(result: dict, texts: list[str], source_message_id: int,
                 odds = next(iter(distinct_prices))
                 odds_source = "winstreak_unique_ticket_price"
                 ticket_media_sha = next(media_sha for price, media_sha in ticket_prices if price == odds)
-        if re.search(r"(?i)ПРОСАДКА ПО БЕСПЛАТКЕ", full_text):
-            status, marker = "LOSS", "🔴"
-        elif re.search(r"(?i)ВОЗВРАТ БЕСПЛАТНОГО ПРОГНОЗА", full_text):
-            status, marker = "REFUND", "🔙"
-        elif re.search(r"(?i)ПОБЕДА БЕСПЛАТНОГО ПРОГНОЗА", full_text):
-            status, marker = "WIN", "✅"
-        else:
-            status, marker = None, None
-        rows = [{
+        # Status emojis belong to the result header, before the matchup.
+        # Recaps and promotions elsewhere in the caption may include the same emojis.
+        header = next((line for line in lines[:match_index] if line), "")
+        marker = next((symbol for symbol in status_markers if symbol in header), None)
+        statuses = {value for symbol, value in status_markers.items() if symbol in header}
+        for phrase, value in (
+            (r"ПРОСАДКА ПО БЕСПЛАТКЕ", "LOSS"),
+            (r"ВОЗВРАТ (?:БЕСПЛАТКИ|БЕСПЛАТНОГО ПРОГНОЗА)", "REFUND"),
+            (r"ПОБЕДА БЕСПЛАТНОГО ПРОГНОЗА", "WIN"),
+        ):
+            if any(re.search(phrase, line, re.IGNORECASE) for line in lines[:match_index]):
+                statuses.add(value)
+        status = next(iter(statuses)) if len(statuses) == 1 else None
+        item = {
             "event": event, "selection": selection, "odds": odds,
             "reported_status": status, "status_marker": marker,
             "odds_evidence_source": odds_source, "media_sha256": ticket_media_sha,
-        }]
+            "caption_evidence": header,
+        }
         training_source = "winstreak_caption_pattern"
 
-    legs = []
-    for item in rows:
-        event = str(item.get("event") or "").strip() or None
-        selection = str(item.get("selection") or "").strip() or None
-        odds = _decimal(item.get("odds"))
-        stake = _decimal(item.get("stake"))
-        status = item.get("reported_status")
-        if status not in {"WIN", "LOSS", "REFUND"}:
-            status = None
-        marker = item.get("status_marker") if status else None
-        evidence = {
-            "source": item.get("odds_evidence_source") or training_source,
-            "media_sha": item.get("media_sha256"),
-            "text": item.get("caption_evidence") or "{} | {} | {} | {}".format(
-                event or "", selection or "", odds or "", status or "unknown"
-            ),
-            "ocr_text": item.get("ocr_text"),
-            "source_message_id": int(source_message_id),
-        }
-        warnings = ["odds not stated in post or uniquely readable ticket"] if odds is None else []
-        leg_evidence = {key: evidence for key in ("event", "market", "odds", "reported_status")}
-        if stake is not None:
-            leg_evidence["stake"] = {**evidence, "source": "user_confirmed_gallery_field", "text": stake}
-        legs.append({
-            "event": event, "participant": None, "competition": None,
-            "market": selection, "selection": selection, "odds": odds,
-            "live": False, "event_time_raw": None, "score_raw": None,
-            "reported_status": status, "reported_status_marker": marker,
-            "stake": stake,
-            "evidence": leg_evidence,
-            "warnings": warnings,
-        })
-    if legs:
-        result["legs"] = legs
-        result["stake"] = legs[0].get("stake") if len(legs) == 1 else None
-        result["evidence"] = result.get("evidence") or {}
-        result.setdefault("training", {})["source"] = training_source
+    event = str(item.get("event") or "").strip() or None
+    selection = str(item.get("selection") or "").strip() or None
+    odds = _decimal(item.get("odds"))
+    stake = _decimal(item.get("stake"))
+    status = item.get("reported_status")
+    if status not in {"WIN", "LOSS", "REFUND"}:
+        status = None
+    marker = item.get("status_marker") if status else None
+    evidence = {
+        "source": item.get("odds_evidence_source") or training_source,
+        "media_sha": item.get("media_sha256"),
+        "text": item.get("caption_evidence") or "{} | {} | {} | {}".format(
+            event or "", selection or "", odds or "", status or "unknown"
+        ),
+        "ocr_text": item.get("ocr_text"),
+        "source_message_id": int(source_message_id),
+    }
+    odds_absence_confirmed = example is not None and odds is None
+    warnings = []
+    if odds is None and not odds_absence_confirmed:
+        warnings.append("odds not stated in post or uniquely readable ticket")
+    leg_evidence = {key: evidence for key in ("event", "market", "odds", "reported_status")}
+    if stake is not None:
+        leg_evidence["stake"] = {**evidence, "source": "user_confirmed_gallery_field", "text": stake}
+    leg = {
+        "event": event, "participant": None, "competition": item.get("competition"),
+        "market": selection, "selection": selection, "odds": odds,
+        "live": False, "event_time_raw": None, "score_raw": item.get("score_raw"),
+        "reported_status": status, "reported_status_marker": marker,
+        "stake": stake,
+        "evidence": leg_evidence,
+        "warnings": warnings,
+    }
+    if odds_absence_confirmed:
+        leg["odds_absence_confirmed"] = True
+    if item.get("ticket_number"):
+        result["ticket_number"] = item["ticket_number"]
+    result["legs"] = [leg]
+    result["stake"] = stake
+    result["total_odds"] = None
+    result["reported_status_marker"] = marker
+    result.setdefault("training", {})["source"] = training_source
 
 
 def _apply_antigol_daily_report(result: dict, texts: list[str], source_message_id: int,
@@ -3605,6 +3605,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         witch_training_ids = {int(row["source_message_id"]) for row in witch_training if row.get("reviewed")}
     else:
         witch_training = []
+    winstreak_examples = {}
+    if is_winstreak:
+        for filename in channel_rule["reviewed_examples"]:
+            path = Path(__file__).resolve().parents[1] / filename
+            for example in read_jsonl(path):
+                winstreak_examples[int(example["source_message_id"])] = example
     corrections = witch_training + [correction for path in correction_paths for correction in read_jsonl(path)]
     previous = {int(item["source_message_id"]): item for item in read_jsonl(previous_path)
                 if item.get("source_message_id") is not None}
@@ -3666,7 +3672,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 channel_rule.get("training_examples") or "training-examples/antigol_2026-11-03.jsonl",
             )
         if is_winstreak:
-            _apply_winstreak(result, item["texts"], message_id, parse_blocks)
+            _apply_winstreak(
+                result, item["texts"], message_id, parse_blocks, winstreak_examples.get(message_id),
+                channel_rule["status_markers"],
+            )
         if is_ameneli:
             _apply_ameneli_text_picks(result, item["texts"], message_id)
         if is_panpopan:
@@ -3916,7 +3925,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         # when it cannot read Cyrillic. Prefer an exact primary-OCR sequence;
         # use alternate OCR only when every alternate agrees and existing
         # primary prices confirm the same leg order.
-        for digest, alternates in (() if use_masterdraw_coupon else item["ocr_alternates"].items()):
+        for digest, alternates in (() if use_masterdraw_coupon or is_winstreak else item["ocr_alternates"].items()):
             image_legs = [leg for leg in result.get("legs") or []
                           if (leg.get("evidence", {}).get("market") or {}).get("media_sha") == digest]
             image_legs.sort(key=lambda leg: (leg.get("evidence", {}).get("market", {}).get("line_index", 0)))
@@ -4206,6 +4215,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             result.pop("reported_status_marker", None)
             structure = "single" if leg_count <= 1 else "independent_singles"
             structure_evidence = "Channel profile: explicit recommendations in an editorial post"
+        if (is_winstreak and len(result.get("legs") or []) == 1
+                and (result.get("training") or {}).get("source", "").startswith("winstreak_")):
+            structure, structure_evidence = "single", "WinStreak: one free pick"
+            if result.get("record_type") in {"recap", "outcome_recap"}:
+                result["record_type"] = "tip_card"
         if is_lucky_bets and result.get("legs"):
             # The channel rule defines every saved post as one express coupon,
             # even when the screenshot omits an explicit "Экспресс" label.
@@ -4966,6 +4980,20 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         for leg in item.get("legs") or []:
             leg.pop("possible_payout", None)
             (leg.get("evidence") or {}).pop("possible_payout", None)
+        if is_winstreak:
+            total_odds = _decimal(item.get("total_odds"))
+            if total_odds and Decimal(total_odds) <= Decimal("1.00"):
+                item["total_odds"] = None
+            for leg in item.get("legs") or []:
+                odds = _decimal(leg.get("odds"))
+                if odds and Decimal(odds) > Decimal("1.00"):
+                    leg.pop("odds_absence_confirmed", None)
+                    leg["warnings"] = [
+                        warning for warning in leg.get("warnings") or []
+                        if warning != "odds not stated in post or uniquely readable ticket"
+                    ]
+                else:
+                    leg["odds"] = None
         if is_kedikiim:
             item["legs"] = [
                 leg for leg in item.get("legs") or []
@@ -5025,7 +5053,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 bets.append(item)
                 continue
             missing = sorted({field for leg in item["legs"] for field in ("event", "selection", "odds")
-                              if not leg.get(field) and not (field == "odds" and leg.get("odds_optional"))})
+                              if not leg.get(field) and not (field == "odds" and (
+                                  leg.get("odds_optional")
+                                  or (is_winstreak and leg.get("odds_absence_confirmed"))
+                              ))})
             for leg in item["legs"]:
                 leg.pop("odds_optional", None)
             if not (is_vseprosport or is_kedikiim) and item.get("ticket_structure") == "unknown":
@@ -5075,6 +5106,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         allowed_statuses = {"WIN", "LOSS", "REFUND"}
         if parser_profile == "svbet_esports":
             allowed_statuses.add("VOID")
+        confirmed_winstreak_stake = None
+        if is_winstreak and len(record.get("legs") or []) == 1:
+            (leg,) = record["legs"]
+            stake_evidence = (leg.get("evidence") or {}).get("stake") or {}
+            if stake_evidence.get("source") == "user_confirmed_gallery_field":
+                confirmed_winstreak_stake = stake_evidence["text"]
         amount_fields = {
             "stake", "possible_payout", "payout", "possible_winnings",
             "potential_payout", "return_amount", "winnings"
@@ -5098,6 +5135,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
         clean_nested(record)
         legs = record.get("legs") or []
+        if confirmed_winstreak_stake is not None:
+            record["stake"] = legs[0]["stake"] = confirmed_winstreak_stake
         fields = set(record.get("review_needed_fields") or [])
         if not is_vplus:
             fields.discard("stake")
@@ -5255,6 +5294,32 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             for report in goodzon_reports:
                 stream.write(json.dumps(report, ensure_ascii=False) + "\n")
         reports_temp.replace(reports_path)
+    elif is_winstreak:
+        export_lines = []
+        for item in bets:
+            for leg in item.get("legs") or []:
+                status, odds = leg.get("reported_status"), leg.get("odds")
+                if status and odds:
+                    export_lines.append(status_export_line(item, leg, status, odds))
+                    continue
+                fields = [source_for_export(item), leg.get("event") or "матч не распознан",
+                          market_selection_text(leg)]
+                for label, value in (
+                    ("турнир", leg.get("competition")),
+                    ("период", leg.get("market_period")),
+                    ("дата матча", leg.get("event_date") or leg.get("match_date")),
+                    ("счёт", leg.get("score_raw")),
+                    ("купон №", item.get("ticket_number")),
+                    ("сумма", leg.get("stake")),
+                ):
+                    if value:
+                        fields.append(f"{label} {value}")
+                odds_label = "КФ не указан" if leg.get("odds_absence_confirmed") else "КФ не распознан"
+                fields.extend((f"@{odds}" if odds else odds_label, status or "статус не указан"))
+                export_lines.append(" | ".join(fields))
+        output.with_name(channel_rule["export_filename"]).write_text(
+            "\n".join(export_lines) + ("\n" if export_lines else ""), encoding="utf-8"
+        )
     elif is_hockey_bomond:
         # Hockey Bomond publishes one bookmaker coupon per post. Settled records
         # stay compact; an unmarked coupon keeps the full pick details.
@@ -5929,9 +5994,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         "output": str(output),
         "learned_aliases": len(learned_aliases),
         "learned_aliases_applied": learned_aliases_applied,
+        **({"confirmed_missing_odds": sum(
+            bool(leg.get("odds_absence_confirmed")) and not leg.get("odds")
+            for item in bets for leg in item.get("legs") or []
+        )} if is_winstreak else {}),
         "reviewed_training_records_applied": solovyev_examples_applied + sum(
             1 for item in bets
-            if (item.get("training") or {}).get("source") == "reviewed_favorites_training_example"
+            if (item.get("training") or {}).get("source") in {"reviewed_favorites_training_example", "winstreak_reviewed_training_example"}
         ),
     }
 
