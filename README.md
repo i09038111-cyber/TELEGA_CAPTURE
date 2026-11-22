@@ -9,9 +9,9 @@
 OCR v0.8 остаётся резервным внешним этапом; в сборе не участвует.
 Подробности: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## TELEGA project structure
+## Структура проекта TELEGA
 
-This repository is the CAPTURE code module within TELEGA; financial records remain owned by TRACK. The Drive layout, migration rules, and non-active channel crosswalk are documented in [the TELEGA unification draft](docs/TELEGA_UNIFICATION_DRAFT.md).
+Этот репозиторий — модуль CAPTURE в TELEGA; финансовый учёт остаётся за TRACK. Карта Drive, правила объединения и неактивный сводный реестр описаны в [черновике объединения TELEGA](docs/TELEGA_UNIFICATION_DRAFT.md).
 
 ## Установка в Termux
 
