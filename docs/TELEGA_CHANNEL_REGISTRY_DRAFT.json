@@ -20,9 +20,9 @@
       "file": "channel_rules.json",
       "drive_file_id": "11Rn64FsvqECjCQRHWqrldJ6EkSjcXHS7",
       "profile_count": 58,
-      "profiles_with_explicit_or_alias_peer_id": 57,
-      "profiles_with_explicit_or_single_id_alias": 57,
-      "unresolved_profile_count": 1
+      "profiles_with_explicit_or_alias_peer_id": 58,
+      "profiles_with_explicit_or_single_id_alias": 58,
+      "unresolved_profile_count": 0
     },
     "saved_sources": {
       "file": "TELEGA_SAVED_SOURCES_2026-11-20.json",
@@ -32,7 +32,7 @@
       "total_saved_messages": 367
     },
     "union_peer_id_count": 74,
-    "current_registry_rule_overlap": 47,
+    "current_registry_rule_overlap": 48,
     "current_registry_saved_overlap": 12,
     "saved_sources_absent_from_current_registry": [
       {
@@ -40,25 +40,7 @@
         "label": "Источник скрыт/не распознан"
       }
     ],
-    "unresolved_rule_profiles": [
-      {
-        "key": "prognozysegodnya_match_date",
-        "source": "Прогнозы на спорт [сегодня] | Точные ставки",
-        "aliases": [
-          "@prognozysegodnya",
-          "prognozysegodnya",
-          "Прогнозы на спорт [сегодня] | Точные ставки"
-        ],
-        "parser_profile": "prognozysegodnya_match_date",
-        "training_examples": "training-examples/prognozysegodnya_match_date_2026-10-19_2026-10-31.jsonl",
-        "excluded_from_processing": false,
-        "status": "unresolved_no_peer_id_or_ambiguous_alias",
-        "candidate_peer_ids": [
-        -1002494116290
-      ],
-      "resolution_note": "Candidate is present under the same exact peer_id in current_registry, historical_registry, and saved_sources (label and username also match). The channel_rules profile itself has no numeric peer_id or numeric ID alias; leave the profile unresolved and do not merge until that ID is explicitly confirmed in the rule source."
-      }
-    ]
+    "unresolved_rule_profiles": []
   },
   "records": [
     {
@@ -610,7 +592,21 @@
         "username": "prognozysegodnya",
         "entity_type": "broadcast_channel"
       },
-      "channel_rule_profiles": [],
+      "channel_rule_profiles": [
+        {
+          "key": "prognozysegodnya_match_date",
+          "source": "Прогнозы на спорт [сегодня] | Точные ставки",
+          "aliases": [
+            "@prognozysegodnya",
+            "prognozysegodnya",
+            "Прогнозы на спорт [сегодня] | Точные ставки",
+            "-1002494116290"
+          ],
+          "parser_profile": "prognozysegodnya_match_date",
+          "training_examples": "training-examples/prognozysegodnya_match_date_2026-10-19_2026-10-31.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
       "saved_source": {
         "label": "Прогнозы на спорт [сегодня] | Точные ставки",
         "username": "prognozysegodnya",
