@@ -53,7 +53,10 @@
         "training_examples": "training-examples/prognozysegodnya_match_date_2026-10-19_2026-10-31.jsonl",
         "excluded_from_processing": false,
         "status": "unresolved_no_peer_id_or_ambiguous_alias",
-        "candidate_peer_ids": []
+        "candidate_peer_ids": [
+        -1002494116290
+      ],
+      "resolution_note": "Candidate is present under the same exact peer_id in current_registry, historical_registry, and saved_sources (label and username also match). The channel_rules profile itself has no numeric peer_id or numeric ID alias; leave the profile unresolved and do not merge until that ID is explicitly confirmed in the rule source."
       }
     ]
   },
