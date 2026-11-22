@@ -98,8 +98,7 @@ archive_channel() {
     --exclude '**/capture.lock' \
     "$local_path" "gdrive:$rel" ||
       die "Archive verification failed; local copy retained"
-  rm -rf -- "$local_path"
-  echo "ARCHIVED_AND_VERIFIED: $rel"
+  echo "ARCHIVED_AND_VERIFIED_LOCAL_RETAINED: $rel"
 }
 archive_active_channel() {
   [[ -f "$CACHE/active-channel" ]] || return 0
@@ -110,6 +109,15 @@ archive_active_channel() {
 }
 archive_all_phone_data() {
   [[ -d "$PHONE" ]] || { echo "PHONE_SOURCE_MISSING: $PHONE"; return 0; }
+  rclone copy --drive-root-folder-id "$MTPROTO_ID" \
+    --update --checksum --stats 1s --stats-one-line \
+    --exclude '**/config.json' \
+    --exclude '**/config_*account*.json' \
+    --exclude '**/*.session*' \
+    --exclude '**/telega_favorites_login_tmp.py' \
+    --exclude '**/*.sqlite3' \
+    --exclude '**/capture.lock' \
+    "$PHONE" gdrive:
   rclone check --one-way --drive-root-folder-id "$MTPROTO_ID" \
     --checksum --stats 1s --stats-one-line \
     --exclude '**/config.json' \
@@ -119,17 +127,8 @@ archive_all_phone_data() {
     --exclude '**/*.sqlite3' \
     --exclude '**/capture.lock' \
     "$PHONE" gdrive: ||
-      die "Phone archive check failed; nothing removed"
-  rclone move --drive-root-folder-id "$MTPROTO_ID" \
-    --checksum --delete-empty-src-dirs --stats 1s --stats-one-line \
-    --exclude '**/config.json' \
-    --exclude '**/config_*account*.json' \
-    --exclude '**/*.session*' \
-    --exclude '**/telega_favorites_login_tmp.py' \
-    --exclude '**/*.sqlite3' \
-    --exclude '**/capture.lock' \
-    "$PHONE" gdrive:
-  echo "PHONE_PROJECT_FILES_ARCHIVED"
+      die "Phone archive check failed; local data retained"
+  echo "PHONE_PROJECT_FILES_ARCHIVED_LOCAL_RETAINED"
 }
 
 push_tracked_project_to_drive() {
