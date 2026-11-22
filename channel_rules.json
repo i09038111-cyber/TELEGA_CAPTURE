@@ -1246,7 +1246,8 @@
       "aliases": [
         "@prognozysegodnya",
         "prognozysegodnya",
-        "Прогнозы на спорт [сегодня] | Точные ставки"
+        "Прогнозы на спорт [сегодня] | Точные ставки",
+        "-1002494116290"
       ],
       "parser_profile": "prognozysegodnya_match_date",
       "result_mode": "full_bet_records",
