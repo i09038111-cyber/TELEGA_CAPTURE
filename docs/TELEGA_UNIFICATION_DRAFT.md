@@ -1,42 +1,45 @@
-# TELEGA unification map
+# Карта объединения TELEGA — черновик
 
-**Status:** draft for review; not an active collector configuration.
+**Статус:** черновик для проверки, не активная конфигурация сборщика.
 
-This repository contains the CAPTURE code module of TELEGA. Financial accounting remains in the separate TRACK master journal. Merging the projects does not move financial calculations into this codebase or authorize recalculating closed bets.
+Этот репозиторий содержит программный модуль CAPTURE проекта TELEGA. Финансовый учёт остаётся в отдельном модуле TRACK и его единственном мастер-журнале. Объединение проектов не переносит расчёты в этот код и не разрешает пересчёт закрытых ставок.
 
-## Google Drive layout
+## Структура Google Drive
 
-The root folder is `TELEGA` (ID `12GiNBn1QL1liSslKhJI-zkxpsjWs8qED`).
+Корневая папка `TELEGA`: ID `12GiNBn1QL1liSslKhJI-zkxpsjWs8qED`.
 
-| Drive path | Contents | Folder / file ID |
+| Путь Drive | Содержимое | ID |
 |---|---|---|
-| `TELEGA/CONTROL/` | Migration control, shared rules draft, crosswalk and evidence | `1FVC3cxDJPPa5y5lAmGaGPfTTnNyCrkVU` |
-| `TELEGA/CAPTURE/TELEGA_CAPTURE/` | Preserved Capture source tree and its historical sibling directories | `1u5HtBq7HAGNQWe4I9kCNzJ_ueYHLp2F6` |
-| `TELEGA/CAPTURE/TELEGA_CAPTURE/TELEGA_CAPTURE_GIT/` | Drive mirror of this repository | `1yCeRR_FBtFdqo93nea79laCavm5cUq4e` |
-| `TELEGA/CAPTURE/TELEGA_CAPTURE_MTPROTO/` | MTProto archives, capture database, media and training data | `1JlN5GTe6da0MDNPL0azP8qLv4t2gByer` |
-| `TELEGA/TRACK/` | Active journal, historical archive and preserved Track tree | `1Me4ie--h_ENX-gMwvH3L1aAjHn7qntzc` |
-| `TELEGA/TRANSFER/` | Reserved for reviewed Capture-to-Track handoff packets | `1VPADx6FxrcZ1qrQvQcKpY0xTqGrsSlUw` |
+| `TELEGA/CONTROL/` | Контроль миграции, общий регламент и черновик сводного реестра | `1FVC3cxDJPPa5y5lAmGaGPfTTnNyCrkVU` |
+| `TELEGA/CAPTURE/TELEGA_CAPTURE/` | Перенесённое исходное дерево Capture со всеми прежними вложенными каталогами | `1u5HtBq7HAGNQWe4I9kCNzJ_ueYHLp2F6` |
+| `TELEGA/CAPTURE/TELEGA_CAPTURE/TELEGA_CAPTURE_GIT/` | Drive-копия этого GitHub-репозитория | `1yCeRR_FBtFdqo93nea79laCavm5cUq4e` |
+| `TELEGA/CAPTURE/TELEGA_CAPTURE/TELEGA_CAPTURE-telega-capture-initial-mtproto-module/` | Сохранённый исходный MTProto-модуль | `1wfTgA8PKZ8l4jD1ysn8p76L7m64DYEa6` |
+| `TELEGA/CAPTURE/TELEGA_CAPTURE_MTPROTO/` | Архивы MTProto, база сбора, медиа и обучающие данные | `1JlN5GTe6da0MDNPL0azP8qLv4t2gByer` |
+| `TELEGA/TRACK/` | Дерево TRACK, действующий журнал и архив | `1Me4ie--h_ENX-gMwvH3L1aAjHn7qntzc` |
+| `TELEGA/TRANSFER/` | Место для проверенных пакетов передачи CAPTURE → TRACK | `1VPADx6FxrcZ1qrQvQcKpY0xTqGrsSlUw` |
 
-The original Drive folder IDs were moved rather than copied over or deleted. The sync script uses stable folder IDs; do not replace those IDs or run broad `rclone sync`/move commands as part of this migration.
+Исходные папки перемещены по тем же ID; содержимое не удалялось. `scripts/telega_autosync.sh` использует ID Drive-папок. Эти ID не менять. Не запускать для миграции широкие команды `rclone sync` или `rclone move`.
 
-## Module boundary
+## Границы модулей
 
-- **CAPTURE** preserves source messages and revisions, media, OCR evidence, channel parsing profiles and training examples. It does not calculate financial entries or infer an author's stake.
-- **TRACK** owns balances, stakes, settlement and the single active financial journal. Closed records stay closed and are not recalculated during migration.
-- Handoff keeps Telegram peer ID, post ID, coupon ID, individual legs, exact odds, explicit status and source evidence distinct. Unknown fields remain unknown.
+- **CAPTURE** сохраняет публикации и редакции источников, медиа, OCR-доказательства, профили разбора каналов и обучающие примеры. Он не ведёт денежный учёт и не угадывает сумму ставки автора.
+- **TRACK** владеет банками, ставками, расчётами и единственным активным финансовым журналом. Закрытые записи не пересчитывать.
+- В передаче отдельно хранить Telegram peer ID, ID поста, номер купона, отдельные плечи, точный коэффициент, явно видимый статус и подтверждение источника. Неизвестные поля не заполнять догадкой.
 
-## Channel register reconciliation
+## Сверка реестра каналов
 
-The tracked `docs/TELEGA_CHANNEL_REGISTRY_DRAFT.json` is a migration crosswalk only. It is **not** loaded by the collector and does not replace root `channel_rules.json` or the source registry.
+Файл `docs/TELEGA_CHANNEL_REGISTRY_DRAFT.json` — сводный черновик для миграции. Сборщик его не загружает; он не заменяет рабочий `channel_rules.json) или исходный реестр.
 
-The crosswalk uses the latest available registry snapshot (15 Nov, 51 channels), the historical registry snapshot (6 Nov, 53), 58 parser profiles and the 20 Nov saved-source snapshot (13 groups, 367 messages). Profiles are linked only by an exact Telegram peer ID, including an exact numeric ID already present in an alias field. One profile without a verified ID and one hidden source remain unresolved. Names and usernames alone are never used to merge sources.
+В черновике использованы актуальный доступный снимок реестра от 15.11 (51 канал), исторический снимок от 06.11 (53), 58 профилей разбора и снимок сохранённых источников от 20.11 (13 групп, 367 сообщений). 57 профилей связаны только по точному Telegram ID, в том числе по точному числовому ID в поле aliases. Один профиль без подтверждённого ID и один скрытый источник оставлены неразрешёнными. Название или username сами по себе не являются основанием объединить источники.
 
-See [the Drive migration control](https://docs.google.com/document/d/1kmgLFrZe_S5cLUAmTY0c0Tw_jG0fSzHX/edit) and [the shared rules draft](https://docs.google.com/document/d/140xGyTn82El3bTwHSMYGwsJasGWvu1VY/edit). Both remain drafts pending local-path and collector review.
+[Контроль миграции](https://docs.google.com/document/d/1kmgLFrZe_S5cLUAmTY0c0Tw_jG0fSzHX/edit) и [черновик общего регламента](https://docs.google.com/document/d/140xGyTn82El3bTwHSMYGwsJasGWvu1VY/edit) находятся в CONTROL и пока не активированы.
 
-## Termux and preservation checkpoint
+## Termux и контроль сохранности
 
-The Drive move does not change local Termux paths. The last reported working tree was `main` at `33b2418432805bd86684a311828bb4f44e4a6e13`; preserve all local untracked files, especially `scripts/review_saved_posts_peerid.py`. The collector test suite passed 94 tests, and the MTProto archive returned `verify: ok`. No source files or closed financial records were deleted or recalculated.
+Перенос Drive не меняет локальные пути Termux. Рабочая копия была проверена на ветке `main`, HEAD `33b2418432805bd86684a311828bb4f44e4a6e13`. Локальные незакоммиченные файлы сохранять; отдельно проверить уникальный `scripts/review_saved_posts_peerid.py), прежде чем включать его в Git.
 
-## Activation gate
+Пользователь сообщил, что набор тестов прошёл: 94 теста, ошибок нет. Проверка MTProto-базы вернула `ok: true`, `errors: []`. Финансовая история и закрытые ставки не менялись.
 
-Before activating the shared rules or crosswalk: refresh the Termux status, review exact Git diffs, verify source and training-data hashes, and check collector behavior. Keep the current source registries and project rules available until that review is complete.
+## Условие активации
+
+Перед активацией общего регламента или сводного реестра обновить локальный статус Termux, просмотреть точный Git diff, сверить контрольные суммы исходников и обучения, а затем проверить работу сборщика. До завершения проверки хранить исходные реестры и правила без изменений.
