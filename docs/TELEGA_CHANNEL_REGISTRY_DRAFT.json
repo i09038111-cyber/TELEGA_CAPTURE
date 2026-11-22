@@ -1,7 +1,7 @@
 {
   "document_type": "TELEGA_CHANNEL_REGISTRY_MIGRATION_DRAFT",
   "status": "DRAFT_NOT_ACTIVE",
-  "generated_on": "2026-11-21",
+  "generated_on": "2026-11-22",
   "merge_policy": "Merge only on exact numeric Telegram peer_id. If a profile lacks peer_id, an exact -100… alias may provide the key; titles/usernames alone never establish identity.",
   "summary": {
     "current_registry": {
@@ -31,7 +31,7 @@
       "source_group_count": 13,
       "total_saved_messages": 367
     },
-    "union_peer_id_count": 74,
+    "union_peer_id_count": 75,
     "current_registry_rule_overlap": 48,
     "current_registry_saved_overlap": 12,
     "saved_sources_absent_from_current_registry": [
@@ -40,7 +40,64 @@
         "label": "Источник скрыт/не распознан"
       }
     ],
-    "unresolved_rule_profiles": []
+    "unresolved_rule_profiles": [],
+    "account_inventory": {
+      "source_file": "TELEGA_PEER_INVENTORY_2026-11-22.txt",
+      "account_labels": [
+        "A1",
+        "A2"
+      ],
+      "peer_id_count_including_non_channels": 74,
+      "channel_count": 68,
+      "non_channel_peer_ids_not_added_to_channel_registry": 6,
+      "included_channel_count": 56,
+      "excluded_channel_count": 12,
+      "closed_included_channel_count": 6,
+      "newly_added_channel_records": 7,
+      "raw_channel_id_records_normalized_by_exact_negative_alias": [
+        {
+          "raw_channel_id": 1154202342,
+          "canonical_peer_id": -1001154202342
+        },
+        {
+          "raw_channel_id": 1186883866,
+          "canonical_peer_id": -1001186883866
+        },
+        {
+          "raw_channel_id": 1490125220,
+          "canonical_peer_id": -1001490125220
+        },
+        {
+          "raw_channel_id": 1711631706,
+          "canonical_peer_id": -1001711631706
+        },
+        {
+          "raw_channel_id": 1759600109,
+          "canonical_peer_id": -1001759600109
+        },
+        {
+          "raw_channel_id": 2282158065,
+          "canonical_peer_id": -1002282158065
+        },
+        {
+          "raw_channel_id": 3300602690,
+          "canonical_peer_id": -1003300602690
+        }
+      ],
+      "collector_source_configuration_verified": false,
+      "runtime_registry_activation": false
+    },
+    "account_inventory_rule_gaps": {
+      "in_scope_peer_ids_without_parser_profile": [
+        -1003831617348,
+        -1002028758070,
+        -1001988779690,
+        -1001494931430
+      ],
+      "in_scope_peer_ids_with_existing_exclusion_rule": [
+        -1001494931430
+      ]
+    }
   },
   "records": [
     {
@@ -104,7 +161,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "CUPIS TRADE",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 1
+      }
     },
     {
       "peer_id": -1004366525923,
@@ -132,7 +204,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Антигол Настолка TT",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 2
+      }
     },
     {
       "peer_id": -1004346208298,
@@ -171,7 +258,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "TT ELITE Analytics",
+        "observed_username": "tt_eliteseries",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 3
+      }
     },
     {
       "peer_id": -1003975677988,
@@ -195,7 +297,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Додеп BET",
+        "observed_username": "D0DEP_BET",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 4
+      }
     },
     {
       "peer_id": -1003941820335,
@@ -207,7 +324,11 @@
         "username": null,
         "message_count": 3
       },
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "observed": false,
+        "reason": "Absent from both-account inventory export; retain unresolved status."
+      }
     },
     {
       "peer_id": -1003929712279,
@@ -232,7 +353,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "BMB BIG | прогнозы на спорт ⚽️",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 5
+      }
     },
     {
       "peer_id": -1003918604784,
@@ -255,7 +391,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "VIP (+5) флетов",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "CLOSED",
+        "user_list_number": 52
+      }
     },
     {
       "peer_id": -1003831617348,
@@ -271,7 +422,22 @@
       },
       "channel_rule_profiles": [],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Vалуйная Sтавка",
+        "observed_username": "valuebetsports",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "CLOSED",
+        "user_list_number": 6
+      }
     },
     {
       "peer_id": -1003616893750,
@@ -306,7 +472,22 @@
       },
       "track_aliases": [
         "Masterdraw"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Мастерская Ничьих",
+        "observed_username": "masterdraw",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 7
+      }
     },
     {
       "peer_id": -1003609035112,
@@ -341,7 +522,22 @@
       },
       "track_aliases": [
         "Midas/457BET"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "MIDAS BET | Dota 2 & CS2",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 8
+      }
     },
     {
       "peer_id": -1003503712110,
@@ -370,7 +566,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Історик Ставить",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 9
+      }
     },
     {
       "peer_id": -1003432047874,
@@ -401,7 +612,22 @@
       "saved_source": null,
       "track_aliases": [
         "DrawXMaster"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Ставка на Х",
+        "observed_username": "drawxmaster",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 10
+      }
     },
     {
       "peer_id": -1003386880552,
@@ -430,7 +656,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Циклобеттинг",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 11
+      }
     },
     {
       "peer_id": -1003381227122,
@@ -451,7 +692,25 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "𝟏𝟎 𝐒𝐓𝐀𝐕𝐎𝐊® | 𝐒𝐏𝐎𝐑𝐓",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog",
+          "forward_from",
+          "forward_saved_from",
+          "saved_peer"
+        ],
+        "saved_message_reference_count": 11,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 53
+      }
     },
     {
       "peer_id": -1003300602690,
@@ -465,11 +724,42 @@
         "username": null,
         "entity_type": "broadcast_channel"
       },
-      "channel_rule_profiles": [],
+      "channel_rule_profiles": [
+        {
+          "key": "lucky_bets_parovoziki",
+          "source": "LUCKY BETS - Паровозики",
+          "aliases": [
+            "LUCKY BETS - Паровозики",
+            "c/3300602690",
+            "-1003300602690"
+          ],
+          "parser_profile": "lucky_bets_parovoziki",
+          "training_examples": "training-examples/lucky_bets_parovoziki_2026-11-04.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
       "saved_source": null,
       "track_aliases": [
         "Lucky Bets parovoziki"
-      ]
+      ],
+      "raw_channel_id_values": [
+        3300602690
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "LUCKY BETS - Паровозики",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 12
+      }
     },
     {
       "peer_id": -1003266699676,
@@ -504,7 +794,22 @@
       },
       "track_aliases": [
         "Goodzon"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Goodzon Bet",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 13
+      }
     },
     {
       "peer_id": -1002887133820,
@@ -531,6 +836,29 @@
       "track_aliases": []
     },
     {
+      "peer_id": -1002682406774,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "Quattro VPN — Новости",
+        "observed_username": "QuattroVPN_NEWS",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "EXCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 54
+      }
+    },
+    {
       "peer_id": -1002552760015,
       "current_registry": null,
       "historical_registry": null,
@@ -548,7 +876,25 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "FAMILY ROOM",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog",
+          "forward_from",
+          "forward_saved_from",
+          "saved_peer"
+        ],
+        "saved_message_reference_count": 86,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 55
+      }
     },
     {
       "peer_id": -1002550176063,
@@ -578,7 +924,22 @@
       "saved_source": null,
       "track_aliases": [
         "Bet-Men"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Bet-Men | Прогнозы и стратегии",
+        "observed_username": "BetMenPro",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "EXCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 14
+      }
     },
     {
       "peer_id": -1002494116290,
@@ -614,7 +975,22 @@
       },
       "track_aliases": [
         "Prognozy"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Прогнозы на спорт [сегодня] | Точные ставки",
+        "observed_username": "prognozysegodnya",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 15
+      }
     },
     {
       "peer_id": -1002442890395,
@@ -648,7 +1024,25 @@
         "username": "SVBet_Esports",
         "message_count": 2
       },
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "SV bet",
+        "observed_username": "SVBet_Esports",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog",
+          "forward_from",
+          "forward_saved_from",
+          "saved_peer"
+        ],
+        "saved_message_reference_count": 2,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 16
+      }
     },
     {
       "peer_id": -1002336142909,
@@ -668,7 +1062,25 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "QuickIntent",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog",
+          "forward_from",
+          "forward_saved_from",
+          "saved_peer"
+        ],
+        "saved_message_reference_count": 8,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 56
+      }
     },
     {
       "peer_id": -1002295132322,
@@ -690,7 +1102,64 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "VIP ROOM",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog",
+          "forward_from",
+          "forward_saved_from",
+          "saved_peer"
+        ],
+        "saved_message_reference_count": 43,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 57
+      }
+    },
+    {
+      "peer_id": -1002282158065,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "faktor",
+          "source": "Фактор",
+          "aliases": [
+            "Фактор",
+            "c/2282158065",
+            "-1002282158065"
+          ],
+          "parser_profile": "faktor_article_singles",
+          "training_examples": "training-examples/faktor_2026-11-07.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "Фактор",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog",
+          "forward_from",
+          "forward_saved_from",
+          "saved_peer"
+        ],
+        "saved_message_reference_count": 12,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 58
+      }
     },
     {
       "peer_id": -1002221674905,
@@ -726,7 +1195,22 @@
       },
       "track_aliases": [
         "KFLG"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "KFLG | Кэфология",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 17
+      }
     },
     {
       "peer_id": -1002192772737,
@@ -754,7 +1238,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Управляемый Хаос",
+        "observed_username": "haos_controll",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 18
+      }
     },
     {
       "peer_id": -1002179244755,
@@ -778,7 +1277,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Двойник",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 19
+      }
     },
     {
       "peer_id": -1002170076244,
@@ -808,7 +1322,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "BANKIR_BEST⚡️Закрытый канал",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "CLOSED",
+        "user_list_number": 20
+      }
     },
     {
       "peer_id": -1002146950193,
@@ -832,7 +1361,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "LUCKY BETS",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 21
+      }
     },
     {
       "peer_id": -1002087907309,
@@ -867,7 +1411,22 @@
         "username": "chanelsportbest",
         "message_count": 61
       },
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "𝔹𝔼𝕊𝕋 𝕊ℙ𝕆ℝ𝕋𝕊 𝕎𝕀𝕋ℂℍ",
+        "observed_username": "chanelsportbest",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 22
+      }
     },
     {
       "peer_id": -1002085481772,
@@ -896,7 +1455,45 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Ставки на бои | LIVE TOPCHIK",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "EXCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 23
+      }
+    },
+    {
+      "peer_id": -1002079259417,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "❤️Встречи Секс Пермь❤️ 18+",
+        "observed_username": "sexperm159",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "EXCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 59
+      }
     },
     {
       "peer_id": -1002059967080,
@@ -921,7 +1518,25 @@
       "saved_source": null,
       "track_aliases": [
         "Morskoy/Medvedev"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "Medvedev",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog",
+          "forward_from",
+          "forward_saved_from",
+          "saved_peer"
+        ],
+        "saved_message_reference_count": 12,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 60
+      }
     },
     {
       "peer_id": -1002028758070,
@@ -937,7 +1552,22 @@
       },
       "channel_rule_profiles": [],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "ЦЕНТР ПРОГНОЗОВ",
+        "observed_username": "centr_prognoz",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "CLOSED",
+        "user_list_number": 24
+      }
     },
     {
       "peer_id": -1002016187118,
@@ -965,7 +1595,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Draw Master | Прогнозы на ничью",
+        "observed_username": "dmfdp",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 25
+      }
     },
     {
       "peer_id": -1002005850194,
@@ -987,7 +1632,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "PAROVOZ от PODZEMSKIY",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "CLOSED",
+        "user_list_number": 61
+      }
     },
     {
       "peer_id": -1001988779690,
@@ -1003,7 +1663,22 @@
       },
       "channel_rule_profiles": [],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Антигол ФОН",
+        "observed_username": "antigol_fon",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 26
+      }
     },
     {
       "peer_id": -1001985563913,
@@ -1031,7 +1706,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "NeNaZavode Прогнозы Бесплатно",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 27
+      }
     },
     {
       "peer_id": -1001962268948,
@@ -1059,7 +1749,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Time of Snooker",
+        "observed_username": "timeofsnooker",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 28
+      }
     },
     {
       "peer_id": -1001960916517,
@@ -1088,7 +1793,22 @@
       "saved_source": null,
       "track_aliases": [
         "Infinity"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Infinity Bets",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 29
+      }
     },
     {
       "peer_id": -1001895621417,
@@ -1117,7 +1837,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Обзоры капперов | Озеро Великой Утки",
+        "observed_username": "thegreatduck",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "EXCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 30
+      }
     },
     {
       "peer_id": -1001870179081,
@@ -1149,7 +1884,22 @@
       "saved_source": null,
       "track_aliases": [
         "Panpopan"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Пан или Попан | Футбольные ничьи",
+        "observed_username": "panpopan",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 31
+      }
     },
     {
       "peer_id": -1001859143210,
@@ -1188,7 +1938,22 @@
       },
       "track_aliases": [
         "Tokarev"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "TOKAREV",
+        "observed_username": "bettingbmb",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 32
+      }
     },
     {
       "peer_id": -1001837522341,
@@ -1218,7 +1983,22 @@
       "saved_source": null,
       "track_aliases": [
         "Keds #KM"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Кеды и Мяч #КМ",
+        "observed_username": "kedikiim",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 33
+      }
     },
     {
       "peer_id": -1001827400517,
@@ -1246,7 +2026,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "BIG WTA",
+        "observed_username": "bigwta",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "CLOSED",
+        "user_list_number": 34
+      }
     },
     {
       "peer_id": -1001769560306,
@@ -1281,7 +2076,22 @@
       },
       "track_aliases": [
         "Антигол"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "АнтиGол",
+        "observed_username": "anti_gol",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 35
+      }
     },
     {
       "peer_id": -1001759600109,
@@ -1295,7 +2105,21 @@
         "username": null,
         "entity_type": "broadcast_channel"
       },
-      "channel_rule_profiles": [],
+      "channel_rule_profiles": [
+        {
+          "key": "winstreak",
+          "source": "⚽️WinStreak | Ставки на футбол",
+          "aliases": [
+            "WinStreak",
+            "WinStreak | Ставки на футбол",
+            "c/1759600109",
+            "-1001759600109"
+          ],
+          "parser_profile": "winstreak_results",
+          "training_examples": "20 reviewed records in two batches; gallery confirmed stake 1000 for posts 14146, 14320, 14369.",
+          "excluded_from_processing": false
+        }
+      ],
       "saved_source": {
         "label": "⚽️WinStreak | Ставки на футбол",
         "username": null,
@@ -1303,7 +2127,25 @@
       },
       "track_aliases": [
         "WINSTREAK"
-      ]
+      ],
+      "raw_channel_id_values": [
+        1759600109
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "⚽️WinStreak | Ставки на футбол",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 36
+      }
     },
     {
       "peer_id": -1001711631706,
@@ -1317,7 +2159,20 @@
         "username": null,
         "entity_type": "broadcast_channel"
       },
-      "channel_rule_profiles": [],
+      "channel_rule_profiles": [
+        {
+          "key": "ameneli_bets",
+          "source": "Ameneli Bets",
+          "aliases": [
+            "Ameneli Bets",
+            "c/1711631706",
+            "-1001711631706"
+          ],
+          "parser_profile": "ameneli_bets",
+          "training_examples": "training-examples/ameneli_bets_2026-11-04.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
       "saved_source": {
         "label": "Ameneli Bets",
         "username": null,
@@ -1325,7 +2180,28 @@
       },
       "track_aliases": [
         "Ameneli"
-      ]
+      ],
+      "raw_channel_id_values": [
+        1711631706
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Ameneli Bets",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog",
+          "forward_from",
+          "forward_saved_from",
+          "saved_peer"
+        ],
+        "saved_message_reference_count": 7,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 37
+      }
     },
     {
       "peer_id": -1001705599645,
@@ -1354,7 +2230,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Царь Горы | Capper`s Mountain",
+        "observed_username": "cappersmountain",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "EXCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 38
+      }
     },
     {
       "peer_id": -1001626250631,
@@ -1381,7 +2272,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "VseProSport VIP",
+        "observed_username": "vseprosportvip",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 39
+      }
     },
     {
       "peer_id": -1001619302730,
@@ -1410,7 +2316,45 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Из грязи - в князи",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 40
+      }
+    },
+    {
+      "peer_id": -1001583313036,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "АРХАНГЕЛ СПЕЦНАЗА",
+        "observed_username": "arx_spn",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "EXCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 62
+      }
     },
     {
       "peer_id": -1001544640764,
@@ -1438,7 +2382,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "3way Handicap",
+        "observed_username": "threewayhandikap",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 41
+      }
     },
     {
       "peer_id": -1001494931430,
@@ -1466,7 +2425,22 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "В ПЛЮСЕ | Бесплатные прогнозы на спорт/Тренды",
+        "observed_username": "in_the_plus_forecasts",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 42
+      }
     },
     {
       "peer_id": -1001490125220,
@@ -1480,11 +2454,65 @@
         "username": null,
         "entity_type": "broadcast_channel"
       },
-      "channel_rule_profiles": [],
+      "channel_rule_profiles": [
+        {
+          "key": "makson_plussuet",
+          "source": "МАКСОН ПЛЮСУЕТ",
+          "aliases": [
+            "Максон Плюсует",
+            "c/1490125220",
+            "-1001490125220"
+          ],
+          "parser_profile": "makson_plussuet",
+          "training_examples": "training-examples/makson_plussuet_2026-11-04.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
       "saved_source": null,
       "track_aliases": [
         "Makson"
-      ]
+      ],
+      "raw_channel_id_values": [
+        1490125220
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "МАКСОН ПЛЮСУЕТ",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 43
+      }
+    },
+    {
+      "peer_id": -1001460007515,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "Плохие новости 18+",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "EXCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 63
+      }
     },
     {
       "peer_id": -1001444054755,
@@ -1506,7 +2534,25 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "STATIST",
+        "observed_username": "STATIST_NBA",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog",
+          "forward_from",
+          "forward_saved_from",
+          "saved_peer"
+        ],
+        "saved_message_reference_count": 11,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 64
+      }
     },
     {
       "peer_id": -1001440211348,
@@ -1534,7 +2580,45 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "N⛔️ G⚽️AL",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 44
+      }
+    },
+    {
+      "peer_id": -1001387701698,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "Росич | Rosich",
+        "observed_username": "russia_rosich",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "EXCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 65
+      }
     },
     {
       "peer_id": -1001341778929,
@@ -1564,7 +2648,22 @@
       "saved_source": null,
       "track_aliases": [
         "Panagea"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Panagea Bets | Прогнозы на спорт",
+        "observed_username": "d2anal",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 45
+      }
     },
     {
       "peer_id": -1001326889073,
@@ -1593,7 +2692,22 @@
       "saved_source": null,
       "track_aliases": [
         "Oleg"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "ОЛЕГ СОЛОВЬЕВ | ВЕЩИЙ | ПРОГНОЗЫ И СТАВКИ НА ФУТБОЛ",
+        "observed_username": "solovyev_project",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 46
+      }
     },
     {
       "peer_id": -1001325735474,
@@ -1616,7 +2730,25 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "PODZEMSKIY ️",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog",
+          "forward_from",
+          "forward_saved_from",
+          "saved_peer"
+        ],
+        "saved_message_reference_count": 13,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 66
+      }
     },
     {
       "peer_id": -1001308213650,
@@ -1645,7 +2777,22 @@
       "saved_source": null,
       "track_aliases": [
         "Rvatbukov"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Рвать буков! Анализ для ставок на спорт",
+        "observed_username": "rvatbukov",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 47
+      }
     },
     {
       "peer_id": -1001285514183,
@@ -1675,7 +2822,45 @@
       "saved_source": null,
       "track_aliases": [
         "Vpliuse Alex Pigarev"
-      ]
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Вплюсе / Прогнозы и ставки на футбол",
+        "observed_username": "vplyuse_alexpigarev",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 48
+      }
+    },
+    {
+      "peer_id": -1001236037451,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "Лик Войны",
+        "observed_username": "faceofwaroffical",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "EXCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 67
+      }
     },
     {
       "peer_id": -1001186883866,
@@ -1689,13 +2874,47 @@
         "username": null,
         "entity_type": "broadcast_channel"
       },
-      "channel_rule_profiles": [],
+      "channel_rule_profiles": [
+        {
+          "key": "hockey_bomond",
+          "source": "Хоккейный Бомонд",
+          "aliases": [
+            "Хоккейный Бомонд",
+            "c/1186883866",
+            "-1001186883866"
+          ],
+          "parser_profile": "hockey_bomond",
+          "training_examples": [
+            "training-examples/hockey_bomond_2026-11-05.jsonl",
+            "training-examples/hockey_bomond_2026-11-21.jsonl"
+          ],
+          "excluded_from_processing": false
+        }
+      ],
       "saved_source": {
         "label": "Хоккейный Бомонд",
         "username": null,
         "message_count": 8
       },
-      "track_aliases": []
+      "track_aliases": [],
+      "raw_channel_id_values": [
+        1186883866
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Хоккейный Бомонд",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 49
+      }
     },
     {
       "peer_id": -1001154202342,
@@ -1709,11 +2928,43 @@
         "username": null,
         "entity_type": "broadcast_channel"
       },
-      "channel_rule_profiles": [],
+      "channel_rule_profiles": [
+        {
+          "key": "na_step_ahead",
+          "source": "⚽️ На шаг впереди 🏒",
+          "aliases": [
+            "На шаг впереди",
+            "⚽ На шаг впереди 🏒",
+            "c/1154202342",
+            "-1001154202342"
+          ],
+          "parser_profile": "na_step_ahead",
+          "training_examples": "training-examples/na_step_ahead_2026-11-03.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
       "saved_source": null,
       "track_aliases": [
         "Na step ahead"
-      ]
+      ],
+      "raw_channel_id_values": [
+        1154202342
+      ],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "⚽️ На шаг впереди 🏒",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "INCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 50
+      }
     },
     {
       "peer_id": -1001142024883,
@@ -1741,159 +2992,45 @@
         }
       ],
       "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A1"
+        ],
+        "observed_title": "Вплюсе",
+        "observed_username": "vpliuse",
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "EXCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 51
+      }
     },
     {
-      "peer_id": 1154202342,
+      "peer_id": -1001102909292,
       "current_registry": null,
       "historical_registry": null,
-      "channel_rule_profiles": [
-        {
-          "key": "na_step_ahead",
-          "source": "⚽️ На шаг впереди 🏒",
-          "aliases": [
-            "На шаг впереди",
-            "⚽ На шаг впереди 🏒",
-            "c/1154202342",
-            "-1001154202342"
-          ],
-          "parser_profile": "na_step_ahead",
-          "training_examples": "training-examples/na_step_ahead_2026-11-03.jsonl",
-          "excluded_from_processing": false
-        }
-      ],
+      "channel_rule_profiles": [],
       "saved_source": null,
-      "track_aliases": []
-    },
-    {
-      "peer_id": 1186883866,
-      "current_registry": null,
-      "historical_registry": null,
-      "channel_rule_profiles": [
-        {
-          "key": "hockey_bomond",
-          "source": "Хоккейный Бомонд",
-          "aliases": [
-            "Хоккейный Бомонд",
-            "c/1186883866",
-            "-1001186883866"
-          ],
-          "parser_profile": "hockey_bomond",
-          "training_examples": [
-            "training-examples/hockey_bomond_2026-11-05.jsonl",
-            "training-examples/hockey_bomond_2026-11-21.jsonl"
-          ],
-          "excluded_from_processing": false
-        }
-      ],
-      "saved_source": null,
-      "track_aliases": []
-    },
-    {
-      "peer_id": 1490125220,
-      "current_registry": null,
-      "historical_registry": null,
-      "channel_rule_profiles": [
-        {
-          "key": "makson_plussuet",
-          "source": "МАКСОН ПЛЮСУЕТ",
-          "aliases": [
-            "Максон Плюсует",
-            "c/1490125220",
-            "-1001490125220"
-          ],
-          "parser_profile": "makson_plussuet",
-          "training_examples": "training-examples/makson_plussuet_2026-11-04.jsonl",
-          "excluded_from_processing": false
-        }
-      ],
-      "saved_source": null,
-      "track_aliases": []
-    },
-    {
-      "peer_id": 1711631706,
-      "current_registry": null,
-      "historical_registry": null,
-      "channel_rule_profiles": [
-        {
-          "key": "ameneli_bets",
-          "source": "Ameneli Bets",
-          "aliases": [
-            "Ameneli Bets",
-            "c/1711631706",
-            "-1001711631706"
-          ],
-          "parser_profile": "ameneli_bets",
-          "training_examples": "training-examples/ameneli_bets_2026-11-04.jsonl",
-          "excluded_from_processing": false
-        }
-      ],
-      "saved_source": null,
-      "track_aliases": []
-    },
-    {
-      "peer_id": 1759600109,
-      "current_registry": null,
-      "historical_registry": null,
-      "channel_rule_profiles": [
-        {
-          "key": "winstreak",
-          "source": "⚽️WinStreak | Ставки на футбол",
-          "aliases": [
-            "WinStreak",
-            "WinStreak | Ставки на футбол",
-            "c/1759600109",
-            "-1001759600109"
-          ],
-          "parser_profile": "winstreak_results",
-          "training_examples": "20 reviewed records in two batches; gallery confirmed stake 1000 for posts 14146, 14320, 14369.",
-          "excluded_from_processing": false
-        }
-      ],
-      "saved_source": null,
-      "track_aliases": []
-    },
-    {
-      "peer_id": 2282158065,
-      "current_registry": null,
-      "historical_registry": null,
-      "channel_rule_profiles": [
-        {
-          "key": "faktor",
-          "source": "Фактор",
-          "aliases": [
-            "Фактор",
-            "c/2282158065",
-            "-1002282158065"
-          ],
-          "parser_profile": "faktor_article_singles",
-          "training_examples": "training-examples/faktor_2026-11-07.jsonl",
-          "excluded_from_processing": false
-        }
-      ],
-      "saved_source": null,
-      "track_aliases": []
-    },
-    {
-      "peer_id": 3300602690,
-      "current_registry": null,
-      "historical_registry": null,
-      "channel_rule_profiles": [
-        {
-          "key": "lucky_bets_parovoziki",
-          "source": "LUCKY BETS - Паровозики",
-          "aliases": [
-            "LUCKY BETS - Паровозики",
-            "c/3300602690",
-            "-1003300602690"
-          ],
-          "parser_profile": "lucky_bets_parovoziki",
-          "training_examples": "training-examples/lucky_bets_parovoziki_2026-11-04.jsonl",
-          "excluded_from_processing": false
-        }
-      ],
-      "saved_source": null,
-      "track_aliases": []
+      "track_aliases": [],
+      "account_inventory_observation": {
+        "accounts": [
+          "A2"
+        ],
+        "observed_title": "Rus_criminal",
+        "observed_username": null,
+        "entity_type": "broadcast_channel",
+        "found_in": [
+          "dialog"
+        ],
+        "saved_message_reference_count": 0,
+        "user_scope": "EXCLUDED",
+        "access_status": "NOT_MARKED_CLOSED",
+        "user_list_number": 68
+      }
     }
   ],
   "unresolved_track_sources": [
