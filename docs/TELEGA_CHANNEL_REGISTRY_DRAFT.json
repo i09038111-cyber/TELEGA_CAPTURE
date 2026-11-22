@@ -1,0 +1,1913 @@
+{
+  "document_type": "TELEGA_CHANNEL_REGISTRY_MIGRATION_DRAFT",
+  "status": "DRAFT_NOT_ACTIVE",
+  "generated_on": "2026-11-21",
+  "merge_policy": "Merge only on exact numeric Telegram peer_id. If a profile lacks peer_id, an exact -100… alias may provide the key; titles/usernames alone never establish identity.",
+  "summary": {
+    "current_registry": {
+      "file": "telegram_channel_registry_ilya_current.json",
+      "drive_file_id": "1eNu4dLVmWwPya0Gcrv3PjOF0FEEZQAUD",
+      "captured_at": "2026-11-15T16:22:05.213546+05:00",
+      "channel_count": 51
+    },
+    "historical_registry": {
+      "file": "telegram_channel_registry.json",
+      "drive_file_id": "1QXmWaCy-6VcdTfYzgJJxrHyszJKubDNF",
+      "updated_at_utc": "2026-11-06T12:04:01+00:00",
+      "channel_count": 53
+    },
+    "channel_rules": {
+      "file": "channel_rules.json",
+      "drive_file_id": "11Rn64FsvqECjCQRHWqrldJ6EkSjcXHS7",
+      "profile_count": 58,
+      "profiles_with_explicit_or_alias_peer_id": 57,
+      "profiles_with_explicit_or_single_id_alias": 57,
+      "unresolved_profile_count": 1
+    },
+    "saved_sources": {
+      "file": "TELEGA_SAVED_SOURCES_2026-11-20.json",
+      "drive_file_id": "156R--mpS3RTNreZtZ750vMMhG54M3KKE",
+      "generated_on": "2026-11-20",
+      "source_group_count": 13,
+      "total_saved_messages": 367
+    },
+    "union_peer_id_count": 74,
+    "current_registry_rule_overlap": 47,
+    "current_registry_saved_overlap": 12,
+    "saved_sources_absent_from_current_registry": [
+      {
+        "peer_id": -1003941820335,
+        "label": "Источник скрыт/не распознан"
+      }
+    ],
+    "unresolved_rule_profiles": [
+      {
+        "key": "prognozysegodnya_match_date",
+        "source": "Прогнозы на спорт [сегодня] | Точные ставки",
+        "aliases": [
+          "@prognozysegodnya",
+          "prognozysegodnya",
+          "Прогнозы на спорт [сегодня] | Точные ставки"
+        ],
+        "parser_profile": "prognozysegodnya_match_date",
+        "training_examples": "training-examples/prognozysegodnya_match_date_2026-10-19_2026-10-31.jsonl",
+        "excluded_from_processing": false,
+        "status": "unresolved_no_peer_id_or_ambiguous_alias",
+        "candidate_peer_ids": []
+      }
+    ]
+  },
+  "records": [
+    {
+      "peer_id": -1004480206078,
+      "current_registry": null,
+      "historical_registry": {
+        "title": "STAKE RADAR ⚔️",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1004408227632,
+      "current_registry": null,
+      "historical_registry": {
+        "title": "ASIAN RADAR ⚔️",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1004400284809,
+      "current_registry": null,
+      "historical_registry": {
+        "title": "RADAR TOOLS ⚔️",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1004379676618,
+      "current_registry": {
+        "title": "CUPIS TRADE",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "CUPIS TRADE",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "cupistrade",
+          "source": "@cupistrade",
+          "aliases": [
+            "-1004379676618"
+          ],
+          "parser_profile": "cupis",
+          "training_examples": null,
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1004366525923,
+      "current_registry": {
+        "title": "Антигол Настолка TT",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Антигол Настолка TT",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "antigol_nastolka_tt",
+          "source": "Антигол Настолка TT",
+          "aliases": [
+            "c/4366525923",
+            "-1004366525923"
+          ],
+          "parser_profile": "antigol_nastolka_tt",
+          "training_examples": "training-examples/antigol_nastolka_tt_2026-11-01_2026-11-11.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1004346208298,
+      "current_registry": null,
+      "historical_registry": {
+        "title": "BETFAIR RADAR ⚔️",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1003992791375,
+      "current_registry": {
+        "title": "TT ELITE Analytics",
+        "username": "tt_eliteseries",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "TT ELITE Analytics",
+        "username": "tt_eliteseries",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "tteliteseries",
+          "source": "@tt_eliteseries",
+          "aliases": [
+            "-1003992791375"
+          ],
+          "parser_profile": "tt_elite",
+          "training_examples": "training-examples/tt_elite_analytics_2026-11-01_2026-11-09.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1003975677988,
+      "current_registry": {
+        "title": "Додеп BET",
+        "username": "D0DEP_BET",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "dodep_bet",
+          "source": "@D0DEP_BET",
+          "aliases": [
+            "Додеп BET",
+            "-1003975677988"
+          ],
+          "parser_profile": "dodep_bet",
+          "training_examples": "training-examples/dodep_bet_2026-11-02_2026-11-12.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1003941820335,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [],
+      "saved_source": {
+        "label": "Источник скрыт/не распознан",
+        "username": null,
+        "message_count": 3
+      },
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1003929712279,
+      "current_registry": {
+        "title": "BMB BIG | прогнозы на спорт ⚽️",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "bmb_big",
+          "source": "BMB BIG | прогнозы на спорт ⚽️",
+          "aliases": [
+            "BMB BIG | прогнозы на спорт ⚽️",
+            "c/3929712279",
+            "-1003929712279"
+          ],
+          "parser_profile": "bmb_big",
+          "training_examples": "training-examples/bmb_big_2026-11-01_2026-11-11.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1003918604784,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "vip5_flats",
+          "source": "VIP (+5) флетов",
+          "aliases": [
+            "VIP (+5) флетов",
+            "VIP 5 флэтов",
+            "VIP 5 flats",
+            "c/3918604784",
+            "-1003918604784"
+          ],
+          "parser_profile": "vip5_flats",
+          "training_examples": "training-examples/vip5_flats_2026-11-08.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1003831617348,
+      "current_registry": {
+        "title": "Vалуйная Sтавка",
+        "username": "valuebetsports",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Vалуйная Sтавка",
+        "username": "valuebetsports",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1003616893750,
+      "current_registry": {
+        "title": "Мастерская Ничьих",
+        "username": "masterdraw",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Мастерская Ничьих",
+        "username": "masterdraw",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "masterdraw",
+          "source": "Мастерская Ничьих",
+          "aliases": [
+            "masterdraw",
+            "@masterdraw",
+            "-1003616893750"
+          ],
+          "parser_profile": "masterdraw_express_legs",
+          "training_examples": "training-examples/masterdraw_2026-11-04.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": {
+        "label": "Мастерская Ничьих",
+        "username": "masterdraw",
+        "message_count": 5
+      },
+      "track_aliases": [
+        "Masterdraw"
+      ]
+    },
+    {
+      "peer_id": -1003609035112,
+      "current_registry": {
+        "title": "MIDAS BET | Dota 2 & CS2",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "MIDAS BET | Dota 2 & CS2",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "midasbet",
+          "source": "MIDAS BET | Dota 2 & CS2",
+          "aliases": [
+            "MIDAS BET",
+            "mid as bet",
+            "-1003609035112"
+          ],
+          "parser_profile": "midasbet_esports",
+          "training_examples": "training-examples/midasbet_2026-11-03.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": {
+        "label": "MIDAS BET | Dota 2 & CS2",
+        "username": null,
+        "message_count": 153
+      },
+      "track_aliases": [
+        "Midas/457BET"
+      ]
+    },
+    {
+      "peer_id": -1003503712110,
+      "current_registry": {
+        "title": "Історик Ставить",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Історик Ставить",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "istorik_stavit",
+          "source": "Історик Ставить",
+          "aliases": [
+            "Історик Ставить",
+            "c/3503712110",
+            "-1003503712110"
+          ],
+          "parser_profile": "istorik_stavit",
+          "training_examples": "training-examples/istorik_stavit_2026-11-06_2026-11-12.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1003432047874,
+      "current_registry": {
+        "title": "Ставка на Х",
+        "username": "drawxmaster",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Ставка на Х",
+        "username": "drawxmaster",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "drawxmaster",
+          "source": "@drawxmaster",
+          "aliases": [
+            "drawxmaster",
+            "Ставка на X",
+            "-1003432047874"
+          ],
+          "parser_profile": "masterdraw_express_legs",
+          "training_examples": "training-examples/drawxmaster_2026-11-05.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": [
+        "DrawXMaster"
+      ]
+    },
+    {
+      "peer_id": -1003386880552,
+      "current_registry": {
+        "title": "Циклобеттинг",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Циклобеттинг",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "cyclobetting",
+          "source": "Циклобеттинг",
+          "aliases": [
+            "Cyclobetting",
+            "-1003386880552",
+            "c/3386880552"
+          ],
+          "parser_profile": "cyclobetting",
+          "training_examples": "training-examples/cyclobetting_2026-11-01_2026-11-12.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1003381227122,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "ten_stavok_sport",
+          "source": "𝟏𝟎 𝐒𝐓𝐀𝐕𝐎𝐊® | 𝐒𝐏𝐎𝐑𝐓",
+          "aliases": [
+            "10 STAVOK® | SPORT",
+            "𝟏𝟎 𝐒𝐓𝐀𝐕𝐎𝐊® | 𝐒𝐏𝐎𝐑𝐓",
+            "-1003381227122"
+          ],
+          "parser_profile": "ten_stavok_sport",
+          "training_examples": "training-examples/10_stavok_sport_2026-11-07.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1003300602690,
+      "current_registry": {
+        "title": "LUCKY BETS - Паровозики",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "LUCKY BETS - Паровозики",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": [
+        "Lucky Bets parovoziki"
+      ]
+    },
+    {
+      "peer_id": -1003266699676,
+      "current_registry": {
+        "title": "Goodzon Bet",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Goodzon Bet",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "goodzonbet",
+          "source": "Goodzon Bet",
+          "aliases": [
+            "GoodzonBet",
+            "-1003266699676",
+            "c/3266699676"
+          ],
+          "parser_profile": "goodzonbet",
+          "training_examples": "training-examples/goodzonbet_2026-11-03.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": {
+        "label": "Goodzon Bet",
+        "username": null,
+        "message_count": 2
+      },
+      "track_aliases": [
+        "Goodzon"
+      ]
+    },
+    {
+      "peer_id": -1002887133820,
+      "current_registry": null,
+      "historical_registry": {
+        "title": "Разгон | Dota 2 Прогнозы 💯",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002848315139,
+      "current_registry": null,
+      "historical_registry": {
+        "title": "DrawHunters Challenge",
+        "username": "drawhunterschallenge",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002552760015,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "family_room_results",
+          "source": "FAMILY ROOM",
+          "aliases": [
+            "FAMILY ROOM",
+            "-1002552760015"
+          ],
+          "parser_profile": "family_room_results",
+          "training_examples": "training-examples/family_room_2026-11-07.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002550176063,
+      "current_registry": {
+        "title": "Bet-Men | Прогнозы и стратегии",
+        "username": "BetMenPro",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Bet-Men | Прогнозы и стратегии",
+        "username": "BetMenPro",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "betmenpro",
+          "source": "@BetMenPro",
+          "aliases": [
+            "Bet-Men | Прогнозы и стратегии",
+            "-1002550176063"
+          ],
+          "parser_profile": null,
+          "training_examples": null,
+          "excluded_from_processing": true
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": [
+        "Bet-Men"
+      ]
+    },
+    {
+      "peer_id": -1002494116290,
+      "current_registry": {
+        "title": "Прогнозы на спорт [сегодня] | Точные ставки",
+        "username": "prognozysegodnya",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Прогнозы на спорт [сегодня] | Точные ставки",
+        "username": "prognozysegodnya",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": {
+        "label": "Прогнозы на спорт [сегодня] | Точные ставки",
+        "username": "prognozysegodnya",
+        "message_count": 45
+      },
+      "track_aliases": [
+        "Prognozy"
+      ]
+    },
+    {
+      "peer_id": -1002442890395,
+      "current_registry": {
+        "title": "SV bet",
+        "username": "SVBet_Esports",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "SV bet",
+        "username": "SVBet_Esports",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "svbet_esports",
+          "source": "SV bet",
+          "aliases": [
+            "SVBet_Esports",
+            "@SVBet_Esports",
+            "SV bet",
+            "-1002442890395"
+          ],
+          "parser_profile": "svbet_esports",
+          "training_examples": "training-examples/sv_bet_esports_2026-11-06.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": {
+        "label": "SV bet",
+        "username": "SVBet_Esports",
+        "message_count": 2
+      },
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002336142909,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "quickintent",
+          "source": "QuickIntent",
+          "aliases": [
+            "QuickIntent",
+            "-1002336142909"
+          ],
+          "parser_profile": "quickintent",
+          "training_examples": "training-examples/quickintent_2026-11-07.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002295132322,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "vip_room",
+          "source": null,
+          "aliases": [
+            "VIP ROOM",
+            "Vip Room",
+            "c/2295132322",
+            "-1002295132322"
+          ],
+          "parser_profile": "vip_room_account2_single",
+          "training_examples": "training-examples/vip_room_2026-11-07.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002221674905,
+      "current_registry": {
+        "title": "KFLG | Кэфология",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "KFLG | Кэфология",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "kflg_kefology",
+          "source": "KFLG | Кэфология",
+          "aliases": [
+            "KFLG",
+            "Кэфология",
+            "@kefolog",
+            "-1002221674905"
+          ],
+          "parser_profile": "kflg_kefology",
+          "training_examples": "training-examples/kflg_kefology_2026-11-21.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": {
+        "label": "KFLG | Кэфология",
+        "username": null,
+        "message_count": 11
+      },
+      "track_aliases": [
+        "KFLG"
+      ]
+    },
+    {
+      "peer_id": -1002192772737,
+      "current_registry": {
+        "title": "Управляемый Хаос",
+        "username": "haos_controll",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Управляемый Хаос",
+        "username": "haos_controll",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "haos_controll",
+          "source": "@haos_controll",
+          "aliases": [
+            "Управляемый Хаос",
+            "-1002192772737"
+          ],
+          "parser_profile": "haos_controll",
+          "training_examples": "training-examples/haos_controll_screenshot_odds.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002179244755,
+      "current_registry": {
+        "title": "Двойник",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "dvoynik",
+          "source": "Двойник",
+          "aliases": [
+            "c/2179244755",
+            "-1002179244755"
+          ],
+          "parser_profile": "dvoynik",
+          "training_examples": "training-examples/dvoynik_2026-11-01_2026-11-07.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002170076244,
+      "current_registry": {
+        "title": "BANKIR_BEST⚡️Закрытый канал",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "BANKIR_BEST⚡️Закрытый канал",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "bankir_best_express_status",
+          "source": "BANKIR_BEST⚡️Закрытый канал",
+          "aliases": [
+            "BANKIR_BEST",
+            "@bankir_best",
+            "BANKIR_BEST⚡️Закрытый канал",
+            "-1002170076244"
+          ],
+          "parser_profile": "bankir_best_express_status",
+          "training_examples": "training-examples/bankir_best_2026-11-06.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002146950193,
+      "current_registry": {
+        "title": "LUCKY BETS",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "lucky_bets_main",
+          "source": "LUCKY BETS",
+          "aliases": [
+            "c/2146950193",
+            "-1002146950193"
+          ],
+          "parser_profile": "lucky_bets_main",
+          "training_examples": "training-examples/lucky_bets_main_2026-11-01_2026-11-08.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002087907309,
+      "current_registry": {
+        "title": "𝔹𝔼𝕊𝕋 𝕊ℙ𝕆ℝ𝕋𝕊 𝕎𝕀𝕋ℂℍ",
+        "username": "chanelsportbest",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "𝔹𝔼𝕊𝕋 𝕊ℙ𝕆ℝ𝕋𝕊 𝕎𝕀𝕋ℂℍ",
+        "username": "chanelsportbest",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "best_sports_witch",
+          "source": "𝔹𝔼𝕊𝕋 𝕊ℙ𝕆ℝ𝕋𝕊 𝕎𝕀𝕋ℂℍ",
+          "aliases": [
+            "𝔹𝔼𝕊𝕋 𝕊ℙ𝕆ℝ𝕋𝕊 𝕎𝕀𝕋ℂℍ",
+            "BEST SPORTS WITCH",
+            "Best Sports Witch",
+            "@chanelsportbest",
+            "-1002087907309"
+          ],
+          "parser_profile": "best_sports_witch",
+          "training_examples": "training-examples/best_sports_witch_2026-11-06.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": {
+        "label": "𝔹𝔼𝕊𝕋 𝕊ℙ𝕆ℝ𝕋𝕊 𝕎𝕀𝕋ℂℍ",
+        "username": "chanelsportbest",
+        "message_count": 61
+      },
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002085481772,
+      "current_registry": {
+        "title": "Ставки на бои | LIVE TOPCHIK",
+        "username": "MMAliveTopchik",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Ставки на бои | LIVE TOPCHIK",
+        "username": "MMAliveTopchik",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "mmalivetopchik",
+          "source": "@MMAliveTopchik",
+          "aliases": [
+            "Ставки на бои | LIVE TOPCHIK",
+            "-1002085481772",
+            "c/2085481772"
+          ],
+          "parser_profile": null,
+          "training_examples": null,
+          "excluded_from_processing": true
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002059967080,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "morskoy",
+          "source": null,
+          "aliases": [
+            "Морской",
+            "Morskoy",
+            "c/2059967080",
+            "-1002059967080",
+            "Medvedev"
+          ],
+          "parser_profile": "morskoy_forecast",
+          "training_examples": "training-examples/morskoy_2026-11-07.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": [
+        "Morskoy/Medvedev"
+      ]
+    },
+    {
+      "peer_id": -1002028758070,
+      "current_registry": {
+        "title": "ЦЕНТР ПРОГНОЗОВ",
+        "username": "centr_prognoz",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "ЦЕНТР ПРОГНОЗОВ",
+        "username": "centr_prognoz",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002016187118,
+      "current_registry": {
+        "title": "Draw Master | Прогнозы на ничью",
+        "username": "dmfdp",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Draw Master | Прогнозы на ничью",
+        "username": "dmfdp",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "draw_master_dmfdp",
+          "source": "@dmfdp",
+          "aliases": [
+            "dmfdp",
+            "-1002016187118"
+          ],
+          "parser_profile": "draw_master_dmfdp",
+          "training_examples": null,
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1002005850194,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "parovoz_podzemskiy",
+          "source": "PAROVOZ от PODZEMSKIY",
+          "aliases": [
+            "PAROVOZ от PODZEMSKIY",
+            "PAROVOZ ot PODZEMSKIY",
+            "PAROVOZ",
+            "-1002005850194"
+          ],
+          "parser_profile": "parovoz_podzemskiy",
+          "training_examples": "training-examples/parovoz_podzemskiy_2026-11-09.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001988779690,
+      "current_registry": {
+        "title": "Антигол ФОН",
+        "username": "antigol_fon",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Антигол ФОН",
+        "username": "antigol_fon",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001985563913,
+      "current_registry": {
+        "title": "NeNaZavode Прогнозы Бесплатно",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "NeNaZavode Прогнозы Бесплатно",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "nenazavode",
+          "source": "NeNaZavode Прогнозы Бесплатно",
+          "aliases": [
+            "c/1985563913",
+            "-1001985563913"
+          ],
+          "parser_profile": "nenazavode",
+          "training_examples": "training-examples/nenazavode_2026-11-01_2026-11-07.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001962268948,
+      "current_registry": {
+        "title": "Time of Snooker",
+        "username": "timeofsnooker",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Time of Snooker",
+        "username": "timeofsnooker",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "timeofsnooker",
+          "source": "@timeofsnooker",
+          "aliases": [
+            "Time of Snooker",
+            "-1001962268948"
+          ],
+          "parser_profile": "timeofsnooker",
+          "training_examples": "training-examples/timeofsnooker_2026-11-02_2026-11-11.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001960916517,
+      "current_registry": {
+        "title": "Infinity Bets",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Infinity Bets",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "infinitybets",
+          "source": "@infinitybets",
+          "aliases": [
+            "-1001960916517"
+          ],
+          "parser_profile": "infinitybets",
+          "training_examples": null,
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": [
+        "Infinity"
+      ]
+    },
+    {
+      "peer_id": -1001895621417,
+      "current_registry": {
+        "title": "Обзоры капперов | Озеро Великой Утки",
+        "username": "thegreatduck",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Обзоры капперов | Озеро Великой Утки",
+        "username": "thegreatduck",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "thegreatduck",
+          "source": "@thegreatduck",
+          "aliases": [
+            "Обзоры капперов | Озеро Великой Утки",
+            "-1001895621417",
+            "c/1895621417"
+          ],
+          "parser_profile": null,
+          "training_examples": null,
+          "excluded_from_processing": true
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001870179081,
+      "current_registry": {
+        "title": "Пан или Попан | Футбольные ничьи",
+        "username": "panpopan",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Пан или Попан | Футбольные ничьи",
+        "username": "panpopan",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "panpopan",
+          "source": "Пан или Попан | Футбольные ничьи",
+          "aliases": [
+            "Пан или Попан | Футбольные ничьи",
+            "@panpopan",
+            "panpopan",
+            "-1001870179081"
+          ],
+          "parser_profile": "panpopan_three_draw_express",
+          "training_examples": "training-examples/panpopan_2026-11-04.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": [
+        "Panpopan"
+      ]
+    },
+    {
+      "peer_id": -1001859143210,
+      "current_registry": {
+        "title": "TOKAREV",
+        "username": "bettingbmb",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "TOKAREV",
+        "username": "bettingbmb",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "tokarev",
+          "source": "TOKAREV",
+          "aliases": [
+            "@bettingbmb",
+            "bettingbmb",
+            "TOKAREV",
+            "-1001859143210"
+          ],
+          "parser_profile": "tokarev_coupon",
+          "training_examples": [
+            "training-examples/tokarev_2026-11-04.jsonl",
+            "training-examples/tokarev_2026-11-20.jsonl"
+          ],
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": {
+        "label": "TOKAREV",
+        "username": "bettingbmb",
+        "message_count": 33
+      },
+      "track_aliases": [
+        "Tokarev"
+      ]
+    },
+    {
+      "peer_id": -1001837522341,
+      "current_registry": {
+        "title": "Кеды и Мяч #КМ",
+        "username": "kedikiim",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Кеды и Мяч #КМ",
+        "username": "kedikiim",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "kedikiim",
+          "source": "@kedikiim",
+          "aliases": [
+            "kedikiimkm",
+            "-1001837522341"
+          ],
+          "parser_profile": "kedikiim",
+          "training_examples": null,
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": [
+        "Keds #KM"
+      ]
+    },
+    {
+      "peer_id": -1001827400517,
+      "current_registry": {
+        "title": "BIG WTA",
+        "username": "bigwta",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "BIG WTA",
+        "username": "bigwta",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "bigwta",
+          "source": "@bigwta",
+          "aliases": [
+            "bigwta",
+            "-1001827400517"
+          ],
+          "parser_profile": "bigwta",
+          "training_examples": "training-examples/bigwta_2026-11-01_2026-11-14.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001769560306,
+      "current_registry": {
+        "title": "АнтиGол",
+        "username": "anti_gol",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "АнтиGол",
+        "username": "anti_gol",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "antigol",
+          "source": "@anti_gol",
+          "aliases": [
+            "АнтиГол",
+            "АнтиGол",
+            "-1001769560306"
+          ],
+          "parser_profile": "antigol_daily_report",
+          "training_examples": "training-examples/antigol_2026-11-03.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": {
+        "label": "АнтиGол",
+        "username": "anti_gol",
+        "message_count": 29
+      },
+      "track_aliases": [
+        "Антигол"
+      ]
+    },
+    {
+      "peer_id": -1001759600109,
+      "current_registry": {
+        "title": "⚽️WinStreak | Ставки на футбол",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "⚽️WinStreak | Ставки на футбол",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": {
+        "label": "⚽️WinStreak | Ставки на футбол",
+        "username": null,
+        "message_count": 8
+      },
+      "track_aliases": [
+        "WINSTREAK"
+      ]
+    },
+    {
+      "peer_id": -1001711631706,
+      "current_registry": {
+        "title": "Ameneli Bets",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Ameneli Bets",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": {
+        "label": "Ameneli Bets",
+        "username": null,
+        "message_count": 7
+      },
+      "track_aliases": [
+        "Ameneli"
+      ]
+    },
+    {
+      "peer_id": -1001705599645,
+      "current_registry": {
+        "title": "Царь Горы | Capper`s Mountain",
+        "username": "cappersmountain",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Царь Горы | Capper`s Mountain",
+        "username": "cappersmountain",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "cappersmountain",
+          "source": "@cappersmountain",
+          "aliases": [
+            "Царь Горы | Capper`s Mountain",
+            "-1001705599645",
+            "c/1705599645"
+          ],
+          "parser_profile": null,
+          "training_examples": null,
+          "excluded_from_processing": true
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001626250631,
+      "current_registry": {
+        "title": "VseProSport VIP",
+        "username": "vseprosportvip",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "VseProSport VIP",
+        "username": "vseprosportvip",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "vseprosportvip",
+          "source": "@vseprosportvip",
+          "aliases": [
+            "-1001626250631"
+          ],
+          "parser_profile": "vseprosport",
+          "training_examples": null,
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001619302730,
+      "current_registry": {
+        "title": "Из грязи - в князи",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Из грязи - в князи",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "iz_gryazi_v_knyazi",
+          "source": "Из грязи - в князи",
+          "aliases": [
+            "Из грязи — в князи",
+            "c/1619302730",
+            "-1001619302730"
+          ],
+          "parser_profile": "iz_gryazi_v_knyazi",
+          "training_examples": "training-examples/iz_gryazi_v_knyazi_2026-11-03_2026-11-10.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001544640764,
+      "current_registry": {
+        "title": "3way Handicap",
+        "username": "threewayhandikap",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "3way Handicap",
+        "username": "threewayhandikap",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "threewayhandikap",
+          "source": "@threewayhandikap",
+          "aliases": [
+            "threewayhandikap",
+            "-1001544640764"
+          ],
+          "parser_profile": "threewayhandikap",
+          "training_examples": "training-examples/threewayhandikap_2026-11-04_2026-11-05.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001494931430,
+      "current_registry": {
+        "title": "В ПЛЮСЕ | Бесплатные прогнозы на спорт/Тренды",
+        "username": "in_the_plus_forecasts",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "В ПЛЮСЕ | Бесплатные прогнозы на спорт/Тренды",
+        "username": "in_the_plus_forecasts",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "in_the_plus_forecasts",
+          "source": "@in_the_plus_forecasts",
+          "aliases": [
+            "В ПЛЮСЕ | Бесплатные прогнозы на спорт/Тренды",
+            "-1001494931430"
+          ],
+          "parser_profile": null,
+          "training_examples": null,
+          "excluded_from_processing": true
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001490125220,
+      "current_registry": {
+        "title": "МАКСОН ПЛЮСУЕТ",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "МАКСОН ПЛЮСУЕТ",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": [
+        "Makson"
+      ]
+    },
+    {
+      "peer_id": -1001444054755,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "statist_nba",
+          "source": "STATIST",
+          "aliases": [
+            "STATIST",
+            "@STATIST_NBA",
+            "STATIST_NBA",
+            "-1001444054755"
+          ],
+          "parser_profile": "statist_nba",
+          "training_examples": "training-examples/statist_nba_2026-11-07.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001440211348,
+      "current_registry": {
+        "title": "N⛔️ G⚽️AL",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "N⛔️ G⚽️AL",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "no_goal",
+          "source": "N⛔️ G⚽️AL",
+          "aliases": [
+            "c/1440211348",
+            "-1001440211348"
+          ],
+          "parser_profile": "antigol_daily_report",
+          "training_examples": "training-examples/no_goal_2026-11-01_2026-11-11.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001341778929,
+      "current_registry": {
+        "title": "Panagea Bets | Прогнозы на спорт",
+        "username": "d2anal",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Panagea Bets | Прогнозы на спорт",
+        "username": "d2anal",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "panageabets",
+          "source": "@panageabets",
+          "aliases": [
+            "d2anal",
+            "-1001341778929"
+          ],
+          "parser_profile": "panagea",
+          "training_examples": null,
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": [
+        "Panagea"
+      ]
+    },
+    {
+      "peer_id": -1001326889073,
+      "current_registry": {
+        "title": "ОЛЕГ СОЛОВЬЕВ | ВЕЩИЙ | ПРОГНОЗЫ И СТАВКИ НА ФУТБОЛ",
+        "username": "solovyev_project",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "ОЛЕГ СОЛОВЬЕВ | ВЕЩИЙ | ПРОГНОЗЫ И СТАВКИ НА ФУТБОЛ",
+        "username": "solovyev_project",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "solovyev_project",
+          "source": "@solovyev_project",
+          "aliases": [
+            "-1001326889073"
+          ],
+          "parser_profile": "solovyev_project",
+          "training_examples": "training-examples/solovyev_project_2026-11-12.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": [
+        "Oleg"
+      ]
+    },
+    {
+      "peer_id": -1001325735474,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "podzemskiy",
+          "source": null,
+          "aliases": [
+            "Podzemskiy",
+            "PODZEMSKIY 🏀",
+            "c/1325735474",
+            "-1001325735474",
+            "PODZEMSKIY"
+          ],
+          "parser_profile": "podzemskiy_nba_single",
+          "training_examples": "training-examples/podzemskiy_2026-11-07.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001308213650,
+      "current_registry": {
+        "title": "Рвать буков! Анализ для ставок на спорт",
+        "username": "rvatbukov",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Рвать буков! Анализ для ставок на спорт",
+        "username": "rvatbukov",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "rvatbukov",
+          "source": "@rvatbukov",
+          "aliases": [
+            "-1001308213650"
+          ],
+          "parser_profile": "rvatbukov",
+          "training_examples": "training-examples/rvatbukov_2026-11-13.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": [
+        "Rvatbukov"
+      ]
+    },
+    {
+      "peer_id": -1001285514183,
+      "current_registry": {
+        "title": "Вплюсе / Прогнозы и ставки на футбол",
+        "username": "vplyuse_alexpigarev",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Вплюсе / Прогнозы и ставки на футбол",
+        "username": "vplyuse_alexpigarev",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "vplyuse_alexpigarev",
+          "source": "@vplyuse_alexpigarev",
+          "aliases": [
+            "vplyuse",
+            "-1001285514183"
+          ],
+          "parser_profile": "vplus",
+          "training_examples": null,
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": [
+        "Vpliuse Alex Pigarev"
+      ]
+    },
+    {
+      "peer_id": -1001186883866,
+      "current_registry": {
+        "title": "Хоккейный Бомонд",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Хоккейный Бомонд",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": {
+        "label": "Хоккейный Бомонд",
+        "username": null,
+        "message_count": 8
+      },
+      "track_aliases": []
+    },
+    {
+      "peer_id": -1001154202342,
+      "current_registry": {
+        "title": "⚽️ На шаг впереди 🏒",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "⚽️ На шаг впереди 🏒",
+        "username": null,
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [],
+      "saved_source": null,
+      "track_aliases": [
+        "Na step ahead"
+      ]
+    },
+    {
+      "peer_id": -1001142024883,
+      "current_registry": {
+        "title": "Вплюсе",
+        "username": "vpliuse",
+        "entity_type": "broadcast_channel"
+      },
+      "historical_registry": {
+        "title": "Вплюсе",
+        "username": "vpliuse",
+        "entity_type": "broadcast_channel"
+      },
+      "channel_rule_profiles": [
+        {
+          "key": "vpliuse",
+          "source": "@vpliuse",
+          "aliases": [
+            "Вплюсе",
+            "-1001142024883"
+          ],
+          "parser_profile": null,
+          "training_examples": null,
+          "excluded_from_processing": true
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": 1154202342,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "na_step_ahead",
+          "source": "⚽️ На шаг впереди 🏒",
+          "aliases": [
+            "На шаг впереди",
+            "⚽ На шаг впереди 🏒",
+            "c/1154202342",
+            "-1001154202342"
+          ],
+          "parser_profile": "na_step_ahead",
+          "training_examples": "training-examples/na_step_ahead_2026-11-03.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": 1186883866,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "hockey_bomond",
+          "source": "Хоккейный Бомонд",
+          "aliases": [
+            "Хоккейный Бомонд",
+            "c/1186883866",
+            "-1001186883866"
+          ],
+          "parser_profile": "hockey_bomond",
+          "training_examples": [
+            "training-examples/hockey_bomond_2026-11-05.jsonl",
+            "training-examples/hockey_bomond_2026-11-21.jsonl"
+          ],
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": 1490125220,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "makson_plussuet",
+          "source": "МАКСОН ПЛЮСУЕТ",
+          "aliases": [
+            "Максон Плюсует",
+            "c/1490125220",
+            "-1001490125220"
+          ],
+          "parser_profile": "makson_plussuet",
+          "training_examples": "training-examples/makson_plussuet_2026-11-04.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": 1711631706,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "ameneli_bets",
+          "source": "Ameneli Bets",
+          "aliases": [
+            "Ameneli Bets",
+            "c/1711631706",
+            "-1001711631706"
+          ],
+          "parser_profile": "ameneli_bets",
+          "training_examples": "training-examples/ameneli_bets_2026-11-04.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": 1759600109,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "winstreak",
+          "source": "⚽️WinStreak | Ставки на футбол",
+          "aliases": [
+            "WinStreak",
+            "WinStreak | Ставки на футбол",
+            "c/1759600109",
+            "-1001759600109"
+          ],
+          "parser_profile": "winstreak_results",
+          "training_examples": "20 reviewed records in two batches; gallery confirmed stake 1000 for posts 14146, 14320, 14369.",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": 2282158065,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "faktor",
+          "source": "Фактор",
+          "aliases": [
+            "Фактор",
+            "c/2282158065",
+            "-1002282158065"
+          ],
+          "parser_profile": "faktor_article_singles",
+          "training_examples": "training-examples/faktor_2026-11-07.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    },
+    {
+      "peer_id": 3300602690,
+      "current_registry": null,
+      "historical_registry": null,
+      "channel_rule_profiles": [
+        {
+          "key": "lucky_bets_parovoziki",
+          "source": "LUCKY BETS - Паровозики",
+          "aliases": [
+            "LUCKY BETS - Паровозики",
+            "c/3300602690",
+            "-1003300602690"
+          ],
+          "parser_profile": "lucky_bets_parovoziki",
+          "training_examples": "training-examples/lucky_bets_parovoziki_2026-11-04.jsonl",
+          "excluded_from_processing": false
+        }
+      ],
+      "saved_source": null,
+      "track_aliases": []
+    }
+  ],
+  "unresolved_track_sources": [
+    "WeARK — unresolved",
+    "Мои → Вплюсе (YouTube) — separate from Telegram vplyuse_alexpigarev",
+    "ВсеПроСпорт — web source",
+    "СТАВКА TV — web source"
+  ],
+  "safety_notes": [
+    "No source registries or rules were modified.",
+    "This draft is not an active collector input.",
+    "No Telegram channel identities were inferred from titles or usernames.",
+    "The 06 Nov registry is historical; the latest available registry snapshot is 15 Nov.",
+    "The 20 Nov saved-source snapshot is an additional observation; the hidden source remains unnamed."
+  ]
+}
