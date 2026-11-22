@@ -88,7 +88,12 @@
       "runtime_registry_activation": false
     },
     "account_inventory_rule_gaps": {
-      "in_scope_peer_ids_without_parser_profile": [
+      "in_scope_peer_ids_without_rule_entry": [
+        -1003831617348,
+        -1002028758070,
+        -1001988779690
+      ],
+      "in_scope_peer_ids_without_active_parser_profile": [
         -1003831617348,
         -1002028758070,
         -1001988779690,
