@@ -1,3 +1,5 @@
+from contextlib import redirect_stderr
+from io import StringIO
 import json
 import os
 import sys
@@ -18,6 +20,28 @@ from review_saved_posts_peerid import ensure_incremental_output_safe, post_signa
 
 
 class ReviewSavedPostsPeerIdSafetyTests(unittest.TestCase):
+    def test_cli_blocks_excluded_source_before_collecting_or_writing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "output"
+            for mode in ("--collect-only", "--serve-only"):
+                with (
+                    self.subTest(mode=mode),
+                    patch.object(sys, "argv", ["review_saved_posts_peerid.py", "--source", "@vpliuse",
+                                               "--output", str(output), mode]),
+                    patch.object(reviewer.os, "umask"),
+                    patch.object(reviewer, "collect", side_effect=AssertionError("Collected")) as collect,
+                    patch.object(reviewer, "refresh_profile_image_odds",
+                                 side_effect=AssertionError("Read review output")) as refresh,
+                    redirect_stderr(StringIO()) as stderr,
+                ):
+                    with self.assertRaises(SystemExit) as raised:
+                        reviewer.main()
+                    self.assertEqual(raised.exception.code, 2)
+                    self.assertIn("Channel is excluded", stderr.getvalue())
+                    collect.assert_not_called()
+                    refresh.assert_not_called()
+                    self.assertFalse(output.exists())
+
     def test_post_signature_collapses_whitespace(self):
         self.assertEqual(
             post_signature({"text": "First\n\t second  post"}),
@@ -90,6 +114,33 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
                 )
                 self.client.get_entity.assert_awaited_once_with(peer)
                 self.assertEqual(records[0]["source_peer_id"], peer)
+
+    async def test_excluded_source_never_reads_config_creates_client_connects_or_writes(self):
+        for source, peer in (
+            ("@vpliuse", None),
+            ("Вплюсе", None),
+            ("-1001142024883", None),
+            ("https://t.me/vpliuse", None),
+            ("Ameneli Bets", -1001142024883),
+            ("@in_the_plus_forecasts", None),
+        ):
+            with self.subTest(source=source, peer=peer), patch.object(reviewer.Config, "read") as read:
+                with self.assertRaisesRegex(RuntimeError, "Channel is excluded"):
+                    await reviewer.collect(self.config, self.output, source, expected_peer_id=peer)
+                read.assert_not_called()
+                reviewer.TelegramClient.assert_not_called()
+                self.client.connect.assert_not_called()
+                self.client.iter_messages.assert_not_called()
+                self.assertFalse(self.output.exists())
+
+    async def test_excluded_peer_discovered_during_resolution_is_never_collected(self):
+        self.client.get_entity.return_value = PeerChannel(1142024883)
+        with self.assertRaisesRegex(RuntimeError, "Channel is excluded"):
+            await reviewer.collect(self.config, self.output, "https://t.me/+opaque-invite")
+        self.client.iter_messages.assert_not_called()
+        self.client.download_media.assert_not_called()
+        self.client.disconnect.assert_awaited_once()
+        self.assertFalse(self.output.exists())
 
     async def test_rejects_wrong_account_and_same_name_wrong_peer_before_read(self):
         self.client.get_me.return_value.id = 43
