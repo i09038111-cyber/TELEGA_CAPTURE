@@ -105,7 +105,7 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
                                        expected_peer_id=self.peer, expected_account_id=42)
         self.client.iter_messages.assert_not_called()
 
-    async def test_retains_unknown_and_wrong_peers_separately_without_attribution(self):
+    async def test_retains_unknown_and_conflicting_peers_separately_without_attribution(self):
         self.messages = [
             self.message(1, PeerChannel(1711631706)),
             self.message(2),
@@ -113,9 +113,10 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
             self.message(4, PeerChannel(1711631706), PeerChannel(99)),
             self.message(5, PeerChannel(100)),
             self.message(6, saved=PeerUser(42), forwarded=False),
+            self.message(7, saved=PeerUser(42)),
+            self.message(8, saved=PeerUser(2666000)),
         ]
         self.messages[1].media = object()
-        self.client.download_media.return_value = str(self.output / "media" / "review-2.jpg")
         records, _ = await reviewer.collect(
             self.config, self.output, "Ameneli Bets",
             expected_peer_id=self.peer, expected_account_id=42,
@@ -123,16 +124,48 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual([r["saved_message_ids"] for r in records], [[1]])
         review = json.loads((self.output / "review_required.json").read_text())
-        self.assertEqual([r["saved_message_id"] for r in review], [2, 3, 4])
+        self.assertEqual([r["saved_message_id"] for r in review], [2, 4, 7, 8])
         self.assertEqual([r["review_reason"] for r in review],
-                         ["unknown_peer", "unexpected_peer", "conflicting_peers"])
+                         ["unknown_peer", "conflicting_peers", "unknown_peer", "unknown_peer"])
         self.assertEqual(review[0]["text"], "post 2")
-        self.assertEqual(review[0]["attachments"], [{"filename": "review-2.jpg"}])
+        self.assertTrue(review[0]["has_media"])
+        self.assertTrue(all(r["attachments"] == [] for r in review))
+        self.client.download_media.assert_not_called()
         self.assertTrue(all("source_peer_id" not in r and "capture_source_peer_id" not in r for r in review))
 
-    async def test_review_records_survive_failed_attachment_download(self):
-        self.messages = [self.message(1), self.message(2, PeerChannel(99))]
-        self.messages[0].media = object()
+    async def test_only_confirmed_in_scope_attachments_are_downloaded(self):
+        approved = PeerChannel(1711631706)
+        vip5 = PeerChannel(3918604784)
+        parovoz = PeerChannel(2005850194)
+        confirmed = self.message(1, approved)
+        self.messages = [
+            confirmed,
+            self.message(2, vip5),
+            self.message(3, parovoz),
+            self.message(4, PeerChannel(99)),
+            self.message(5),
+            self.message(6, approved, vip5),
+            self.message(7, parovoz, approved),
+            self.message(8, vip5, parovoz),
+        ]
+        for message in self.messages:
+            message.media = object()
+        records, _ = await reviewer.collect(
+            self.config, self.output, "Ameneli Bets",
+            expected_peer_id=self.peer, expected_account_id=42,
+            review_account_peer_ids=(self.peer,),
+        )
+        self.client.download_media.assert_awaited_once_with(
+            confirmed, file=str(self.output / "media" / "tmp-1"),
+        )
+        self.assertEqual([record["saved_message_ids"] for record in records], [[1]])
+        review = json.loads((self.output / "review_required.json").read_text())
+        self.assertEqual([record["saved_message_id"] for record in review], [5, 6, 7, 8])
+        self.assertTrue(all(record["has_media"] and not record["attachments"] for record in review))
+
+    async def test_review_records_survive_failed_confirmed_attachment_download(self):
+        self.messages = [self.message(1), self.message(2, PeerChannel(1711631706))]
+        self.messages[1].media = object()
         self.client.download_media.side_effect = OSError("download failed")
         with self.assertRaisesRegex(OSError, "download failed"):
             await reviewer.collect(
@@ -141,8 +174,8 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
                 review_account_peer_ids=(self.peer,),
             )
         review = json.loads((self.output / "review_required.json").read_text())
-        self.assertEqual([record["saved_message_id"] for record in review], [1, 2])
-        self.assertTrue(review[0]["has_media"])
+        self.assertEqual([record["saved_message_id"] for record in review], [1])
+        self.assertEqual(review[0]["text"], "post 1")
 
     async def test_legacy_call_keeps_name_fallback(self):
         self.messages = [self.message(1)]

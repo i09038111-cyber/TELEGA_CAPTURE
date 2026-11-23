@@ -384,11 +384,15 @@ async def collect(config_path: Path, output: Path, source: str,
                     continue
             else:
                 observed_ids = saved_source_peer_ids(message)
+                # Telegram can use the account or the anonymous saved-dialog ID
+                # when the original source is unavailable.
+                unknown_peer = not observed_ids - {expected_account_id, 2666000}
                 if review_scope and (
-                    getattr(message, "fwd_from", None)
-                    or observed_ids - {expected_account_id}
-                ) and (len(observed_ids) != 1 or not observed_ids <= review_scope):
-                    review_messages.append((message, observed_ids))
+                    len(observed_ids) > 1
+                    or (unknown_peer and getattr(message, "fwd_from", None))
+                ):
+                    reason = "unknown_peer" if unknown_peer else "conflicting_peers"
+                    review_messages.append((message, observed_ids, reason))
                 if observed_ids != {target_id}:
                     continue
             matched_message_count += 1
@@ -434,38 +438,21 @@ async def collect(config_path: Path, output: Path, source: str,
             f"дополнительных сообщений в альбомах: {merged_messages}",
             flush=True,
         )
-        for message, observed_ids in review_messages:
+        for message, observed_ids, reason in review_messages:
             review_records.append({
                 "saved_message_id": message.id,
                 "grouped_id": getattr(message, "grouped_id", None),
                 "date": message.date.isoformat() if message.date else None,
                 "source_message_id": source_post_id(message),
                 "observed_peer_ids": sorted(observed_ids),
-                "review_reason": (
-                    "unknown_peer" if not observed_ids else
-                    "conflicting_peers" if len(observed_ids) > 1 else "unexpected_peer"
-                ),
+                "review_reason": reason,
                 "forwarded_author": getattr(getattr(message, "fwd_from", None), "from_name", None),
                 "text": message.message or "",
                 "has_media": bool(message.media),
                 "attachments": [],
             })
         if review_scope:
-            review_path = output / "review_required.json"
-            atomic_json(review_path, review_records)
-            # Preserve every review record even if an attachment download fails.
-            try:
-                for (message, _), record in zip(review_messages, review_records, strict=True):
-                    if not message.media:
-                        continue
-                    media_path = await client.download_media(
-                        message, file=str(media_dir / f"review-{message.id}")
-                    )
-                    if media_path:
-                        record["attachments"].append({"filename": Path(media_path).name})
-            finally:
-                if review_records:
-                    atomic_json(review_path, review_records)
+            atomic_json(output / "review_required.json", review_records)
 
         for index, group in enumerate(groups, 1):
             first = group[0]
