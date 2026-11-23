@@ -44,7 +44,7 @@ JSON Schema Draft 2020-12 прошла `Draft202012Validator.check_schema()` и 
 
 | Канал | Peer ID |
 |---|---:|
-| 10 STAVOK® | SPORT | `-1003381227122` |
+| 10 STAVOK® \| SPORT | `-1003381227122` |
 | FAMILY ROOM | `-1002552760015` |
 | QuickIntent | `-1002336142909` |
 | VIP ROOM | `-1002295132322` |
