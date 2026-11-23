@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://telega.local/schema/telega-transfer-candidate-draft-0.1.json",
+  "title": "TELEGA CAPTURE to TRACK candidate envelope",
+  "description": "Draft-only envelope schema for reviewing CAPTURE parser candidates before any TRACK journal entry.",
+  "$comment": "DRAFT_NOT_ACTIVE. This schema documents a proposed transfer boundary; it does not enable runtime loading, automated import, financial calculations, or journal writes. Unknown or missing source identity must remain a manual blocker.",
+  "type": "object",
+  "required": [
+    "source_chat_id",
+    "source_message_id",
+    "record_type",
+    "legs",
+    "evidence",
+    "warnings"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "0.1"
+    },
+    "source_chat_id": {
+      "$ref": "#/$defs/telegramId",
+      "description": "Telegram peer ID. A channel name or username is not an identity key."
+    },
+    "source_message_id": {
+      "$ref": "#/$defs/telegramId",
+      "description": "ID of the source Telegram post; never the bookmaker ticket number."
+    },
+    "source_revision_id": {
+      "$ref": "#/$defs/telegramId",
+      "description": "Optional content revision identifier from the source archive."
+    },
+    "source_post_date": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "Optional publication time, distinct from the event date. Transfer metadata; not guaranteed by the current parser."
+    },
+    "channel_rule_profile": {
+      "type": ["string", "null"],
+      "description": "Parser profile used for the source, if available."
+    },
+    "record_type": {
+      "type": "string",
+      "enum": [
+        "tip_card",
+        "bookmaker_slip",
+        "text_list",
+        "recap",
+        "outcome_recap",
+        "cashout_or_removal",
+        "commentary",
+        "unknown",
+        "excluded"
+      ]
+    },
+    "ticket_number": {
+      "type": ["string", "integer", "null"],
+      "description": "Optional visible bookmaker ticket number. It is a separate identifier and must never replace source_message_id."
+    },
+    "ticket_structure": {
+      "type": ["string", "null"],
+      "description": "Optional parser classification such as single or express."
+    },
+    "legs": {
+      "type": "array",
+      "description": "Ordered selections belonging to this candidate. Preserve order and do not merge by similar text.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "event": {},
+          "participant": {},
+          "competition": {},
+          "market": {},
+          "selection": {},
+          "odds": {},
+          "stake": {},
+          "reported_status": {},
+          "reported_status_marker": {},
+          "possible_payout": {},
+          "evidence": {},
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "stake": {
+      "description": "Observed stake only; never inferred from a possible payout.",
+      "type": ["number", "string", "null"]
+    },
+    "possible_payout": {
+      "type": ["number", "string", "null"]
+    },
+    "total_odds": {
+      "type": ["number", "string", "null"]
+    },
+    "bookmaker": {
+      "type": ["string", "null"]
+    },
+    "cashout_offer": {
+      "type": ["boolean", "null"]
+    },
+    "reported_status": {
+      "description": "Explicitly reported status, if present. Missing or ambiguous status remains unknown and requires review."
+    },
+    "reported_status_marker": {},
+    "reported_outcomes": {
+      "type": "array",
+      "items": {}
+    },
+    "telegram_references": {
+      "type": "array",
+      "items": {}
+    },
+    "evidence": {
+      "description": "Field-level source provenance and OCR/media evidence. Preserve the parser's original structure.",
+      "oneOf": [
+        { "type": "array" },
+        { "type": "object" }
+      ]
+    },
+    "ocr": {
+      "description": "Optional OCR result and provenance, preserved without rewriting the source archive."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {}
+    },
+    "express_singles": {
+      "type": "array",
+      "description": "Optional parser expansion for profiles that emit express legs as individual records; keep linked to the parent candidate.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source_message_id": { "$ref": "#/$defs/telegramId" },
+          "record_type": { "type": "string" },
+          "ticket_structure": { "type": "string" },
+          "parent_source_message_id": { "$ref": "#/$defs/telegramId" },
+          "leg_index": { "type": "integer", "minimum": 0 },
+          "event": {},
+          "participant": {},
+          "market": {},
+          "selection": {},
+          "odds": {},
+          "reported_status": {},
+          "warnings": { "type": "array" }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "$defs": {
+    "telegramId": {
+      "type": ["integer", "string", "null"],
+      "description": "Numeric Telegram identifier, retained as a string if a producer cannot represent it safely as an integer."
+    }
+  },
+  "additionalProperties": true
+}
