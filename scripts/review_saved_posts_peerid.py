@@ -284,6 +284,19 @@ def suffix_for_mime(mime: str, path: Path) -> str:
     return suffix or media_suffix(path)
 
 
+def _require_allowed_source(source: str, expected_peer_id: int | None) -> dict:
+    channel_rule = get_channel_rule(source)
+    username, is_invite = utils.parse_username(source)
+    if (
+        channel_rule.get("excluded_from_processing")
+        or (username and not is_invite and get_channel_rule(username).get("excluded_from_processing"))
+        or (expected_peer_id is not None
+            and get_channel_rule(expected_peer_id).get("excluded_from_processing"))
+    ):
+        raise RuntimeError(f"Channel is excluded from collection and review: {source}")
+    return channel_rule
+
+
 async def resolve_source(client, source: str, channel_rule: dict | None = None):
     """Resolve configured channels by their reviewed peer ID before display names."""
     peer_id_value = (channel_rule or {}).get("peer_id")
@@ -328,6 +341,7 @@ async def collect(config_path: Path, output: Path, source: str,
                  expected_account_id: int | None = None,
                  review_account_peer_ids: tuple[int, ...] = (),
                  ) -> tuple[list[dict], Path]:
+    channel_rule = _require_allowed_source(source, expected_peer_id)
     if not os.environ.get("TELEGRAM_API_ID") or not os.environ.get("TELEGRAM_API_HASH"):
         raise RuntimeError("TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы в этом окне Termux")
     config = Config.read(config_path.expanduser())
@@ -336,7 +350,6 @@ async def collect(config_path: Path, output: Path, source: str,
         raise FileNotFoundError(f"Account2 session file not found: {session_path}")
     output = output.expanduser().resolve()
     media_dir = output / "media"
-    media_dir.mkdir(parents=True, exist_ok=True)
     client = TelegramClient(
         str(session_path), int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"]
     )
@@ -360,7 +373,6 @@ async def collect(config_path: Path, output: Path, source: str,
             me = await client.get_me()
             if getattr(me, "id", None) != expected_account_id:
                 raise RuntimeError("Telegram-сессия не соответствует ожидаемому аккаунту")
-        channel_rule = get_channel_rule(source)
         if expected_peer_id is None:
             target = await resolve_source(client, source, channel_rule)
         else:
@@ -368,6 +380,9 @@ async def collect(config_path: Path, output: Path, source: str,
         target_id = utils.get_peer_id(target)
         if expected_peer_id is not None and target_id != expected_peer_id:
             raise RuntimeError("Telegram вернул канал с другим peer ID")
+        if get_channel_rule(target_id).get("excluded_from_processing"):
+            raise RuntimeError(f"Channel is excluded from collection and review: {source}")
+        media_dir.mkdir(parents=True, exist_ok=True)
         source_username = str(getattr(target, "username", None) or (f"c/{target.id}" if getattr(target, "id", None) else source.lstrip("@")))
         source_name = str(getattr(target, "title", None) or source_username)
         source_aliases = tuple(dict.fromkeys(
@@ -1720,6 +1735,10 @@ def main() -> int:
     parser.add_argument("--baseline-posts", type=Path,
                         help="saved_posts.json прежнего сбора; автоматически отсекает уже сохранённые сообщения")
     args = parser.parse_args()
+    try:
+        _require_allowed_source(args.source, args.expected_peer_id)
+    except RuntimeError as exc:
+        parser.error(str(exc))
     if args.review_account_peer_id and args.expected_peer_id not in args.review_account_peer_id:
         parser.error("Ожидаемый peer ID должен входить в список источников аккаунта")
     output = args.output.expanduser().resolve()

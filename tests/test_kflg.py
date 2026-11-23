@@ -74,6 +74,8 @@ class KflgReviewRegressionTests(unittest.TestCase):
             self.assertEqual(len(export_lines), 11)
             self.assertTrue(all("https://t.me/kefolog/" in line for line in export_lines))
             self.assertTrue(all("| @" in line for line in export_lines))
+            for message_id, (odds, status, _) in EXPECTED.items():
+                self.assertIn(f"https://t.me/kefolog/{message_id} | @{odds} | {status}", export_lines)
             self.assertNotIn("флэт", export.casefold())
             self.assertNotIn("0.5", export)
             self.assertNotIn("+0.4", export)
@@ -102,6 +104,84 @@ class KflgReviewRegressionTests(unittest.TestCase):
             self.assertEqual(record["legs"][0]["odds"], "1.93")
             self.assertEqual(record["legs"][0]["reported_status"], "LOSS")
             self.assertFalse(record["review_needed"])
+
+    def test_unsettled_pick_keeps_market_price_source_and_calculation_note(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            posts_path = root / "saved_posts.json"
+            output = root / "result.jsonl"
+            export = root / "KFLG_KEFOLOGY_STATUS_ODDS.txt"
+            post = {
+                "key": "unsettled-kflg-post",
+                "source_username": "kefolog",
+                "source_message_id": 19003,
+                "saved_message_ids": [29003],
+                "source_date": "2026-11-21T00:00:00+00:00",
+                "text": "Альфа — Бета\nТБ 2.5\nКф: 1.930",
+                "attachments": [],
+            }
+            posts_path.write_text(json.dumps([post]), encoding="utf-8")
+
+            rebuild_saved_posts.rebuild(posts_path, output, None, None, "@kefolog")
+            first_output = output.read_bytes()
+            first_export = export.read_bytes()
+            record = json.loads(first_output)
+            self.assertEqual(record["source_message_id"], 19003)
+            self.assertEqual(len(record["legs"]), 1)
+            (leg,) = record["legs"]
+            self.assertEqual(leg["market"], "ТБ 2.5")
+            self.assertEqual(leg["selection"], "ТБ 2.5")
+            self.assertEqual(leg["odds"], "1.930")
+            self.assertIsNone(leg.get("reported_status"))
+            self.assertIsNone(leg.get("event_date"))
+            self.assertEqual(
+                export.read_text(encoding="utf-8").splitlines(),
+                ["https://t.me/kefolog/19003 | Альфа - Бета | ТБ 2.5 | период:  | "
+                 "дата матча:  | @1.930 | Расчет для чата телега"],
+            )
+
+            duplicate = dict(post, key="saved-again", saved_message_ids=[29004])
+            posts_path.write_text(json.dumps([post, duplicate]), encoding="utf-8")
+            summary = rebuild_saved_posts.rebuild(posts_path, output, output, None, "@kefolog")
+            self.assertEqual(summary["bet_records"], 1)
+            self.assertEqual(export.read_bytes(), first_export)
+            self.assertEqual(json.loads(output.read_bytes())["legs"], record["legs"])
+            repeated_output = output.read_bytes()
+            rebuild_saved_posts.rebuild(posts_path, output, output, None, "@kefolog")
+            self.assertEqual(output.read_bytes(), repeated_output)
+            self.assertEqual(export.read_bytes(), first_export)
+
+            post["text"] += "\nДата матча: 23.11"
+            posts_path.write_text(json.dumps([post]), encoding="utf-8")
+            rebuild_saved_posts.rebuild(posts_path, output, None, None, "@kefolog")
+            self.assertEqual(json.loads(output.read_bytes())["legs"][0]["event_date"], "23.11")
+            self.assertIn("дата матча: 23.11 | @1.930", export.read_text(encoding="utf-8"))
+
+    def test_decimal_market_lines_and_prices_are_not_match_dates(self):
+        extract = rebuild_saved_posts._extract_explicit_match_date
+        for line in (
+            "ТБ 2.5", "Ф1(-2.5)", "Фора 1 (+2.05)", "Кф: 2.05", "Коэффициент 2.05 18:00",
+            "@ 2.05", "2.05", "⚽️ 0.5 флэта. 1.05",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNone(extract([line], []))
+                self.assertIsNone(extract([], [{"text": line}]))
+
+    def test_explicit_match_dates_in_text_and_ocr(self):
+        extract = rebuild_saved_posts._extract_explicit_match_date
+        cases = {
+            "Матч состоится 2.5\nТБ 2.5": "02.05",
+            "Дата публикации: 22.11.2026 | Дата матча: 23.11": "23.11",
+            "Дата матча:\n23/11/2026\nФ2 (-1.5)": "23.11.2026",
+            "Альфа — Бета | 23.11, 18:00": "23.11",
+            "Матч 23 ноября 2026\nКэф 1.05": "23.11.2026",
+            "Опубликовано 22.11.2026\nТБ 2.5": None,
+            "22.11.2026 (дата публикации)\nТБ 2.5": None,
+        }
+        for body, expected in cases.items():
+            with self.subTest(body=body):
+                self.assertEqual(extract([body], []), expected)
+                self.assertEqual(extract([], [{"text": body}]), expected)
 
     def test_collection_filters_saved_forwards_by_peer_id_without_resolving_channel(self):
         message = SimpleNamespace(

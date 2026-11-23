@@ -210,44 +210,88 @@ _MONTH_NUMBERS = {
     "сентября": "09", "октября": "10", "ноября": "11", "декабря": "12",
 }
 
+_BET_LINE_PREFIX = (
+    r"(?:(?<!\w)(?:[тt][бм]|[иi][тt][бм]\s*[12]?|ф(?:ора)?\s*[12]?|"
+    r"больше|меньше|over|under)|[<>])"
+)
+
 
 def _extract_explicit_match_date(texts: list[str], blocks: list[dict]) -> str | None:
-    """Return a match date stated in post text/OCR; never use Telegram publish time."""
+    """Return a match date stated in post text or OCR."""
     candidates: list[tuple[str, int]] = []
     sources = [str(text) for text in texts]
     sources.extend(str(block.get("text") or "") for block in blocks)
-    numeric = re.compile(r"(?<!\d)(\d{1,2})[./](\d{1,2})(?:[./](20\d{2}))?(?!\d)")
+    numeric = re.compile(
+        r"(?<![\w./@+−-])(\d{1,2})[./](\d{1,2})(?:[./](20\d{2}))?"
+        r"(?![\w/]|[.,]\d)"
+    )
     month_names = "|".join(_MONTH_NUMBERS)
-    russian = re.compile(rf"(?i)(?<!\d)(\d{{1,2}})\s+({month_names})(?:\s+(20\d{{2}}))?(?!\d)")
-    publish_context = re.compile(r"(?i)(?:дата\s+публикации|опубликован[оа]?|публикация|выложен[оа]?|posted)")
-    match_context = re.compile(r"(?i)(?:дата\s+(?:матча|игры|встречи)|(?:матч|игра|встреча)\s+(?:состоится|назначен[ао]?|пройд[её]т)|начало\s+(?:матча|игры))")
+    russian = re.compile(rf"(?i)(?<!\w)(\d{{1,2}})\s+({month_names})(?:\s+(20\d{{2}}))?\b")
+    publish_context = re.compile(r"(?i)\b(?:публикаци[яи]|опубликован[оа]?|выложен[оа]?|posted)\b")
+    match_context = re.compile(
+        r"(?i)\b(?:дата(?:\s+(?:матча|игры|встречи|события))?|"
+        r"(?:матч|игра|встреча)\s+(?:состоится|назначен[ао]?(?:\s+на)?|пройд[её]т)|"
+        r"начало\s+(?:матча|игры|встречи))\s*[:：–—-]?\s*$"
+    )
+    publish_suffix = re.compile(r"(?i)^[ \t]*[,–—(-]?[ \t]*дата\s+публикации\b")
+    match_time = re.compile(r"(?i)^[ \t]*(?:[,|–—-][ \t]*|в[ \t]+)?(?:[01]?\d|2[0-3]):[0-5]\d\b")
+    bet_context = re.compile(
+        rf"(?i)(?:{_BET_LINE_PREFIX}|\b(?:кф|кэф|коэф(?:ф(?:ициент)?)?|odds)|@)"
+        r"\s*[:：=]?[ \t]*\(?[ \t]*[+−-]?[ \t]*$"
+    )
     for source in sources:
         for pattern, russian_month in ((numeric, False), (russian, True)):
             for found in pattern.finditer(source):
                 before, after = found.groups()[:2]
+                year = found.group(3)
+                prefix = source[max(0, found.start() - 65):found.start()]
+                suffix = source[found.end():]
+                has_match_label = bool(match_context.search(prefix))
+                if not has_match_label and (
+                    publish_context.search(prefix.rstrip().rsplit("\n", 1)[-1])
+                    or publish_suffix.match(suffix)
+                ):
+                    continue
+                if not russian_month:
+                    if bet_context.search(prefix):
+                        continue
+                    # A short numeric date shares its format with odds and market lines.
+                    if not year and not has_match_label and not match_time.match(suffix):
+                        continue
                 if russian_month:
                     day, month = int(before), _MONTH_NUMBERS[after.casefold()]
-                    year = found.group(3)
                 else:
                     day, month = int(before), int(after)
-                    year = found.group(3)
                     if month > 12 and day <= 12:
                         day, month = month, day
                     month = f"{month:02d}"
                 if not (1 <= day <= 31 and 1 <= int(month) <= 12):
                     continue
-                left, right = max(0, found.start() - 65), min(len(source), found.end() + 65)
-                context = source[left:right]
-                if publish_context.search(context):
-                    continue
                 value = f"{day:02d}.{month}" + (f".{year}" if year else "")
-                weight = 2 if match_context.search(context) else 1
-                candidates.append((value, weight))
+                candidates.append((value, 2 if has_match_label else 1))
     if not candidates:
         return None
     strong = {value for value, weight in candidates if weight == 2}
     values = strong if strong else {value for value, _ in candidates}
     return next(iter(values)) if len(values) == 1 else None
+
+
+def _restore_kflg_market_line(leg: dict) -> None:
+    """Restore a KFLG threshold that the generic parser interpreted as trailing odds."""
+    evidence = leg.get("evidence") or {}
+    market_text = (evidence.get("market") or {}).get("text")
+    odds = evidence.get("odds") or {}
+    if not market_text or odds.get("text") != market_text:
+        return
+    threshold = re.search(
+        rf"(?i){_BET_LINE_PREFIX}\s*(?P<line>[+−-]?\d+[.,]\d+)\s*$",
+        market_text,
+    )
+    if threshold and threshold["line"].lstrip("+−-") == odds.get("raw"):
+        selection = f"{(leg.get('selection') or '').rstrip(' +−-')} {threshold['line']}".strip()
+        leg["selection"] = leg["market"] = selection
+        leg["odds"] = None
+        evidence.pop("odds", None)
 
 
 def _explicit_market_period(leg: dict) -> str | None:
@@ -3638,6 +3682,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             source_chat_id=source,
             ocr_blocks=parse_blocks,
         )
+        if is_kflg_kefology:
+            for leg in result.get("legs") or []:
+                _restore_kflg_market_line(leg)
         if is_cyclobetting:
             result["source_texts"] = list(item["texts"])
             _apply_cyclobetting_ocr_cards(result, message_id, parse_blocks)
@@ -5221,8 +5268,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         period = leg.get("market_period") or ""
         event_date = leg.get("event_date") or leg.get("match_date") or ""
         rendered_odds = odds if odds is not None else (leg.get("odds") or "")
-        return (f"{source} | {event} | {market} | период: {period} | "
-                f"дата матча: {event_date} | @{rendered_odds}")
+        line = (
+            f"{source} | {event} | {market} | период: {period} | "
+            f"дата матча: {event_date} | @{rendered_odds}"
+        )
+        if is_kflg_kefology:
+            line += " | Расчет для чата телега"
+        return line
 
     def status_export_line(item: dict, leg: dict, status: str | None = None,
                            odds: str | None = None, detail: str | None = None) -> str:
