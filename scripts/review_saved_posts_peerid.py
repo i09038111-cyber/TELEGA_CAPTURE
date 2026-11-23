@@ -213,6 +213,16 @@ def is_target_message(message, target_id: int, source_aliases: tuple[str, ...] =
     return any(alias and alias in normalized_author for alias in aliases)
 
 
+def saved_source_peer_ids(message) -> set[int]:
+    fwd = getattr(message, "fwd_from", None)
+    return {value for obj in (
+        getattr(fwd, "from_id", None),
+        getattr(fwd, "saved_from_peer", None),
+        getattr(message, "saved_peer_id", None),
+        getattr(message, "saved_from_peer", None),
+    ) if (value := peer_id(obj)) is not None}
+
+
 def source_post_id(message) -> int | None:
     fwd = getattr(message, "fwd_from", None)
     original_id = getattr(fwd, "channel_post", None) if fwd else None
@@ -313,7 +323,10 @@ async def collect(config_path: Path, output: Path, source: str,
                  after_source_message_id: int | None = None,
                  after_saved_message_id: int | None = None,
                  baseline_signatures: dict[int, tuple[str, tuple[str, ...]]] | None = None,
-                 session_override: Path | None = None
+                 session_override: Path | None = None, *,
+                 expected_peer_id: int | None = None,
+                 expected_account_id: int | None = None,
+                 review_account_peer_ids: tuple[int, ...] = (),
                  ) -> tuple[list[dict], Path]:
     if not os.environ.get("TELEGRAM_API_ID") or not os.environ.get("TELEGRAM_API_HASH"):
         raise RuntimeError("TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы в этом окне Termux")
@@ -328,6 +341,7 @@ async def collect(config_path: Path, output: Path, source: str,
         str(session_path), int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"]
     )
     records: list[dict] = []
+    review_records: list[dict] = []
     saved_message_count = 0
     matched_message_count = 0
     try:
@@ -342,9 +356,18 @@ async def collect(config_path: Path, output: Path, source: str,
                     "Account2-сессия не подтвердила @Ilya0591984; "
                     "сбор остановлен (username=" + (username or "нет") + ")"
                 )
+        if expected_account_id is not None:
+            me = await client.get_me()
+            if getattr(me, "id", None) != expected_account_id:
+                raise RuntimeError("Telegram-сессия не соответствует ожидаемому аккаунту")
         channel_rule = get_channel_rule(source)
-        target = await resolve_source(client, source, channel_rule)
+        if expected_peer_id is None:
+            target = await resolve_source(client, source, channel_rule)
+        else:
+            target = await client.get_entity(expected_peer_id)
         target_id = utils.get_peer_id(target)
+        if expected_peer_id is not None and target_id != expected_peer_id:
+            raise RuntimeError("Telegram вернул канал с другим peer ID")
         source_username = str(getattr(target, "username", None) or (f"c/{target.id}" if getattr(target, "id", None) else source.lstrip("@")))
         source_name = str(getattr(target, "title", None) or source_username)
         source_aliases = tuple(dict.fromkeys(
@@ -352,10 +375,26 @@ async def collect(config_path: Path, output: Path, source: str,
         ))
         groups: list[list] = []
         by_album: dict[tuple, list] = {}
+        review_messages = []
+        review_scope = set(review_account_peer_ids)
         async for message in client.iter_messages("me", reverse=True):
             saved_message_count += 1
-            if not is_target_message(message, target_id, source_aliases):
-                continue
+            if expected_peer_id is None:
+                if not is_target_message(message, target_id, source_aliases):
+                    continue
+            else:
+                observed_ids = saved_source_peer_ids(message)
+                # Telegram can use the account or the anonymous saved-dialog ID
+                # when the original source is unavailable.
+                unknown_peer = not observed_ids - {expected_account_id, 2666000}
+                if review_scope and (
+                    len(observed_ids) > 1
+                    or (unknown_peer and getattr(message, "fwd_from", None))
+                ):
+                    reason = "unknown_peer" if unknown_peer else "conflicting_peers"
+                    review_messages.append((message, observed_ids, reason))
+                if observed_ids != {target_id}:
+                    continue
             matched_message_count += 1
             grouped_id = getattr(message, "grouped_id", None)
             key = (grouped_id, target_id) if grouped_id else None
@@ -399,6 +438,22 @@ async def collect(config_path: Path, output: Path, source: str,
             f"дополнительных сообщений в альбомах: {merged_messages}",
             flush=True,
         )
+        for message, observed_ids, reason in review_messages:
+            review_records.append({
+                "saved_message_id": message.id,
+                "grouped_id": getattr(message, "grouped_id", None),
+                "date": message.date.isoformat() if message.date else None,
+                "source_message_id": source_post_id(message),
+                "observed_peer_ids": sorted(observed_ids),
+                "review_reason": reason,
+                "forwarded_author": getattr(getattr(message, "fwd_from", None), "from_name", None),
+                "text": message.message or "",
+                "has_media": bool(message.media),
+                "attachments": [],
+            })
+        if review_scope:
+            atomic_json(output / "review_required.json", review_records)
+
         for index, group in enumerate(groups, 1):
             first = group[0]
             fwd = getattr(first, "fwd_from", None)
@@ -433,6 +488,7 @@ async def collect(config_path: Path, output: Path, source: str,
                 "key": post_key,
                 "source_username": source_username,
                 "source_name": source_name,
+                **({"source_peer_id": target_id} if expected_peer_id is not None else {}),
                 "saved_message_ids": [m.id for m in group],
                 "source_message_id": original_id,
                 "source_date": (
@@ -469,6 +525,8 @@ async def collect(config_path: Path, output: Path, source: str,
             print(f"Повторных исходных постов пропущено: {duplicate_count}", flush=True)
     if not records:
         print(f"Новых или изменённых постов канала {source} не найдено.", flush=True)
+        if expected_peer_id is not None:
+            atomic_json(output / "saved_posts.json", [])
         return [], output
     posts_path = output / "saved_posts.json"
     atomic_json(posts_path, records)
@@ -1643,6 +1701,9 @@ def main() -> int:
     parser.add_argument("--config", type=Path, default=Path("../TELEGA_CAPTURE-telega-capture-initial-mtproto-module/config.json"))
     parser.add_argument("--session", type=Path, help="Explicit session file; identity is checked as @Ilya0591984")
     parser.add_argument("--source", default="@solovyev_project")
+    parser.add_argument("--expected-peer-id", type=int)
+    parser.add_argument("--expected-account-id", type=int)
+    parser.add_argument("--review-account-peer-id", type=int, action="append", default=[])
     parser.add_argument("--output", type=Path, default=Path.home() / "storage/shared/Download/TELEGA_CAPTURE_MTPROTO/saved-review")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8775)
@@ -1659,6 +1720,8 @@ def main() -> int:
     parser.add_argument("--baseline-posts", type=Path,
                         help="saved_posts.json прежнего сбора; автоматически отсекает уже сохранённые сообщения")
     args = parser.parse_args()
+    if args.review_account_peer_id and args.expected_peer_id not in args.review_account_peer_id:
+        parser.error("Ожидаемый peer ID должен входить в список источников аккаунта")
     output = args.output.expanduser().resolve()
     incremental = any((
         args.baseline_posts is not None,
@@ -1706,7 +1769,10 @@ def main() -> int:
     if not args.serve_only:
         records, output = asyncio.run(collect(
             args.config, output, args.source, args.after_source_message_id,
-            args.after_saved_message_id, baseline_signatures, args.session
+            args.after_saved_message_id, baseline_signatures, args.session,
+            expected_peer_id=args.expected_peer_id,
+            expected_account_id=args.expected_account_id,
+            review_account_peer_ids=tuple(args.review_account_peer_id),
         ))
         if not records:
             return 0
