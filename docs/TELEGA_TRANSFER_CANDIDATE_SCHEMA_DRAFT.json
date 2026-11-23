@@ -1,22 +1,29 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://telega.local/schema/telega-transfer-candidate-draft-0.1.json",
-  "title": "TELEGA CAPTURE to TRACK candidate envelope",
-  "description": "Draft-only envelope schema for reviewing CAPTURE parser candidates before any TRACK journal entry.",
-  "$comment": "DRAFT_NOT_ACTIVE. This schema documents a proposed transfer boundary; it does not enable runtime loading, automated import, financial calculations, or journal writes. Unknown or missing source identity must remain a manual blocker.",
+  "$id": "https://telega.local/schema/telega-transfer-candidate-draft-0.2.json",
+  "title": "TELEGA CAPTURE to TRACK candidate envelope (draft 0.2)",
+  "description": "Draft-only transfer envelope aligned to the observed CAPTURE parser output, with clearly marked optional transfer-enrichment fields.",
+  "$comment": "DRAFT_NOT_ACTIVE. Documents a proposed transfer boundary; it does not enable runtime loading, automated import, financial calculations, or journal writes. Null/missing source identity remains a manual blocker. source_post_date, source_post_url, ticket_number, schema_version, and ocr[].text are optional transfer-enrichment fields, not current parser fields.",
   "type": "object",
   "required": [
     "source_chat_id",
     "source_message_id",
+    "source_revision_id",
+    "channel_rule_profile",
     "record_type",
     "legs",
-    "evidence",
+    "stake",
+    "possible_payout",
+    "total_odds",
+    "reported_status",
+    "reported_outcomes",
+    "telegram_references",
     "warnings"
   ],
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "0.1"
+      "const": "0.2"
     },
     "source_chat_id": {
       "$ref": "#/$defs/telegramId",
@@ -31,12 +38,18 @@
       "description": "Optional content revision identifier from the source archive."
     },
     "source_post_date": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "format": "date-time",
-      "description": "Optional publication time, distinct from the event date. Transfer metadata; not guaranteed by the current parser."
+      "description": "Optional publication timestamp, distinct from event date; transfer-enrichment field, not emitted by the current parser."
     },
     "channel_rule_profile": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "description": "Parser profile used for the source, if available."
     },
     "record_type": {
@@ -54,11 +67,18 @@
       ]
     },
     "ticket_number": {
-      "type": ["string", "integer", "null"],
-      "description": "Optional visible bookmaker ticket number. It is a separate identifier and must never replace source_message_id."
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Optional visible bookmaker ticket number, added only from explicit source evidence; not emitted by the current parser and never interchangeable with source_message_id."
     },
     "ticket_structure": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "description": "Optional parser classification such as single or express."
     },
     "legs": {
@@ -80,26 +100,52 @@
           "evidence": {},
           "warnings": {
             "type": "array"
-          }
+          },
+          "live": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "event_time_raw": {},
+          "score_raw": {}
         },
         "additionalProperties": true
       }
     },
     "stake": {
       "description": "Observed stake only; never inferred from a possible payout.",
-      "type": ["number", "string", "null"]
+      "type": [
+        "number",
+        "string",
+        "null"
+      ]
     },
     "possible_payout": {
-      "type": ["number", "string", "null"]
+      "type": [
+        "number",
+        "string",
+        "null"
+      ]
     },
     "total_odds": {
-      "type": ["number", "string", "null"]
+      "type": [
+        "number",
+        "string",
+        "null"
+      ]
     },
     "bookmaker": {
-      "type": ["string", "null"]
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "cashout_offer": {
-      "type": ["boolean", "null"]
+      "type": [
+        "boolean",
+        "null"
+      ]
     },
     "reported_status": {
       "description": "Explicitly reported status, if present. Missing or ambiguous status remains unknown and requires review."
@@ -114,14 +160,47 @@
       "items": {}
     },
     "evidence": {
-      "description": "Field-level source provenance and OCR/media evidence. Preserve the parser's original structure.",
-      "oneOf": [
-        { "type": "array" },
-        { "type": "object" }
+      "description": "Optional field-level source provenance. Omitted by the current parser's excluded-record branch; preserve the parser's structure when present.",
+      "type": [
+        "object",
+        "array"
       ]
     },
     "ocr": {
-      "description": "Optional OCR result and provenance, preserved without rewriting the source archive."
+      "type": "array",
+      "description": "Optional OCR metadata emitted by the parser. The current parser reports media SHA, engine, version, and confidence; it does not guarantee the full raw OCR block here. Raw block preservation needs an explicit export/reference.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "media_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ocr_engine": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ocr_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confidence": {},
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional raw OCR block added by a transfer exporter; not guaranteed in current parser output."
+          }
+        },
+        "additionalProperties": true
+      }
     },
     "warnings": {
       "type": "array",
@@ -133,26 +212,60 @@
       "items": {
         "type": "object",
         "properties": {
-          "source_message_id": { "$ref": "#/$defs/telegramId" },
-          "record_type": { "type": "string" },
-          "ticket_structure": { "type": "string" },
-          "parent_source_message_id": { "$ref": "#/$defs/telegramId" },
-          "leg_index": { "type": "integer", "minimum": 0 },
+          "source_message_id": {
+            "$ref": "#/$defs/telegramId"
+          },
+          "record_type": {
+            "type": "string",
+            "const": "single"
+          },
+          "ticket_structure": {
+            "type": "string",
+            "const": "single"
+          },
           "event": {},
           "participant": {},
           "market": {},
           "selection": {},
           "odds": {},
           "reported_status": {},
-          "warnings": { "type": "array" }
+          "warnings": {
+            "type": "array"
+          },
+          "express_parent_message_id": {
+            "$ref": "#/$defs/telegramId"
+          },
+          "express_leg_index": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reported_status_marker": {}
         },
-        "additionalProperties": true
+        "additionalProperties": true,
+        "required": [
+          "source_message_id",
+          "record_type",
+          "ticket_structure",
+          "express_parent_message_id",
+          "express_leg_index"
+        ]
       }
+    },
+    "source_post_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Optional transfer-enrichment field with the canonical source post URL; not emitted by the current parser."
     }
   },
   "$defs": {
     "telegramId": {
-      "type": ["integer", "string", "null"],
+      "type": [
+        "integer",
+        "string",
+        "null"
+      ],
       "description": "Numeric Telegram identifier, retained as a string if a producer cannot represent it safely as an integer."
     }
   },
