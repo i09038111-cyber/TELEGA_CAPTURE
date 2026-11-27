@@ -1105,6 +1105,202 @@ def prognozysegodnya_legs(
     return legs if allow_multiple or len(legs) == 1 else []
 
 
+def ameneli_bets_legs(
+    text: str,
+    message_id: int | str | None,
+    ocr_blocks: Sequence[Mapping[str, Any]] = (),
+) -> list[dict[str, Any]]:
+    """Read Ameneli's flag-decorated event headers and one explicit pick per event.
+
+    This profile intentionally consumes a header once. That prevents a missing
+    or unrecognized header from silently reusing the previous event for the next
+    pick. Dates are copied only from explicit date labels or a matching OCR slip.
+    """
+    event: str | None = None
+    event_evidence: dict[str, Any] | None = None
+    event_date: str | None = None
+    date_evidence: dict[str, Any] | None = None
+    legs: list[dict[str, Any]] = []
+
+    pick_pattern = re.compile(
+        r"^\s*(?:➡️|•)\s*(?P<selection>.+?)\s+за\s+"
+        r"(?P<odds>\d{1,3}[.,]\d{1,3})(?P<tail>.*?)\s*$",
+        re.IGNORECASE,
+    )
+    date_pattern = re.compile(r"(?<!\d)(?P<day>\d{1,2})\.(?P<month>\d{1,2})(?!\d)")
+    iso_date_pattern = re.compile(r"(?<!\d)(20\d{2}-\d{2}-\d{2})(?!\d)")
+
+    for line_index, raw_line in enumerate(text.splitlines(), 1):
+        line = raw_line.strip()
+        date_match = date_pattern.search(line) if re.search(r"🗓|дата", line, re.IGNORECASE) else None
+        if date_match:
+            day, month = int(date_match["day"]), int(date_match["month"])
+            try:
+                date(2000, month, day)  # validate without inventing the year
+            except ValueError:
+                event_date = None
+                date_evidence = None
+            else:
+                event_date = date_match[0]
+                date_evidence = {
+                    "source": "telegram_text_date_heading",
+                    "source_message_id": message_id,
+                    "line_index": line_index,
+                    "text": raw_line,
+                    "raw": date_match[0],
+                }
+            event = None
+            event_evidence = None
+            continue
+
+        # Strip decorative flags/emojis, then require the entire line to be a
+        # two-team header. A lone separator in commentary is not enough.
+        normalized_header = re.sub(r"[^\w\s.'’()&+–—-]", " ", line, flags=re.UNICODE)
+        normalized_header = re.sub(r"\s+и\s+", " - ", normalized_header, flags=re.IGNORECASE)
+        normalized_header = re.sub(r"\s*[–—-]\s*", " - ", normalized_header)
+        normalized_header = re.sub(r"\s+", " ", normalized_header).strip()
+        pair = _pair_in_line(normalized_header)
+        has_flag_decoration = (
+            "🏴" in raw_line or "🌎" in raw_line
+            or any(0x1F1E6 <= ord(char) <= 0x1F1FF for char in raw_line)
+        )
+        short_unflagged_pair = pair and all(len(team.split()) <= 2 for team in pair.split(" - ", 1))
+        if (
+            pair and normalized_header.casefold() == pair.casefold()
+            and _plausible_event_pair(pair)
+            and (has_flag_decoration or short_unflagged_pair)
+        ):
+            event = pair
+            event_evidence = {
+                "source": "telegram_text_event_heading",
+                "source_message_id": message_id,
+                "line_index": line_index,
+                "text": raw_line,
+                "raw": raw_line,
+            }
+            continue
+
+        pick = pick_pattern.fullmatch(line)
+        if not pick:
+            continue
+        selection = pick["selection"].strip(" .,:|—–-")
+        odds = _decimal(pick["odds"])
+        if not selection or not odds:
+            continue
+
+        status = parse_outcome_line(line)
+        status_value = status["reported_status"]
+        tail = pick["tail"]
+        alternate = None
+        alt_match = re.search(r"👩‍✈\ufe0f?\s*(\d{1,3}[.,]\d{1,3})", tail)
+        if alt_match:
+            alternate = _decimal(alt_match[1])
+
+        evidence: dict[str, Any] = {
+            "event": event_evidence,
+            "selection": {
+                "source": "telegram_text_pick_line",
+                "source_message_id": message_id,
+                "line_index": line_index,
+                "text": raw_line,
+                "raw": selection,
+            },
+            "odds": {
+                "source": "telegram_text_pick_line",
+                "source_message_id": message_id,
+                "line_index": line_index,
+                "text": raw_line,
+                "raw": pick["odds"],
+            },
+        }
+        if event_date and date_evidence:
+            evidence["event_date"] = date_evidence
+        if status_value:
+            evidence["status"] = {
+                "source": "telegram_text_pick_line",
+                "source_message_id": message_id,
+                "line_index": line_index,
+                "text": raw_line,
+                "raw": status["evidence"],
+            }
+        if alt_match:
+            evidence["alternate_odds"] = {
+                "source": "telegram_text_pick_line",
+                "source_message_id": message_id,
+                "line_index": line_index,
+                "text": raw_line,
+                "raw": alt_match[1],
+            }
+        legs.append({
+            "event": event,
+            "participant": None,
+            "competition": None,
+            "market": selection,
+            "selection": selection,
+            "odds": odds,
+            "alternate_odds": alternate,
+            "live": False,
+            "event_date": event_date,
+            "event_time_raw": None,
+            "score_raw": None,
+            "reported_status": status_value,
+            "reported_status_marker": "✅" if status_value == "WIN" else "❌" if status_value == "LOSS" else None,
+            "stake": None,
+            "possible_payout": None,
+            "warnings": [],
+            "evidence": evidence,
+        })
+        # A new pick must have its own event heading. Keep the date group only.
+        event = None
+        event_evidence = None
+
+    # The channel's reviewed rule permits a repeated identical marker sequence
+    # on a one-pick post (for example five crosses) to mean one LOSS.
+    if len(legs) == 1 and legs[0]["reported_status"] is None:
+        outcomes = parse_outcome_lines(text)
+        if outcomes and all(item["reported_status"] == "LOSS" for item in outcomes):
+            legs[0]["reported_status"] = "LOSS"
+            legs[0]["reported_status_marker"] = "❌"
+            legs[0]["evidence"]["status"] = {
+                "source": "telegram_text_outcome_sequence",
+                "source_message_id": message_id,
+                "line_index": outcomes[0]["line_index"],
+                "text": outcomes[0]["text"],
+                "raw": [item["text"] for item in outcomes],
+            }
+
+    # A date from an attached bookmaker slip is accepted only when it is the
+    # sole explicit ISO date and the OCR repeats at least one team name.
+    for leg in legs:
+        if leg["event_date"] or not leg["event"]:
+            continue
+        teams = [re.sub(r"[^a-zа-я0-9]", "", part.casefold()) for part in leg["event"].split(" - ")]
+        for block in ocr_blocks:
+            ocr_text = _text(block.get("text"))
+            dates = iso_date_pattern.findall(ocr_text)
+            if len(set(dates)) != 1:
+                continue
+            normalized_ocr = re.sub(r"[^a-zа-я0-9]", "", ocr_text.casefold())
+            if not any(len(team) >= 4 and team in normalized_ocr for team in teams):
+                continue
+            raw_date = dates[0]
+            try:
+                date.fromisoformat(raw_date)
+            except ValueError:
+                continue
+            leg["event_date"] = raw_date
+            leg["evidence"]["event_date"] = {
+                "source": "ocr_matching_bookmaker_event",
+                "source_message_id": message_id,
+                "media_sha": block.get("media_sha"),
+                "text": ocr_text,
+                "raw": raw_date,
+            }
+            break
+
+    return legs
+
+
 def _parovoz_slip_legs(sources: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Parse the two reviewed Parovoz bookmaker-slip OCR layouts."""
     result: list[dict[str, Any]] = []
@@ -1253,6 +1449,9 @@ def parse_message(
     sources = _source_texts(message, ocr_blocks)
     all_text = "\n".join(source["text"] for source in sources)
     legs = [leg for source in sources for leg in _extract_legs(source)]
+    ameneli_profile = parser_profile == "ameneli_bets"
+    if ameneli_profile:
+        legs = ameneli_bets_legs(body, message.get("id"), ocr_blocks)
     if parser_profile == "parovoz_podzemskiy":
         profiled_legs = _parovoz_slip_legs(sources)
         if profiled_legs:
@@ -1342,6 +1541,28 @@ def parse_message(
     record_type = _classify(all_text, legs)
     parovoz_profile = parser_profile == "parovoz_podzemskiy"
     bigwta_profile = parser_profile == "bigwta"
+    if ameneli_profile:
+        # These posts are pick lists/cards even though they include settled
+        # author markers; do not reclassify them as result recaps.
+        record_type = (
+            "text_list" if len(legs) > 1
+            else "tip_card" if legs
+            else "commentary" if all_text.strip()
+            else "unknown"
+        )
+    if ameneli_profile:
+        # Ameneli explicitly excludes author stakes and payouts from capture,
+        # even when amount-like text appears in an OCR block.
+        fields["stake"] = None
+        fields["possible_payout"] = None
+        fields.get("evidence", {}).pop("stake", None)
+        fields.get("evidence", {}).pop("possible_payout", None)
+        fields.get("evidence", {}).pop("stake_payout_arrow", None)
+        for leg in legs:
+            leg["stake"] = None
+            leg["possible_payout"] = None
+            (leg.get("evidence") or {}).pop("stake", None)
+            (leg.get("evidence") or {}).pop("possible_payout", None)
     if parovoz_profile:
         fields["stake"] = None
         fields["possible_payout"] = None

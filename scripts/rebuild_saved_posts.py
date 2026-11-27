@@ -11,7 +11,7 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from telega_capture.parser import parse_message, prognozysegodnya_legs
+from telega_capture.parser import ameneli_bets_legs, parse_message, prognozysegodnya_legs
 from telega_capture.masterdraw import apply_coupon as apply_masterdraw_coupon
 from telega_capture import goodzon
 from telega_capture.channel_rules import get_channel_rule, normalize_source
@@ -1549,67 +1549,30 @@ def _ameneli_status_tokens(value: str) -> list[str]:
     return re.findall(r"(?:🐵✅|🐵❌|✅|❌|♻️?)", value)
 
 
-def _apply_ameneli_text_picks(result: dict, texts: list[str], source_message_id: int) -> None:
-    """Read Ameneli's one-pick-per-arrow/bullet text format without merging singles."""
-    pick_re = re.compile(r"(?i)\bза\s*(\d{1,3}(?:[.,]\d{1,3})?)")
-    legs = []
-    current_event = None
-    for text in texts:
-        for line in str(text).splitlines():
-            line = line.strip()
-            flag_count = len(re.findall(r"[\U0001F1E6-\U0001F1FF]", line))
-            if flag_count >= 4 and re.search(r"\s+[—–-]\s+", line):
-                cleaned = re.sub(r"[\U0001F1E6-\U0001F1FF]", " ", line)
-                cleaned = re.sub(r"[^\w\s.'’&+—–-]", "", cleaned, flags=re.UNICODE)
-                parts = re.split(r"\s+[—–-]\s+", cleaned, maxsplit=1)
-                if len(parts) == 2 and all(part.strip() for part in parts):
-                    current_event = " - ".join(part.strip() for part in parts)
-            odds_match = pick_re.search(line)
-            if not odds_match:
-                continue
-            selection = line[:odds_match.start()].strip()
-            selection = re.sub(r"^[^\wА-Яа-яЁё]+", "", selection)
-            selection = re.sub(r"^[•➡️\s]+", "", selection).strip()
-            if not selection:
-                continue
-            odds = odds_match.group(1).replace(",", ".")
-            pilot = re.search(r"👩‍✈\s*(\d{1,3}(?:[.,]\d{1,3})?)", line[odds_match.end():])
-            tokens = _ameneli_status_tokens(line[odds_match.end():])
-            marker = tokens[-1] if tokens else None
-            status = {"✅": "WIN", "🐵✅": "WIN", "❌": "LOSS", "🐵❌": "LOSS",
-                      "♻": "REFUND", "♻️": "REFUND"}.get(marker)
-            evidence = {
-                "source": "ameneli_explicit_pick_line",
-                "source_message_id": int(source_message_id),
-                "text": line,
-                "raw": odds_match.group(0),
-            }
-            leg = {
-                "leg_number": len(legs) + 1,
-                "event": current_event,
-                "selection": selection,
-                "odds": odds,
-                "alternate_odds": pilot.group(1).replace(",", ".") if pilot else None,
-                "reported_status": status,
-                "reported_status_marker": marker,
-                "author_status": status,
-                "stake": None,
-                "event_date": None,
-                "evidence": {
-                    "event": dict(evidence), "selection": dict(evidence),
-                    "odds": dict(evidence),
-                },
-                "warnings": [],
-            }
-            if status:
-                leg["evidence"]["reported_status"] = dict(evidence)
-            legs.append(leg)
+def _apply_ameneli_text_picks(
+    result: dict, texts: list[str], source_message_id: int,
+    ocr_blocks: list[dict] | None = None,
+) -> None:
+    """Read Ameneli picks using strict event/date boundaries and saved OCR."""
+    legs = ameneli_bets_legs(
+        "\\n\\n".join(str(text) for text in texts),
+        source_message_id,
+        ocr_blocks or (),
+    )
+    for index, leg in enumerate(legs, start=1):
+        leg["leg_number"] = index
+        leg["author_status"] = leg.get("reported_status")
     if legs:
         result["legs"] = legs
         result["record_type"] = "tip_card" if len(legs) == 1 else "text_list"
         result["ticket_structure"] = "independent_singles"
         result["stake"] = None
+        result["possible_payout"] = None
         result["total_odds"] = None
+        result["reported_status"] = None
+        result["reported_status_marker"] = None
+        result["author_status"] = None
+        _apply_ameneli_status_markers(result, texts, source_message_id)
 
 
 def _apply_ameneli_status_markers(result: dict, texts: list[str], source_message_id: int) -> None:
@@ -3724,7 +3687,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 channel_rule["status_markers"],
             )
         if is_ameneli:
-            _apply_ameneli_text_picks(result, item["texts"], message_id)
+            _apply_ameneli_text_picks(result, item["texts"], message_id, parse_blocks)
         if is_panpopan:
             _apply_panpopan_three_draw_express(result, item["texts"], parse_blocks, message_id)
         if use_masterdraw_coupon:
