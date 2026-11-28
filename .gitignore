@@ -7,3 +7,7 @@ config.json
 data/
 work/
 *.zip
+
+# Local secrets and login material must never enter Git.
+config_*.json
+telega_favorites_login_tmp.py
