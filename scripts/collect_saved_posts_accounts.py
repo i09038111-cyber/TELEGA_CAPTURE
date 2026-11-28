@@ -17,7 +17,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from telega_capture.config import Config
+from telega_capture.config import Config, secure_local_auth_paths
 from telethon import TelegramClient, utils
 
 
@@ -96,6 +96,11 @@ async def preflight(accounts: list[dict]) -> None:
         raise RuntimeError("TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы в этом окне Termux")
 
     for account in accounts:
+        session_file = account.get("session_file")
+        if session_file is None:
+            session_path = Path(account["session_path"])
+            session_file = session_path if session_path.name.endswith(".session") else Path(f"{session_path}.session")
+        secure_local_auth_paths(account.get("config_path"), session_file)
         client = TelegramClient(str(account["session_path"]), int(api_id), api_hash)
         try:
             await client.connect()
@@ -136,6 +141,7 @@ def add_provenance(path: Path, account: dict, source_name: str, source_peer_id: 
 
 
 def main() -> int:
+    os.umask(0o077)
     parser = argparse.ArgumentParser(
         description="Однократный сбор пересланных постов из Избранного аккаунтов A1 и A2"
     )
