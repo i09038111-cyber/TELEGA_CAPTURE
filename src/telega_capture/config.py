@@ -5,6 +5,19 @@ from zoneinfo import ZoneInfo
 import json
 
 
+def secure_local_auth_paths(config_path: Path | None, session_file: Path) -> None:
+    """Restrict local config/session permissions without relocating either path."""
+    session_file = session_file.expanduser().resolve()
+    if config_path is not None:
+        config_path = config_path.expanduser().resolve()
+        if config_path.is_file():
+            config_path.chmod(0o600)
+    session_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    session_file.parent.chmod(0o700)
+    if session_file.exists():
+        session_file.chmod(0o600)
+
+
 @dataclass(frozen=True)
 class Config:
     sources: tuple[str | int, ...]
