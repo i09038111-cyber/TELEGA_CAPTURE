@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from telega_capture.config import Config
+from telega_capture.config import Config, secure_local_auth_paths
 from telega_capture.channel_rules import get_channel_rule, normalize_source
 from telega_capture.saved_image_odds import orange_box_selected_odds
 from telega_capture.goodzon import private_link as goodzon_private_link
@@ -317,6 +317,8 @@ async def collect(config_path: Path, output: Path, source: str,
     session_path = session_override.expanduser().resolve() if session_override else config.session
     if session_override and not session_path.is_file():
         raise FileNotFoundError(f"Account2 session file not found: {session_path}")
+    session_file = session_path if str(session_path).endswith(".session") else Path(f"{session_path}.session")
+    secure_local_auth_paths(config_path, session_file)
     output = output.expanduser().resolve()
     media_dir = output / "media"
     media_dir.mkdir(parents=True, exist_ok=True)

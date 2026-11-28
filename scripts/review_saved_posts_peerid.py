@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from telega_capture.config import Config
+from telega_capture.config import Config, secure_local_auth_paths
 from telega_capture.channel_rules import get_channel_rule, normalize_source
 from telethon import TelegramClient, utils
 from rebuild_saved_posts import rebuild as rebuild_saved_posts
@@ -348,6 +348,8 @@ async def collect(config_path: Path, output: Path, source: str,
     session_path = session_override.expanduser().resolve() if session_override else config.session
     if session_override and not session_path.is_file():
         raise FileNotFoundError(f"Account2 session file not found: {session_path}")
+    session_file = session_path if str(session_path).endswith(".session") else Path(f"{session_path}.session")
+    secure_local_auth_paths(config_path, session_file)
     output = output.expanduser().resolve()
     media_dir = output / "media"
     client = TelegramClient(
