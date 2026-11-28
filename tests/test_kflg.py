@@ -75,7 +75,12 @@ class KflgReviewRegressionTests(unittest.TestCase):
             self.assertTrue(all("https://t.me/kefolog/" in line for line in export_lines))
             self.assertTrue(all("| @" in line for line in export_lines))
             for message_id, (odds, status, _) in EXPECTED.items():
-                self.assertIn(f"https://t.me/kefolog/{message_id} | @{odds} | {status}", export_lines)
+                displayed = rebuild_saved_posts._format_odds_for_display(odds)
+                exact = f" [точный кэф {odds}]" if odds != displayed else ""
+                self.assertIn(
+                    f"https://t.me/kefolog/{message_id} | @{displayed}{exact} | {status}",
+                    export_lines,
+                )
             self.assertNotIn("флэт", export.casefold())
             self.assertNotIn("0.5", export)
             self.assertNotIn("+0.4", export)
@@ -137,7 +142,7 @@ class KflgReviewRegressionTests(unittest.TestCase):
             self.assertEqual(
                 export.read_text(encoding="utf-8").splitlines(),
                 ["https://t.me/kefolog/19003 | Альфа - Бета | ТБ 2.5 | период:  | "
-                 "дата матча:  | @1.930 | Расчет для чата телега"],
+                 "дата матча:  | @1.93 [точный кэф 1.930] | Расчет для чата телега"],
             )
 
             duplicate = dict(post, key="saved-again", saved_message_ids=[29004])
@@ -155,7 +160,7 @@ class KflgReviewRegressionTests(unittest.TestCase):
             posts_path.write_text(json.dumps([post]), encoding="utf-8")
             rebuild_saved_posts.rebuild(posts_path, output, None, None, "@kefolog")
             self.assertEqual(json.loads(output.read_bytes())["legs"][0]["event_date"], "23.11")
-            self.assertIn("дата матча: 23.11 | @1.930", export.read_text(encoding="utf-8"))
+            self.assertIn("дата матча: 23.11 | @1.93 [точный кэф 1.930]", export.read_text(encoding="utf-8"))
 
     def test_decimal_market_lines_and_prices_are_not_match_dates(self):
         extract = rebuild_saved_posts._extract_explicit_match_date

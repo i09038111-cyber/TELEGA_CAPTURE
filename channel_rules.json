@@ -1163,7 +1163,7 @@
         "🔄": "VOID"
       },
       "ticket_policy": "Treat each numbered pick as an independent single. Multiple picks in one post stay separate; never combine them into an express.",
-      "odds_strategy": "Use the coefficient stated in the caption; ignore unrelated displayed limits and possible payouts.",
+      "odds_strategy": "Prefer the exact coefficient in the Telegram caption, including a decimal immediately before the bracketed flat count on a settled pick line (for example, 1.900 [5 флетов]❌). Ignore unrelated displayed limits and possible payouts; use screenshot OCR only when caption odds are absent and the screenshot yields one unambiguous selected price.",
       "stake_policy": "Do not export flat stake amounts or flat profit amounts.",
       "status_policy": "✅ is WIN, ❌ is LOSS, and 🔄 is VOID. For post #2225, Aurora won the series 2:0 and map 3 was not played.",
       "rule_evidence": "Seven reviewed Saved Messages posts #2224–#2230 contain eight independent CS2 picks. Seven picks have explicit ✅/❌ statuses; pick #2225 has 🔄 and remains unsettled. Post #2229 contains two separate singles.",

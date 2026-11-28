@@ -1,0 +1,70 @@
+[
+  {
+    "key": "879e05fbd39414511d1b",
+    "source_username": "SVBet_Esports",
+    "source_name": "SV bet",
+    "source_peer_id": -1002442890395,
+    "saved_message_ids": [
+      15497
+    ],
+    "source_message_id": 2232,
+    "source_date": "2026-11-03T06:30:12+00:00",
+    "date": "2026-11-06T14:23:26+00:00",
+    "text": "🔜 LINE 🔜\n\n1) The MongolZ - HEROIC\nMatch – CS2 - IEM Beijing\nHEROIC 1.900 [5 флетов]❌ -5",
+    "attachments": [
+      {
+        "sha256": "22412a0cab5d22a6c585336142e99807541fcf9b11d89773900b36985582d94b",
+        "filename": "22412a0cab5d22a6c585336142e99807541fcf9b11d89773900b36985582d94b.jpg",
+        "mime": "image/jpeg",
+        "ocr_text": "@ Те MongolZ - HEROIC X\nМопеу Line — Match — CS2 - IEM Beijing\n\nHEROIC [1.900\n\nStake Win\n\nMax bet USD 5,550.00",
+        "highlighted_odds": null,
+        "ocr_alternates": [
+          {
+            "text": "© The MongolZ - HEROIC\n\nX\n\nМопеу Line — Match — CS2 - IEM Beijing\n\nHEROIC\n\n[1:900]\n\nStake\n\nWin\n\nMax bet USD 5,550.00",
+            "psm": 11
+          },
+          {
+            "text": "© The MongolZ - HEROIC\n\nX\n\nМопеу Line — Match — CS2 - IEM Beijing\n\nHEROIC\n\n[1:900]\n\nStake\n\nWin\n\nMax bet USD 5,550.00",
+            "psm": 12
+          }
+        ],
+        "ocr_confidence": 87,
+        "ocr_note": ""
+      }
+    ]
+  },
+  {
+    "key": "eec1f129ec8a1ddfa2e0",
+    "source_username": "SVBet_Esports",
+    "source_name": "SV bet",
+    "source_peer_id": -1002442890395,
+    "saved_message_ids": [
+      15498
+    ],
+    "source_message_id": 2233,
+    "source_date": "2026-11-04T10:12:38+00:00",
+    "date": "2026-11-06T14:23:26+00:00",
+    "text": "🔜 LINE 🔜\n\n2) Falcons - Natus Vincere\nMap 1 – CS2 - IEM Beijing\nNatus Vincere 1.877 [5 флетов]❌ -5",
+    "attachments": [
+      {
+        "sha256": "44d4d7fccbf49526b26bbab7d9110fef5a6c81f97b0934e4379b4e8e07dc6681",
+        "filename": "44d4d7fccbf49526b26bbab7d9110fef5a6c81f97b0934e4379b4e8e07dc6681.jpg",
+        "mime": "image/jpeg",
+        "ocr_text": "€3 Falcons - Natus Vincere X\nMoney Line — Map 1 - CS2 - IEM Beijing\n\nNatus Vincere -\n\nStake Win\n\nMax bet USD 5,650.00",
+        "highlighted_odds": null,
+        "ocr_alternates": [
+          {
+            "text": "€3 Falcons - Natus Vincere\n\nX\n\nМопеу Line — Map 1 — CS2- IEM Вейта\n\nNatus Vincere\n\n(1.884\n\nStake\n\nWin\n\nMax bet USD 5,650.00",
+            "psm": 11
+          },
+          {
+            "text": "€3 Falcons - Natus Vincere\n\nX\n\nМопеу Line — Map 1 — CS2- IEM Вейта\n\nNatus Vincere\n\n(1.884\n\nStake\n\nWin\n\nMax bet USD 5,650.00",
+            "psm": 12
+          }
+        ],
+        "ocr_confidence": 90,
+        "ocr_note": ""
+      }
+    ]
+  }
+]
