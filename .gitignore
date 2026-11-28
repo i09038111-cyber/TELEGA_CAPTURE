@@ -11,3 +11,11 @@ work/
 # Local secrets and login material must never enter Git.
 config_*.json
 telega_favorites_login_tmp.py
+.env*
+*.key
+*.pem
+*.token
+rclone.conf
+*secret*
+.git/
+.trashed-*
