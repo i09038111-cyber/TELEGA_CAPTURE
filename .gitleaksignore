@@ -1,0 +1,9 @@
+# Narrow exceptions for two reviewed internal record identifiers only.
+# The same two source lines recur in three historical revisions; see
+# docs/SECURITY_GITLEAKS_ALLOWLIST.md for provenance and classification.
+153bb070c389226e0d2fe3b97f38066dd28f9236:tests/fixtures/kflg_saved_posts_2026-11-21.json:generic-api-key:135
+153bb070c389226e0d2fe3b97f38066dd28f9236:tests/fixtures/kflg_saved_posts_2026-11-21.json:generic-api-key:201
+917173fe0e4070ff428e30e759b4d92a1d3acb72:tests/fixtures/kflg_saved_posts_2026-11-21.json:generic-api-key:135
+917173fe0e4070ff428e30e759b4d92a1d3acb72:tests/fixtures/kflg_saved_posts_2026-11-21.json:generic-api-key:201
+cc0e54755f4296f8245bb37a3aca9048d8c7ea6f:tests/fixtures/kflg_saved_posts_2026-11-21.json:generic-api-key:135
+cc0e54755f4296f8245bb37a3aca9048d8c7ea6f:tests/fixtures/kflg_saved_posts_2026-11-21.json:generic-api-key:201
