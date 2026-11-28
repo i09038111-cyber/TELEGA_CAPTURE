@@ -68,7 +68,10 @@ class WinStreakTests(unittest.TestCase):
                 self.assertIn(f" | {leg['event']} | {leg['selection']} | ", line)
                 self.assertIn("КФ не указан", line)
             else:
-                self.assertTrue(line.endswith(f" | @{odds} | {status}"))
+                from decimal import Decimal, ROUND_HALF_UP
+                displayed = format(Decimal(odds).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP).normalize(), "f")
+                exact = f" [точный кэф {odds}]" if odds != displayed else ""
+                self.assertTrue(line.endswith(f" | @{displayed}{exact} | {status}"))
         self.assertFalse(expected)
         self.assertIn("купон № 17874269478", export[3])
         self.assertNotIn("1.00", "\n".join(export))

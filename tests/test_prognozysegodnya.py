@@ -68,7 +68,9 @@ class PrognozysegodnyaTests(unittest.TestCase):
             self.assertEqual(line, (
                 f"https://t.me/prognozysegodnya/{record['source_message_id']} | "
                 f"{fields['event']} | {fields['selection']} | дата матча: {fields['event_date']} | "
-                f"время: {fields['event_time_raw']} | @{fields['odds']}"
+                f"время: {fields['event_time_raw']} | "
+                f"@{__import__('decimal').Decimal(fields['odds']).quantize(__import__('decimal').Decimal('0.01'), rounding=__import__('decimal').ROUND_HALF_UP).normalize()}"
+                f"{' [точный кэф ' + fields['odds'] + ']' if fields['odds'] != str(__import__('decimal').Decimal(fields['odds']).quantize(__import__('decimal').Decimal('0.01'), rounding=__import__('decimal').ROUND_HALF_UP).normalize()) else ''}"
             ))
         self.assertEqual(
             [record["source_message_id"] for record in records if record["legs"][0]["odds"] == "2"],

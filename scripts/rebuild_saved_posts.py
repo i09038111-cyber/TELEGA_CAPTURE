@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import json
 from pathlib import Path
 import re
@@ -801,8 +801,13 @@ def _apply_svbet_reviewed_examples(result: dict, message_id: int, examples_path:
     if not rows:
         return
     rows.sort(key=lambda row: int(row.get("leg_index", 0)))
+    source_odds_evidence = {}
+    for index, leg in enumerate(result.get("legs") or []):
+        evidence = (leg.get("evidence") or {}).get("odds") or {}
+        if evidence.get("source") == "svbet_caption_coefficient" and leg.get("odds") is not None:
+            source_odds_evidence[index] = (str(leg["odds"]), evidence)
     legs = []
-    for index, row in enumerate(rows, 1):
+    for index, row in enumerate(rows):
         fields = row.get("fields") or {}
         status = fields.get("reported_status")
         if status not in {"WIN", "LOSS", "VOID"}:
@@ -813,6 +818,12 @@ def _apply_svbet_reviewed_examples(result: dict, message_id: int, examples_path:
                    "text": evidence_text}
             for name in ("event", "selection", "odds")
         }
+        reviewed_odds = str(fields.get("odds")) if fields.get("odds") is not None else None
+        caption_odds = source_odds_evidence.get(index)
+        if caption_odds and reviewed_odds == caption_odds[0]:
+            # Keep direct Telegram-caption provenance when a reviewed example
+            # agrees with the coefficient parsed from the caption.
+            evidence["odds"] = caption_odds[1]
         leg = {
             "event": fields.get("event"),
             "selection": fields.get("selection"),
@@ -2615,6 +2626,41 @@ def _clean_panagea_result(
         retained.append(leg)
     result["legs"] = retained
 
+_EXPORT_ODDS_CONTEXT = re.compile(
+    r"(?P<label>@|(?:коэффициент автора|итоговый коэффициент|коэффициент купона до бонуса|коэффициент купона)\s*)"
+    r"(?P<value>\d+(?:[.,]\d+)?)",
+    re.IGNORECASE,
+)
+
+
+def _format_odds_for_display(value: str) -> str:
+    """Round only the displayed coefficient; source values stay exact in JSONL."""
+    number = Decimal(str(value).replace(",", "."))
+    rounded = number.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    displayed = format(rounded, "f").rstrip("0").rstrip(".")
+    return displayed or "0"
+
+
+def _format_export_coefficients(text: str) -> str:
+    """Format only labeled odds in TXT and expose lost precision alongside it."""
+    def replace(match: re.Match[str]) -> str:
+        raw = match.group("value")
+        try:
+            exact = format(Decimal(raw.replace(",", ".")), "f")
+            displayed = _format_odds_for_display(raw)
+        except (InvalidOperation, ValueError):
+            return match.group(0)
+        suffix = f" [точный кэф {exact}]" if exact != displayed else ""
+        return f"{match.group('label')}{displayed}{suffix}"
+
+    return _EXPORT_ODDS_CONTEXT.sub(replace, text)
+
+
+def write_export_text(path: Path, text: str, encoding: str = "utf-8") -> None:
+    """Write human-readable exports with the shared coefficient display rule."""
+    path.write_text(_format_export_coefficients(text), encoding=encoding)
+
+
 def _decimal(value) -> str | None:
     """Normalize a manually reviewed decimal value for JSON output."""
     try:
@@ -4333,9 +4379,24 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     )
                 return found
 
+            def find_svbet_caption_coefficients(texts: list[str]) -> list[tuple[str, str]]:
+                if not is_svbet_esports:
+                    return []
+                pattern = re.compile(
+                    r"(?im)^.*?(?P<odds>\d+[.,]\d{1,3})\s*"
+                    r"\[\s*\d+\s+флет(?:а|ов)\s*\]\s*(?:✅|❌|🔄|♻️)"
+                )
+                return [
+                    (match.group("odds").replace(",", "."), match.group(0))
+                    for text in texts for match in pattern.finditer(text)
+                ]
+
             # The channel post carries the publisher's coefficient. OCR on the
             # attached bookmaker screen can contain unrelated market prices.
             explicit_coefficients = find_explicit_coefficients(item["texts"])
+            svbet_caption_coefficients = find_svbet_caption_coefficients(item["texts"])
+            if svbet_caption_coefficients:
+                explicit_coefficients = svbet_caption_coefficients
             kflg_caption_match = None
             if is_kflg_kefology and not explicit_coefficients:
                 # KFLG occasionally places its coefficient after the flat amount
@@ -4443,7 +4504,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                             )
                         except (InvalidOperation, ValueError):
                             continue
-                if len(reviewed_odds) == 1:
+                if len(reviewed_odds) == 1 and not (is_svbet_esports and svbet_caption_coefficients):
                     coefficient = next(iter(reviewed_odds.values()))
                     coefficient_values = {coefficient}
                     used_highlighted_odds = False
@@ -4499,6 +4560,16 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                      if match.group(1).replace(",", ".") == coefficient),
                     None,
                 )
+                if is_svbet_esports:
+                    source_match = next(
+                        (match.group(0) for text in item["texts"]
+                         for match in re.finditer(
+                             r"(?im)^.*?\d+[.,]\d{1,3}\s*\[\s*\d+\s+флет(?:а|ов)\s*\]\s*(?:✅|❌|🔄|♻️).*?$",
+                             text,
+                         )
+                         if coefficient in match.group(0).replace(",", ".")),
+                        source_match,
+                    )
                 if is_infinity:
                     source_match = next(
                         (match for text in item["texts"]
@@ -4509,7 +4580,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 if is_kflg_kefology and kflg_caption_match:
                     source_match = kflg_caption_match[1]
                 compact_leg["evidence"]["odds"] = {
-                    "source": ("kflg_caption_coefficient" if is_kflg_kefology and kflg_caption_match else
+                    "source": ("svbet_caption_coefficient" if is_svbet_esports and svbet_caption_coefficients else
+                               "kflg_caption_coefficient" if is_kflg_kefology and kflg_caption_match else
                                "tt_elite_selected_market_cell" if used_highlighted_odds else
                                "infinity_caption_coefficient" if is_infinity else
                                "tt_elite_screenshot_or_caption_coefficient" if is_tt_elite else
@@ -4529,7 +4601,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                             None,
                         )
                     ),
-                    "text": (f"Коэффициент из подписи: {source_match}" if is_kflg_kefology and kflg_caption_match else
+                    "text": (f"Коэффициент из подписи: {source_match}" if (is_svbet_esports and svbet_caption_coefficients) or (is_kflg_kefology and kflg_caption_match) else
                              f"Выбранное светлое поле рынка на скриншоте: {coefficient}" if is_tt_elite and used_highlighted_odds else
                              f"Выделенное значение коэффициента на скриншоте: {coefficient}" if used_highlighted_odds else
                              f"Единственный коэффициент в OCR скриншота: {coefficient}"
@@ -5277,7 +5349,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             ))
             for item in bets for leg in item.get("legs") or []
         ]
-        output.with_name(channel_rule["export_filename"]).write_text(
+        write_export_text(output.with_name(channel_rule["export_filename"]), 
             "\n".join(export_lines) + ("\n" if export_lines else ""), encoding="utf-8"
         )
 
@@ -5297,12 +5369,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             if item.get("status_detail"):
                 status_label += f" ({item['status_detail']})"
             export_lines.append(status_export_line(item, item, status_label, item.get("total_odds")))
-        output.with_name("PANPOPAN_PICKS.txt").write_text(
+        write_export_text(output.with_name("PANPOPAN_PICKS.txt"), 
             "\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
         )
 
     if is_goodzon:
-        output.with_name(channel_rule["export_filename"]).write_text(goodzon.export_picks(bets), encoding="utf-8")
+        write_export_text(output.with_name(channel_rule["export_filename"]), goodzon.export_picks(bets), encoding="utf-8")
         reports_path = output.with_name(channel_rule["report_filename"])
         reports_temp = reports_path.with_suffix(".jsonl.tmp")
         with reports_temp.open("w", encoding="utf-8") as stream:
@@ -5332,7 +5404,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 odds_label = "КФ не указан" if leg.get("odds_absence_confirmed") else "КФ не распознан"
                 fields.extend((f"@{odds}" if odds else odds_label, status or "статус не указан"))
                 export_lines.append(" | ".join(fields))
-        output.with_name(channel_rule["export_filename"]).write_text(
+        write_export_text(output.with_name(channel_rule["export_filename"]), 
             "\n".join(export_lines) + ("\n" if export_lines else ""), encoding="utf-8"
         )
     elif is_hockey_bomond:
@@ -5347,7 +5419,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 else:
                     export_lines.append(no_status_export_line(item, leg, leg.get("odds")))
         export_name = Path(channel_rule.get("export_filename") or "HOCKEY_BOMOND_STATUS_ODDS.txt").name
-        output.with_name(export_name).write_text(
+        write_export_text(output.with_name(export_name), 
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
             encoding="utf-8",
         )
@@ -5423,7 +5495,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 Path(channel_rule.get("export_file") or "CUPIS_TRADE_STATUS_ODDS.txt").name
             )
         export_path = output.with_name(export_name)
-        export_path.write_text(
+        write_export_text(export_path, 
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
             encoding="utf-8",
         )
@@ -5635,7 +5707,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 ("MASTERDRAW_PICKS.txt" if is_masterdraw else (
                     "MAKSON_PLUSUET_PICKS.txt" if is_makson_plussuet else "NA_STEP_AHEAD_PICKS.txt"
                 )))
-        output.with_name(str(export_filename)).write_text(
+        write_export_text(output.with_name(str(export_filename)), 
             "\n\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
         )
 
@@ -5674,7 +5746,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     f"ПРОВЕРИТЬ пост #{source_id}: маркеры {item.get('raw_status_markers') or 'есть'} "
                     "не сопоставлены ставкам."
                 )
-        output.with_name("AMENELI_BETS.txt").write_text(
+        write_export_text(output.with_name("AMENELI_BETS.txt"), 
             "\n".join(export_lines).rstrip() + "\n", encoding="utf-8"
         )
 
@@ -5811,7 +5883,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             sections.append("ОДИНАРЫ\n\n" + "\n\n".join(single_lines))
         if express_blocks:
             sections.append("ЭКСПРЕССЫ\n\n" + "\n\n".join(express_blocks))
-        output.with_name("VPLYUSE_ALEXPIGAREV_PICKS.txt").write_text(
+        write_export_text(output.with_name("VPLYUSE_ALEXPIGAREV_PICKS.txt"), 
             "\n\n".join(sections) + ("\n" if sections else ""),
             encoding="utf-8",
         )
@@ -5828,7 +5900,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             f"Распознано постов со ставкой: {len(staked_items)} из {len(bets)}",
             f"Сумма ставок: {format(total_stake, ',.2f').replace(',', ' ').rstrip('0').rstrip('.')} ₽",
         ])
-        output.with_name("VPLYUSE_ALEXPIGAREV_STAKES.txt").write_text(
+        write_export_text(output.with_name("VPLYUSE_ALEXPIGAREV_STAKES.txt"), 
             "\n".join(stake_lines).rstrip() + "\n",
             encoding="utf-8",
         )
@@ -5850,7 +5922,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 else:
                     export_lines.append(f"«{event}» • {selection} • [{odds}]")
         export_path = output.with_name("KEDIKIM_PICKS.txt")
-        export_path.write_text(
+        write_export_text(export_path, 
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
             encoding="utf-8",
         )
@@ -5906,7 +5978,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             "В расхождениях применён подтверждённый курс; суммы из постов приведены отдельно."
         )
         export_path = output.with_name("PANAGEA_BETS.txt")
-        export_path.write_text(
+        write_export_text(export_path, 
             header + "\n\n" + "\n\n".join(export_lines) + ("\n" if export_lines else ""),
             encoding="utf-8",
         )
@@ -5930,7 +6002,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                         line += f" • [{leg['odds']}]"
                     export_lines.append(line)
         export_path = output.with_name("RVATBUKOV_PICKS.txt")
-        export_path.write_text(
+        write_export_text(export_path, 
             "\n\n".join(export_lines) + ("\n" if export_lines else ""),
             encoding="utf-8",
         )
@@ -5952,7 +6024,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     item, item, parent_status, item.get("total_odds"), "экспресс"
                 ))
         if compact_status_lines:
-            output.with_name("STATUS_ODDS_SOURCE.txt").write_text(
+            write_export_text(output.with_name("STATUS_ODDS_SOURCE.txt"), 
                 "\n".join(compact_status_lines) + "\n", encoding="utf-8"
             )
 

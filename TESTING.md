@@ -166,3 +166,19 @@ Android/Termux на устройстве и реальный отказ пита
 OCR v0.8 не запускался и не изменялся. main и другие проекты не изменялись;
 объединение PR не выполнялось.
 
+## SV bet caption coefficients and shared TXT display (2026-11-28)
+
+Rebuilt the provided SV bet archive offline (2 saved posts, 2 images, 2 singles). The stable profile pattern now extracts the coefficient immediately before the bracketed flat count and visible result marker, for example `1.900 [5 флетов]❌`; caption values outrank screenshot OCR. The rebuilt JSONL keeps `1.900` and `1.877` exactly, records the Telegram caption line as coefficient evidence, and reports 0 missing or ambiguous fields.
+
+The shared TXT writer formats labeled odds with `Decimal.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)`, trims trailing zeros, and adds the original value beside any changed display. Express totals remain source values and are not recalculated from rounded legs. Exact JSONL values and calculation paths are unchanged.
+
+Regression coverage checks SV bet posts #2232/#2233, a new unseen caption, the ten-example training file (eight retained plus two additions), the required rounding examples and exact-value handoff. Full offline suite: `python scripts/run_tests.py` — 129 tests passed on Python 3.12.14; network access is blocked by the runner.
+
+Rebuild command from the repository root (after extracting the supplied archive into `saved_posts.json`, `review_state.json`, and `media/`):
+
+```sh
+python scripts/rebuild_saved_posts.py --input saved_posts.json --output rebuilt.jsonl --review-state review_state.json --source @SVBet_Esports
+```
+
+This archive-only rebuild performs no Telegram collection. It produces `SV_BET_STATUS_ODDS.txt` beside the JSONL output. Operational acceptance remains pending a Termux rebuild and review in the main TELEGA chat.
+

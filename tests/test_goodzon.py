@@ -109,7 +109,7 @@ class GoodzonTests(unittest.TestCase):
         self.assertEqual(summary["unmatched_outcome_updates"], 1)
         self.assertEqual([bet["reported_status"] for bet in bets], ["LOSS", "WIN"])
         self.assertEqual([report["link_status"] for report in reports], ["linked", "linked", "unmatched"])
-        self.assertIn("/1 | @1.90 | LOSS", txt)
+        self.assertIn("/1 | @1.9 [точный кэф 1.90] | LOSS", txt)
 
     def test_ambiguous_reports_do_not_settle_picks(self):
         posts = [

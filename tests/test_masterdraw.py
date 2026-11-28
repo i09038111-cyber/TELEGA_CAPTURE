@@ -77,7 +77,7 @@ class MasterdrawTests(unittest.TestCase):
             self.assertEqual([leg["reported_status"] for leg in legs], ["LOSS", "WIN", "LOSS"])
         self.assertEqual(summary["bet_records"], 4)
         self.assertEqual(summary["missing_or_ambiguous_fields"], 0)
-        self.assertIn("Купон №101 | Пост Telegram №341 | Экспресс | @42.60", export)
+        self.assertIn("Купон №101 | Пост Telegram №341 | Экспресс | @42.6 [точный кэф 42.60]", export)
 
     def test_missing_image_prices_are_kept_for_review_and_in_export(self):
         summary, coupon, export = self.run_case()
@@ -104,7 +104,7 @@ class MasterdrawTests(unittest.TestCase):
     def test_explicit_parent_marker_can_be_exported(self):
         _, coupon, export = self.run_case(prices=(PRICES, "42.60"), caption=CAPTION + "\nЭкспресс: ❌")
         self.assertEqual(coupon["reported_status"], "LOSS")
-        self.assertIn("Экспресс | @42.60 | LOSS", export)
+        self.assertIn("Экспресс | @42.6 [точный кэф 42.60] | LOSS", export)
 
     def test_other_channel_with_shared_profile_does_not_use_this_layout(self):
         _, record, _ = self.run_case(prices=(PRICES, "42.60"), source="@drawxmaster")
