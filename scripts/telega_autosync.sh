@@ -76,7 +76,9 @@ rclone_check() {
 acquire_lock() {
   if ! mkdir "$LOCK" 2>/dev/null; then
     local owner="unknown"
-    [[ -f "$LOCK/pid" ]] && IFS= read -r owner <"$LOCK/pid"
+    if [[ -f "$LOCK/pid" ]]; then
+      IFS= read -r owner <"$LOCK/pid" || owner="unknown"
+    fi
     die "Autosync lock exists ($LOCK, pid=$owner); verify stale locks manually"
   fi
   if ! printf '%s\n' "$$" >"$LOCK/pid"; then
@@ -88,7 +90,9 @@ acquire_lock() {
 release_lock() {
   [[ "$LOCK_HELD" -eq 1 ]] || return 0
   local owner=""
-  [[ -f "$LOCK/pid" ]] && IFS= read -r owner <"$LOCK/pid"
+  if [[ -f "$LOCK/pid" ]]; then
+      IFS= read -r owner <"$LOCK/pid" || owner="unknown"
+    fi
   if [[ "$owner" == "$$" ]]; then
     rm -f "$LOCK/pid"
     rmdir "$LOCK" 2>/dev/null || true
