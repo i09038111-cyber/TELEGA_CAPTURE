@@ -1,6 +1,8 @@
 name: Tests
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
 
@@ -37,5 +39,7 @@ jobs:
         run: python -m pip check
       - name: Compile sources
         run: python -m compileall -q src tests scripts
+      - name: Check autosync shell syntax
+        run: bash -n scripts/telega_autosync.sh
       - name: Run all tests with sockets blocked and no skips
         run: python scripts/run_tests.py
