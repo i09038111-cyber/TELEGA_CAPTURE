@@ -13,7 +13,7 @@ import time
 from hashlib import sha256
 
 from .collector import Collector
-from .config import Config
+from .config import Config, secure_local_auth_paths
 from .store import Store
 from .channel_rules import get_channel_rule
 from .parser import parse_message
@@ -51,7 +51,8 @@ async def online(args, config, store):
     api_hash = os.environ.get("TELEGRAM_API_HASH")
     if not api_id or not api_hash:
         raise ValueError("Set TELEGRAM_API_ID and TELEGRAM_API_HASH locally; never send them to chat")
-    config.session.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    session_file = config.session if str(config.session).endswith(".session") else Path(f"{config.session}.session")
+    secure_local_auth_paths(args.config, session_file)
     client = TelegramClient(str(config.session), int(api_id), api_hash)
     try:
         await client.connect()
