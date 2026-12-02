@@ -121,9 +121,12 @@ Training data: `training-examples/lucky_bets_parovoziki_2026-11-04.jsonl`. Expor
 
 - Treat each listed pick as an independent single; do not combine picks into expresses. Keep market/selection, event, main coefficient, explicit author status, source post ID and pick order.
 - Use the first coefficient after «за» as the main odds. A second value after 👩‍✈ is an alternate bookmaker quote and must not replace it. Never capture or export stake, Max bet, payout, or any other monetary amount.
-- Map ✅ / 🐵✅ to WIN and ❌ / 🐵❌ to LOSS when attached to a pick or when a detached marker sequence has the same count as the picks. On a one-pick post, five identical ❌ markers mean one LOSS. Unmarked picks stay blank. Do not externally verify results.
-- Ignore attached league tables and schedules as bet evidence when picks are in the message text. Treat attached bookmaker coupons as separate picks only when their selection and odds are readable.
-- Training data: `training-examples/ameneli_bets_2026-11-04.jsonl`. Reviewed 12 posts and 89 independent picks: 20 WIN, 68 LOSS; only #4333 “Победа Spirit за 1.80” has no visible marker. In #4344, five ❌ on the one-pick post mean one LOSS for Nemiga–FURIA, FURIA -1.5 @1.85. Post #4339 has two attached coupons and two ordered markers ✅❌.
+- Map ✅ / 🐵✅ to WIN and ❌ / 🐵❌ to LOSS when attached to a coefficient-backed pick or when a detached marker sequence has the same count as the picks. A single pick may have repeated identical WIN or LOSS markers; count it once. Ignore incidental prose such as “за 2026” when counting pick lines. Unmarked picks stay blank. Do not externally verify results.
+- Ignore attached league tables and schedules as bet evidence when picks are in the message text. When the caption has no pick lines, parse X-closed bookmaker coupon cards as separate singles. Never use Max bet, Payout, or a displayed payout of 0 as a status. OCR prices remain provisional until checked against the image.
+- Preserve both training batches: `training-examples/ameneli_bets_2026-11-04.jsonl` and `training-examples/ameneli_bets_2026-12-02.jsonl`. The earlier 12-post/89-pick batch remains active. The 2026-12-02 correction file has 38 reviewed picks across posts #4357–#4359, #4360, #4367–#4369 and #4377, tied to the original media SHA-256 values. Full package result: 63 independent singles, 9 WIN, 53 LOSS, 1 explicitly unmarked; no unresolved fields.
+- The 2026-12-02 archive also verifies album #4362 as one source post represented by four saved-message entries; do not emit its league-table images as bets. In #4367 position 5, preserve Liquid–BC.Game (GOSH), total 21.5 map 1 @1.91 as one combined-market single. In #4377, retain exactly 18 coefficient-backed rows; exclude the Krylya Sovetov–Dynamo Moscow line because the author says the line is not available.
+- In the earlier batch, #4344's five ❌ markers mean one LOSS for Nemiga–FURIA, FURIA -1.5 @1.85. Post #4339 has two attached coupons and two ordered markers ✅❌.
+- Independent review correction for #4369: the reviewed batch must preserve the screenshot headers and periods exactly. The six markets are FaZe–GOSH (special, Map 1), Liquid–Wildcard (special, Map 1), Eternal Fire–DENDELE (money line, Match), PVISION–FlyQuest (handicap, Map 1), 9z–M80 (total, Map 1), and 100 Thieves–Imperial (special, Map 1). The earlier annotations incorrectly named Wildcard as FaZe's opponent and Map 2 for Liquid; this came from manual transcription errors that lacked per-field image assertions. The corrected examples are bound to media SHA-256 `faeaefa2d7a36c115cd330f5ad996fb6b4e2b8b2a3ea1be55b04144d358a9f99` and the regression asserts event, market, period, selection, and odds for all six legs.
 - Export: `exports/AMENELI_BETS_2026-11-04.txt`.
 
 
@@ -180,3 +183,4 @@ python scripts/rebuild_saved_posts.py --source @kefolog \
   --review-state "$telega_out/review_state.json" \
   --output "$telega_out/recheck/rebuilt_trained.jsonl"
 ```
+

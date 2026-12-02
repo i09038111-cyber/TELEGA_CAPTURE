@@ -1800,7 +1800,9 @@ def _apply_ameneli_status_markers(result: dict, texts: list[str], source_message
     detached = []
     for text in texts:
         for line in str(text).splitlines():
-            if re.search(r"(?i)\bза\s*\d{1,3}(?:[.,]\d{1,3})?", line):
+            # Count only an actual pick line with an explicit decimal price.
+            # Free prose such as "плюса за 2026 год" is not a nineteenth pick.
+            if re.match(r"(?i)^\s*(?:➡️|•)\s*.+?\s+за\s+\d{1,3}[.,]\d{1,3}(?:\D|$)", line):
                 tokens = _ameneli_status_tokens(line)
                 pick_lines.append((tokens[-1] if tokens else None, line.strip()))
                 continue
@@ -1811,17 +1813,22 @@ def _apply_ameneli_status_markers(result: dict, texts: list[str], source_message
         leg["reported_status"] = None
         leg["reported_status_marker"] = None
         leg["author_status"] = None
-    if len(legs) == 1 and detached and all(marker == "❌" for marker in detached):
-        # Ameneli can repeat ❌ five times as one post-level LOSS for its single pick.
+    repeated_single_statuses = [marker_map.get(marker) for marker in detached]
+    if (len(legs) == 1 and detached and None not in repeated_single_statuses
+            and len(set(repeated_single_statuses)) == 1):
+        # Repeated identical markers can summarize one coupon. Use the same
+        # rule for repeated checkmarks and crosses, without reading payout.
         leg = legs[0]
-        leg["reported_status"] = "LOSS"
-        leg["reported_status_marker"] = "❌"
-        leg["author_status"] = "LOSS"
+        status = repeated_single_statuses[0]
+        marker = "✅" if status == "WIN" else "❌" if status == "LOSS" else "♻️"
+        leg["reported_status"] = status
+        leg["reported_status_marker"] = marker
+        leg["author_status"] = status
         leg.setdefault("evidence", {})["reported_status"] = {
-            "source": "ameneli_repeated_crosses_single_pick",
+            "source": "ameneli_repeated_markers_single_pick",
             "source_message_id": int(source_message_id),
             "text": "".join(detached),
-            "raw": "❌",
+            "raw": marker,
         }
     elif len(pick_lines) == len(legs):
         for leg, (marker, raw_line) in zip(legs, pick_lines):
@@ -1877,6 +1884,16 @@ def _ameneli_flag_status_review(result: dict, marker_count: int, leg_count: int,
     )
 
 
+def _ameneli_training_example_paths(channel_rule: dict) -> list[str]:
+    """Keep the established Ameneli examples active and append this reviewed batch."""
+    configured = channel_rule.get("training_examples") or "training-examples/ameneli_bets_2026-11-04.jsonl"
+    paths = list(configured) if isinstance(configured, list) else [str(configured)]
+    latest = "training-examples/ameneli_bets_2026-12-02.jsonl"
+    if latest not in paths:
+        paths.append(latest)
+    return paths
+
+
 def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: list[dict],
                                   training_examples: str | list[str] = "training-examples/na_step_ahead_2026-11-03.jsonl") -> None:
     """Reuse reviewed channel examples by Telegram source message ID."""
@@ -1929,7 +1946,8 @@ def _apply_na_step_ahead_examples(result: dict, source_message_id: int, blocks: 
         for field in ("leg_number", "ticket_id", "ticket_structure", "stake", "alternate_odds", "previous_odds", "odds_change_evidence", "event_date", "live", "verified_outcome",
                       "verified_score", "match_date", "market_period", "participant", "competition",
                       "report_date", "report_category", "market_period_evidence", "verification_note",
-                      "verification_source", "verification_source_url", "review_flag", "odds_optional"):
+                      "verification_source", "verification_source_url", "review_flag", "odds_optional",
+                      "status_absence_confirmed"):
             if field in row:
                 leg[field] = row[field]
         leg["author_status"] = status
@@ -3951,10 +3969,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 result, item, example, posts_path.parent / "media", masterdraw_price_cache
             )
         if is_na_step_ahead or is_makson_plussuet or is_lucky_bets or (
-                is_masterdraw and not use_masterdraw_coupon) or is_ameneli or is_tokarev:
+                is_masterdraw and not use_masterdraw_coupon) or is_tokarev:
             _apply_na_step_ahead_examples(
                 result, message_id, parse_blocks,
-                channel_rule.get("training_examples") or "training-examples/na_step_ahead_2026-11-03.jsonl",
+                _ameneli_training_example_paths(channel_rule) if is_ameneli else (
+                    channel_rule.get("training_examples") or "training-examples/na_step_ahead_2026-11-03.jsonl"
+                ),
             )
         if is_tokarev:
             # TOKAREV's stake/payout fields are never collected or exported.
@@ -3981,6 +4001,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     (leg.get("evidence") or {}).pop(field, None)
         if is_ameneli:
             _apply_ameneli_status_markers(result, item["texts"], message_id)
+            # Reviewed corrections must run after generic status alignment;
+            # otherwise a text-only recount can erase exact OCR/status evidence.
+            _apply_na_step_ahead_examples(
+                result, message_id, parse_blocks, _ameneli_training_example_paths(channel_rule)
+            )
             # Ameneli exports picks, odds and author-visible status only; no monetary amounts.
             amount_fields = ("stake", "possible_payout", "possible_winnings", "potential_return",
                              "max_bet", "max_bet_amount", "amount", "amount_raw", "stake_evidence")
@@ -5442,7 +5467,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if not is_vplus:
             fields.discard("stake")
         if not is_goodzon and legs and any(leg.get("reported_status") is None for leg in legs):
-            if parser_profile == "lucky_bets_parovoziki":
+            if (is_ameneli and all(leg.get("reported_status") is not None
+                                   or leg.get("status_absence_confirmed") is True for leg in legs)):
+                fields.discard("reported_status")
+            elif parser_profile == "lucky_bets_parovoziki":
                 fields.discard("reported_status")
             elif not (parser_profile in {"na_step_ahead", "timeofsnooker", "dvoynik", "dodep_bet", "cyclobetting"}
                     and record.get("ticket_structure") == "express"
