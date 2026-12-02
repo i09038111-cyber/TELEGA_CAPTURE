@@ -5721,7 +5721,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if is_kflg_kefology:
             return item.get("source_message_url") or f"https://t.me/kefolog/{item.get('source_message_id')}"
         if is_svbet_esports:
-            return f"Пост Telegram №{item.get('source_message_id')}"
+            message_id = item.get("source_message_id")
+            return item.get("source_message_url") or (
+                f"https://t.me/SVBet_Esports/{message_id}" if message_id is not None
+                else "ссылка на пост не найдена"
+            )
         return item.get("source_message_url") or f"#{item.get('source_message_id') or 'source unknown'}"
 
     def market_selection_text(leg: dict) -> str:
@@ -5742,6 +5746,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         period = leg.get("market_period") or ""
         event_date = leg.get("event_date") or leg.get("match_date") or ""
         rendered_odds = odds if odds is not None else (leg.get("odds") or "")
+        if is_svbet_esports:
+            fields = [source, event, market, f"период: {period}"]
+            if event_date:
+                fields.append(f"дата матча: {event_date}")
+            fields.extend((f"@{rendered_odds}", "Расчет для чата телега"))
+            return " | ".join(fields)
         line = (
             f"{source} | {event} | {market} | период: {period} | "
             f"дата матча: {event_date} | @{rendered_odds}"
@@ -5936,6 +5946,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     export_lines.append(
                         f"{source_for_export(item)} | Экспресс @{parent_odds} | "
                         f"{status or 'статус не указан'} | плечи: {leg_details}"
+                        f"{' | Расчет для чата телега' if is_svbet_esports and not status else ''}"
                     )
                     continue
                 for leg in item.get("legs") or []:
