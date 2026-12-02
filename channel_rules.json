@@ -1171,7 +1171,8 @@
       "stake_policy": "Do not export flat stake amounts or flat profit amounts.",
       "status_policy": "✅ is WIN, ❌ is LOSS, and 🔄 is REFUND. An unmarked coefficient-backed pick has no author status; preserve its event, market, selection and exact odds without inferring the outcome.",
       "rule_evidence": "Apply the caption structure literally: separate coefficient-backed singles remain independent; an explicitly labelled express has one parent, its own total coefficient/status, and ordered legs. Preserve complete pick details when status is absent.",
-      "training_examples": "training-examples/sv_bet_esports_2026-11-06.jsonl"
+      "training_examples": "training-examples/sv_bet_esports_2026-11-06.jsonl",
+      "reviewed_training_examples": "training-examples/sv_bet_esports_2026-12-02.jsonl"
     },
     "best_sports_witch": {
       "source": "𝔹𝔼𝕊𝕋 𝕊ℙ𝕆ℝ𝕋𝕊 𝕎𝕀𝕋ℂℍ",
