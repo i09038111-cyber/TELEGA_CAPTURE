@@ -614,7 +614,7 @@
         "reported_status"
       ],
       "stake_required": false,
-      "selection_source": "single selection line immediately after matchup; when an attached bookmaker ticket exists, its market is authoritative if caption wording conflicts",
+      "selection_source": "Prefer the uniquely attached bookmaker coupon market; skip kickoff labels and times. Use a caption pick only when no unambiguous coupon market is available. Preserve caption and coupon text separately when they differ.",
       "odds_strategy": "caption_KF_then_unique_trailing_ticket_OCR_price",
       "status_markers": {
         "✅": "WIN",
@@ -631,14 +631,18 @@
       "feedback_store": "training-examples/winstreak_2026-11-03.jsonl",
       "reviewed_examples": [
         "training-examples/winstreak_2026-11-03.jsonl",
-        "training-examples/winstreak_2026-11-21.jsonl"
+        "training-examples/winstreak_2026-11-21.jsonl",
+        "training-examples/winstreak_2026-12-02.jsonl"
       ],
-      "training_examples": "20 reviewed records in two batches; gallery confirmed stake 1000 for posts 14146, 14320, 14369.",
+      "training_examples": "32 reviewed WinStreak records in three batches; 12 new posts from 2026-12-02 have peer ID, Telegram post ID, coupon number, exact odds, and media SHA-256.",
       "rule_evidence": "Post 14085 uses the ticket's 1X over the caption. Post 14615 has a refund header and settlement 1.00, with no original odds. Posts 14465, 14573 and 14626 show final scores but no odds.",
       "source_link_template": "https://t.me/c/1759600109/{message_id}",
       "export_filename": "WINSTREAK_STATUS_ODDS.txt",
       "selection_policy": "prefer attached ticket market over simplified caption wording; use ticket to resolve team-only caption picks",
-      "stake_policy": "Apply manually confirmed stake only by exact source message ID. Do not infer stake from promotion statistics or bookmaker ticket stake."
+      "stake_policy": "Apply manually confirmed stake only by exact source message ID. Do not infer stake from promotion statistics or bookmaker ticket stake.",
+      "coupon_id_policy": "Keep coupon_number/ticket_number distinct from source_peer_id and source_message_id. Bind reviewed examples by peer ID, Telegram post ID, and media SHA-256.",
+      "date_policy": "Keep source_post_date (Telegram publication), ticket_placed_at_raw (coupon placement), and event_date/event_time_raw (match kickoff) separate. Never derive event_date from a coupon placement timestamp. Resolve Сегодня/Завтра only relative to the coupon date.",
+      "conflict_policy": "Retain both caption and coupon evidence for differing events, markets, or scores; do not overwrite source evidence or infer a score."
     },
     "na_step_ahead": {
       "source": "⚽️ На шаг впереди 🏒",
