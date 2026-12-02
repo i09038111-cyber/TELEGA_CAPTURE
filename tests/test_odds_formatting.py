@@ -137,3 +137,19 @@ class SVBetCaptionStructureTests(unittest.TestCase):
             [("Alpha — Beta", "Beta +1.5", "1.342", "LOSS"),
              ("Gamma — Delta", "Gamma +1.5", "1.380", "WIN")],
         )
+
+    def test_map_and_match_context_infer_handicap_without_private_review_data(self):
+        result = {}
+        _apply_svbet_caption_structure(result, [
+            "1) Alpha - Beta\nMap 2 – CS2 - League\nAlpha -4.5 2.110✅\n\n"
+            "2) Gamma - Delta\nMatch – CS2 - League\nDelta +1.5 1.777❌"
+        ])
+        self.assertEqual(result["ticket_structure"], "independent_singles")
+        self.assertEqual(
+            [(leg["event"], leg["market"], leg["market_period"], leg["selection"], leg["odds"],
+              leg["reported_status"]) for leg in result["legs"]],
+            [
+                ("Alpha — Beta", "Handicap", "Map 2", "Alpha -4.5", "2.110", "WIN"),
+                ("Gamma — Delta", "Handicap", "Match", "Delta +1.5", "1.777", "LOSS"),
+            ],
+        )
