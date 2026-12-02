@@ -809,8 +809,11 @@ def _apply_svbet_caption_structure(result: dict, texts: list[str]) -> None:
     def market_fields(line: str) -> tuple[str | None, str | None]:
         value = re.sub(r"\s+", " ", line.strip())
         lowered = value.casefold()
-        if lowered.startswith("money line") or lowered.startswith("map ") or lowered.startswith("match "):
+        if lowered.startswith("money line"):
             market = "Money Line"
+        elif lowered.startswith("map ") or lowered.startswith("match "):
+            # Map/match identifies the period or event scope, not the market.
+            market = None
         elif lowered.startswith("handicap"):
             market = "Handicap"
         elif lowered.startswith("total"):
@@ -845,7 +848,7 @@ def _apply_svbet_caption_structure(result: dict, texts: list[str]) -> None:
                 current_event = current_market = None
                 continue
             market, period = market_fields(line)
-            if market:
+            if market or period:
                 current_market = {"market": market, "market_period": period}
                 continue
             pick_match = pick_pattern.match(line)
@@ -854,6 +857,14 @@ def _apply_svbet_caption_structure(result: dict, texts: list[str]) -> None:
                 selection = re.sub(r"\s+", " ", pick_match.group("selection")).strip(" :-–—")
                 if not selection:
                     continue
+                market_name = (current_market or {}).get("market")
+                if not market_name:
+                    if re.match(r"(?i)^(?:over|under)\b", selection):
+                        market_name = "Total"
+                    elif re.search(r"(?:^|\s)[+-]\s*\d+(?:[.,]\d+)?(?:\b|$)", selection):
+                        market_name = "Handicap"
+                    else:
+                        market_name = "Money Line"
                 status = marker_status.get(marker)
                 evidence = {"odds": {
                     "source": "svbet_caption_coefficient", "raw": pick_match.group("odds"),
@@ -866,7 +877,7 @@ def _apply_svbet_caption_structure(result: dict, texts: list[str]) -> None:
                 legs.append({
                     "event": current_event,
                     "selection": selection,
-                    "market": (current_market or {}).get("market"),
+                    "market": market_name,
                     "market_period": (current_market or {}).get("market_period"),
                     "odds": pick_match.group("odds").replace(",", "."),
                     "reported_status": status,
