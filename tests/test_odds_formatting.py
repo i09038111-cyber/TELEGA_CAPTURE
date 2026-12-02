@@ -8,6 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from rebuild_saved_posts import (
+    _apply_svbet_caption_structure,
     _format_export_coefficients,
     _format_odds_for_display,
     read_jsonl,
@@ -101,4 +102,38 @@ class SVBetRegressionTests(unittest.TestCase):
             [(row["source_message_id"], row["fields"]["odds"], row["fields"]["reported_status"])
              for row in examples[-2:]],
             [(2232, "1.900", "LOSS"), (2233, "1.877", "LOSS")],
+        )
+
+
+class SVBetCaptionStructureTests(unittest.TestCase):
+    def test_multiple_singles_and_unmarked_pick_are_preserved(self):
+        result = {}
+        _apply_svbet_caption_structure(result, [
+            "1) Alpha - Beta\nMoney Line – Match – League\nBeta 1.777 [3 флета]✅ +2.3\n\n"
+            "2) Gamma - Delta\nTotal – Regulation Time – League\nOver 2.5 2.050 [3 флета]"
+        ])
+        self.assertEqual(result["ticket_structure"], "independent_singles")
+        self.assertEqual(
+            [(leg["event"], leg["market"], leg["market_period"], leg["selection"], leg["odds"],
+              leg["reported_status"], leg["status_absence_confirmed"]) for leg in result["legs"]],
+            [
+                ("Alpha — Beta", "Money Line", "Match", "Beta", "1.777", "WIN", False),
+                ("Gamma — Delta", "Total", "Regulation Time", "Over 2.5", "2.050", None, True),
+            ],
+        )
+
+    def test_explicit_express_keeps_parent_and_ordered_legs(self):
+        result = {}
+        _apply_svbet_caption_structure(result, [
+            "4) Экспресс 2.312 [5 флетов]❌ -5\n"
+            "1. Alpha - Beta\nHandicap – Match – League\nBeta +1.5 1.342 ❌\n\n"
+            "2. Gamma - Delta\nHandicap – Match – League\nGamma +1.5 1.380✅"
+        ])
+        self.assertEqual(result["ticket_structure"], "express")
+        self.assertEqual((result["total_odds"], result["reported_status"]), ("2.312", "LOSS"))
+        self.assertEqual(
+            [(leg["event"], leg["selection"], leg["odds"], leg["reported_status"])
+             for leg in result["legs"]],
+            [("Alpha — Beta", "Beta +1.5", "1.342", "LOSS"),
+             ("Gamma — Delta", "Gamma +1.5", "1.380", "WIN")],
         )
