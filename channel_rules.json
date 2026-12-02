@@ -1152,6 +1152,7 @@
         "-1002442890395"
       ],
       "parser_profile": "svbet_esports",
+      "source_link_template": "https://t.me/SVBet_Esports/{message_id}",
       "result_mode": "status_odds_only_when_status_visible",
       "fields": [
         "source_message_id",
