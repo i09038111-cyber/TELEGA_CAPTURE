@@ -1105,6 +1105,90 @@ def prognozysegodnya_legs(
     return legs if allow_multiple or len(legs) == 1 else []
 
 
+def _ameneli_ocr_coupon_legs(
+    ocr_blocks: Sequence[Mapping[str, Any]], message_id: int | str | None,
+) -> list[dict[str, Any]]:
+    """Extract distinct, X-closed bookmaker coupons from Ameneli OCR.
+
+    The channel often publishes no coefficient in the caption and attaches one
+    or more independent coupon cards. Restrict card starts to OCR lines ending
+    in the close-button X so league tables and schedules cannot become picks.
+    Reviewed training remains authoritative for prices OCR misreads or misses.
+    """
+    legs: list[dict[str, Any]] = []
+    for block in ocr_blocks:
+        raw_text = _text(block.get("text"))
+        lines = raw_text.splitlines()
+        starts: list[tuple[int, str]] = []
+        for index, raw_line in enumerate(lines):
+            if not re.search(r"(?i)\s+[xх]\s*$", raw_line):
+                continue
+            header = re.sub(r"(?i)\s+[xх]\s*$", "", raw_line).strip()
+            header = re.sub(r"^[\s@©®(Я]+", "", header)
+            header = re.sub(r"(?i)\bуз\b", "vs", header)
+            header = re.sub(r"^\d{1,2}\s+(?=[A-Za-zА-Яа-яЁё])", "", header)
+            compact_pair = re.fullmatch(r"(?P<left>[A-Za-z0-9.]{2,})-(?P<right>[A-Za-z0-9.]{2,})", header)
+            if compact_pair:
+                header = f"{compact_pair['left']} - {compact_pair['right']}"
+            event = _pair_in_line(header)
+            if event and _plausible_event_pair(event):
+                starts.append((index, event))
+        for start_index, (line_index, event) in enumerate(starts):
+            stop = starts[start_index + 1][0] if start_index + 1 < len(starts) else len(lines)
+            card_lines = lines[line_index + 1:stop]
+            market_index = next((i for i, line in enumerate(card_lines) if re.search(
+                r"(?i)\b(?:(?:money|мопеу)\s+line|handicap|special|total)\b", line
+            )), None)
+            if market_index is None:
+                continue
+            market_line = card_lines[market_index].strip()
+            content_lines = card_lines[market_index + 1:]
+            odds_hits: list[tuple[str, int, str]] = []
+            for i, raw_line in enumerate(content_lines):
+                if "USDT" in raw_line.upper() or re.search(r"(?i)\b(?:max|мах)\s*bet\b|\bpayout\b|\bstake\b", raw_line):
+                    continue
+                for match in re.finditer(r"(?<![\d.])(?P<price>\d{1,3}[.,]\d{2,3})(?!\d)", raw_line):
+                    odds_hits.append((match["price"], i, raw_line))
+            odds = _decimal(odds_hits[0][0]) if len(odds_hits) == 1 else None
+            selected_line = None
+            for raw_line in content_lines:
+                line = raw_line.strip()
+                if not line or "USDT" in line.upper() or re.search(r"(?i)\b(?:max|мах)\s*bet\b|\bpayout\b|\bstake\b", line):
+                    continue
+                if re.fullmatch(r"(?i)(?:stake|win|yes|no|payout|cs2|singapore|pgl(?:\s+major)?|blast\s+rivals)", line):
+                    continue
+                selected_line = re.sub(r"(?<![\d.])\d{1,3}[.,]\d{2,3}(?!\d)", "", line)
+                selected_line = re.sub(r"\s*[|｜]\s*$", "", selected_line).strip(" []|｜")
+                if selected_line:
+                    break
+            if not selected_line:
+                continue
+            media_sha = block.get("media_sha")
+            evidence = {
+                "source": "ameneli_bookmaker_coupon_ocr",
+                "source_message_id": message_id,
+                "media_sha": media_sha,
+                "text": raw_text,
+                "raw": selected_line,
+            }
+            leg = {
+                "event": event, "participant": None, "competition": None,
+                "market": market_line, "selection": selected_line, "odds": odds,
+                "alternate_odds": None, "live": False, "event_date": None,
+                "event_time_raw": None, "score_raw": None,
+                "reported_status": None, "reported_status_marker": None,
+                "stake": None, "possible_payout": None,
+                "warnings": [] if odds else ["coupon coefficient not uniquely read from OCR"],
+                "evidence": {
+                    "event": dict(evidence), "market": {**evidence, "raw": market_line},
+                    "selection": dict(evidence),
+                    **({"odds": {**evidence, "raw": odds_hits[0][0]}} if odds else {}),
+                },
+            }
+            legs.append(leg)
+    return legs
+
+
 def ameneli_bets_legs(
     text: str,
     message_id: int | str | None,
@@ -1159,14 +1243,18 @@ def ameneli_bets_legs(
         normalized_header = re.sub(r"\s+и\s+", " - ", normalized_header, flags=re.IGNORECASE)
         normalized_header = re.sub(r"\s*[–—-]\s*", " - ", normalized_header)
         normalized_header = re.sub(r"\s+", " ", normalized_header).strip()
-        pair = _pair_in_line(normalized_header)
+        # A trailing parenthesis can be an author-supplied team alias, as in
+        # "Liquid — BC.Game (во многих БК GOSH)". Keep it in evidence but do
+        # not let it invalidate the actual two-team header.
+        pair_header = re.sub(r"\s*\([^()]*\)\s*$", "", normalized_header).strip()
+        pair = _pair_in_line(pair_header)
         has_flag_decoration = (
             "🏴" in raw_line or "🌎" in raw_line
             or any(0x1F1E6 <= ord(char) <= 0x1F1FF for char in raw_line)
         )
         short_unflagged_pair = pair and all(len(team.split()) <= 2 for team in pair.split(" - ", 1))
         if (
-            pair and normalized_header.casefold() == pair.casefold()
+            pair and pair_header.casefold() == pair.casefold()
             and _plausible_event_pair(pair)
             and (has_flag_decoration or short_unflagged_pair)
         ):
@@ -1297,6 +1385,12 @@ def ameneli_bets_legs(
                 "raw": raw_date,
             }
             break
+
+    # When the caption has no coefficient-backed pick lines, parse attached
+    # bookmaker coupons as separate singles. Text picks remain authoritative
+    # and league-table OCR is deliberately ignored by the X-closed-card parser.
+    if not legs and ocr_blocks:
+        legs = _ameneli_ocr_coupon_legs(ocr_blocks, message_id)
 
     return legs
 
