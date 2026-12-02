@@ -232,6 +232,18 @@ class AmeneliBetsDecember2026Tests(unittest.TestCase):
         self.assertEqual(by_id[4362]["source_message_count"], 4)
         self.assertEqual(len(by_id[4368]["legs"]), 2)
         self.assertEqual(len(by_id[4369]["legs"]), 6)
+        corrected_4369 = [
+            (leg["event"], leg["market"], leg.get("market_period"), leg["selection"], leg["odds"])
+            for leg in by_id[4369]["legs"]
+        ]
+        self.assertEqual(corrected_4369, [
+            ("FaZe - GOSH", "Special (Match)", "Map 1", "FaZe победит + ТБ 21.5 раундов, карта 1", "3.410"),
+            ("Liquid - Wildcard", "Special (Match)", "Map 1", "Liquid победит + ТБ 21.5 раундов, карта 1", "3.060"),
+            ("Eternal Fire - DENDELE", "Money Line (Match)", "Match", "Победа DENDELE", "2.020"),
+            ("PVISION - FlyQuest", "Handicap (Map 1)", "Map 1", "PVISION -3.5 раундов", "1.980"),
+            ("9z - M80", "Total (Map 1)", "Map 1", "ТБ 21.5 раундов", "1.900"),
+            ("100 Thieves - Imperial", "Special (Match)", "Map 1", "100 Thieves победит + ТБ 21.5 раундов, карта 1", "3.260"),
+        ])
         self.assertEqual(len(by_id[4377]["legs"]), 18)
         fifth = by_id[4367]["legs"][4]
         self.assertEqual((fifth["event"], fifth["odds"], fifth["reported_status"]),
