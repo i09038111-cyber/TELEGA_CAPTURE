@@ -23,7 +23,7 @@ from urllib.parse import unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from telega_capture.config import Config, secure_local_auth_paths
-from telega_capture.channel_rules import get_channel_rule, normalize_source
+from telega_capture.channel_rules import get_channel_rule, normalize_source, source_message_link
 from telega_capture.saved_image_odds import orange_box_selected_odds
 from telega_capture.goodzon import private_link as goodzon_private_link
 from telethon import TelegramClient, utils
@@ -979,12 +979,14 @@ button{padding:10px 14px;margin:8px 8px 0 0}.parsed{border:1px solid #596779;bor
     return page.replace("__COUNT__", str(len(posts))).replace("__CARDS__", content).replace("__TOKEN__", token).encode("utf-8")
 
 
-def saved_post_link(source: str, source_username: str, source_id: int | None) -> str:
+def saved_post_link(source: str, source_username: str, source_id: int | None,
+                    source_peer_id: int | str | None = None) -> str:
     if not source_id:
         return ""
     if get_channel_rule(source).get("parser_profile") == "goodzonbet":
         return goodzon_private_link(int(source_id))
-    return f"https://t.me/{source_username}/{int(source_id)}"
+    return source_message_link(source, source_id, source_username=source_username,
+                               source_peer_id=source_peer_id)
 
 
 def make_post_card(post: dict, review: dict, index: int, source: str = "@solovyev_project") -> str:
@@ -1005,7 +1007,7 @@ def make_post_card(post: dict, review: dict, index: int, source: str = "@solovye
             media.append(f'<video controls src="/media/{digest}"></video>')
         else:
             media.append(f'<p>Вложение: {escape(attachment.get("filename", "файл"))}</p>')
-    source_link = saved_post_link(source, source_username, source_id)
+    source_link = saved_post_link(source, source_username, source_id, post.get("source_peer_id"))
     link = f'<a target="_blank" rel="noopener" href="{escape(source_link, quote=True)}">Открыть исходный пост</a>' if source_link else "Источник поста не определён"
     ids = ", ".join(map(str, post.get("saved_message_ids", [])))
     diagnostic = post.get("_review_diagnostics")
@@ -1032,7 +1034,7 @@ def make_print_page(posts: list[dict], state: dict, source: str = "@solovyev_pro
         source_id = post.get("source_message_id")
         source_username = str(post.get("source_username") or source.lstrip("@"))
         source_name = str(post.get("source_name") or source_username)
-        source_link = saved_post_link(source, source_username, source_id)
+        source_link = saved_post_link(source, source_username, source_id, post.get("source_peer_id"))
         attachments = []
         for attachment in post.get("attachments", []):
             digest = attachment["sha256"]
