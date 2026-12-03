@@ -4398,6 +4398,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         peer_ids = item.get("source_peer_ids") or set()
         if len(peer_ids) == 1:
             result["source_peer_id"] = next(iter(peer_ids))
+            if is_cupis and result["source_peer_id"] == -1004379676618:
+                result["source_message_url"] = f"https://t.me/c/4379676618/{message_id}"
         elif len(peer_ids) > 1:
             result.setdefault("warnings", []).append("multiple source peer IDs for one Telegram message ID")
             if is_winstreak:
@@ -4865,6 +4867,29 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 ])
             coefficient_values = {value for value, _ in explicit_coefficients}
             coefficient = next(iter(coefficient_values)) if len(coefficient_values) == 1 else None
+            cupis_credit = None
+            if is_cupis:
+                # Only a complete, explicitly labelled caption pair can resolve
+                # a conflict; ordinary competing prices and OCR stay ambiguous.
+                credit_pattern = re.compile(
+                    r"(?im)^[^\w\n]*(?:кф|кэф|коэффициент)[ \t]*[:：]?[ \t]*"
+                    r"(?P<original>\d+[.,]\d+)[ \t]*\([ \t]*"
+                    r"(?:кф|кэф|коэффициент)[ \t]*[:：]?[ \t]*"
+                    r"(?P<credited>\d+[.,]\d+)[ \t]+в[ \t]+зач[её]т[ \t]*\)[ \t]*$"
+                )
+                matches = [match for text in item["texts"]
+                           for match in credit_pattern.finditer(text)]
+                if len(matches) == 1:
+                    match = matches[0]
+                    original = match.group("original").replace(",", ".")
+                    credited = match.group("credited").replace(",", ".")
+                    caption_values = find_explicit_coefficients(item["texts"])
+                    if (len(caption_values) == 2
+                            and {value for value, _ in caption_values} == {original, credited}
+                            and Decimal(original) > 1 and Decimal(credited) > 1):
+                        cupis_credit = (original, credited, match.group(0))
+                        coefficient = credited
+                        coefficient_values = {credited}
             highlighted_odds_values = {
                 str(block.get("highlighted_odds")).replace(",", ".")
                 for block in item["blocks"].values()
@@ -4938,7 +4963,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                             )
                         except (InvalidOperation, ValueError):
                             continue
-                if len(reviewed_odds) == 1 and not (is_svbet_esports and svbet_caption_coefficients):
+                if (len(reviewed_odds) == 1 and not cupis_credit
+                        and not (is_svbet_esports and svbet_caption_coefficients)):
                     coefficient = next(iter(reviewed_odds.values()))
                     coefficient_values = {coefficient}
                     used_highlighted_odds = False
@@ -5042,6 +5068,18 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                              if channel_rule.get("odds_strategy") else
                              source_match.group(0) if source_match else f"Кф: {coefficient}"),
                     "raw": coefficient,
+                }
+            if cupis_credit:
+                original, credited, caption_pair = cupis_credit
+                compact_leg["original_odds"] = original
+                compact_leg["credited_odds"] = credited
+                compact_leg["evidence"]["original_odds"] = {
+                    "source": "cupis_caption_original_coefficient",
+                    "text": caption_pair, "raw": original,
+                }
+                compact_leg["evidence"]["odds"] = {
+                    "source": "cupis_caption_credited_coefficient",
+                    "text": caption_pair, "raw": credited,
                 }
             if status:
                 compact_leg["evidence"]["status"] = {
