@@ -40,3 +40,26 @@ def get_channel_rule(source: object) -> dict:
         if key in keys:
             return dict(rule)
     return {}
+
+
+def source_message_link(source: object, message_id: int | None, *,
+                        source_username: str | None = None,
+                        source_peer_id: int | str | None = None) -> str:
+    """Build a post URL from the channel rule and verified source identity."""
+    if not message_id:
+        return ""
+    rule = get_channel_rule(source)
+    template = rule.get("source_link_template")
+    if template:
+        return str(template).format(message_id=int(message_id))
+    if rule.get("source_link_strategy") == "peer_id" or rule.get("parser_profile") == "cupis":
+        try:
+            peer = int(source_peer_id)
+        except (TypeError, ValueError):
+            return ""
+        compact_peer = str(abs(peer))
+        if peer >= 0 or not compact_peer.startswith("100"):
+            return ""
+        return f"https://t.me/c/{compact_peer[3:]}/{int(message_id)}"
+    username = str(source_username or str(source or "").lstrip("@"))
+    return f"https://t.me/{username}/{int(message_id)}" if username else ""

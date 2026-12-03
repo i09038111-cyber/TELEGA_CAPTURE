@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from telega_capture.parser import ameneli_bets_legs, parse_message, prognozysegodnya_legs
 from telega_capture.masterdraw import apply_coupon as apply_masterdraw_coupon
 from telega_capture import goodzon
-from telega_capture.channel_rules import get_channel_rule, normalize_source
+from telega_capture.channel_rules import get_channel_rule, normalize_source, source_message_link
 
 
 MARKERS = {"WIN": "✅", "REFUND": "♻️", "LOSS": "❌", "VOID": "🔄"}
@@ -4387,15 +4387,15 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
         result["source_message_count"] = len(item["saved_ids"])
         result["source_label"] = source
-        link_template = channel_rule.get("source_link_template")
-        result["source_message_url"] = (
-            str(link_template).format(message_id=message_id)
-            if link_template else f"https://t.me/{source.lstrip('@')}/{message_id}"
-        )
+        peer_ids = item.get("source_peer_ids") or set()
+        link_peer_id = next(iter(peer_ids)) if len(peer_ids) == 1 else None
+        result["source_message_url"] = source_message_link(
+            source, message_id, source_username=source.lstrip("@"),
+            source_peer_id=link_peer_id,
+        ) or f"#{message_id}"
         result["source_post_date"] = next(
             (str(value) for value in item.get("source_dates") or [] if value), None
         )
-        peer_ids = item.get("source_peer_ids") or set()
         if len(peer_ids) == 1:
             result["source_peer_id"] = next(iter(peer_ids))
         elif len(peer_ids) > 1:
@@ -4863,6 +4863,26 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 explicit_coefficients = find_explicit_coefficients([
                     str(block.get("text") or "") for block in item["blocks"].values()
                 ])
+            cupis_announced_odds = None
+            cupis_credit_evidence = None
+            if is_cupis:
+                credit_pattern = re.compile(
+                    r"(?i)(?:кф|кэф|коэффициент)\s*[:：]?\s*(\d+[.,]\d+)"
+                    r"(?:(?!\d+[.,]\d+).){0,32}?\bв\s+зач[её]т\b"
+                )
+                credit_matches = [
+                    (match.group(1).replace(",", "."), match.group(0))
+                    for text in item["texts"] for match in credit_pattern.finditer(text)
+                ]
+                credit_values = {value for value, _ in credit_matches}
+                if len(credit_values) == 1:
+                    coefficient = next(iter(credit_values))
+                    cupis_credit_evidence = credit_matches[0][1]
+                    cupis_announced_odds = next(
+                        (value for value, _ in explicit_coefficients if value != coefficient),
+                        None,
+                    )
+                    explicit_coefficients = [(coefficient, cupis_credit_evidence)]
             coefficient_values = {value for value, _ in explicit_coefficients}
             coefficient = next(iter(coefficient_values)) if len(coefficient_values) == 1 else None
             highlighted_odds_values = {
@@ -5014,7 +5034,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 if is_kflg_kefology and kflg_caption_match:
                     source_match = kflg_caption_match[1]
                 compact_leg["evidence"]["odds"] = {
-                    "source": ("svbet_caption_coefficient" if is_svbet_esports and svbet_caption_coefficients else
+                    "source": ("cupis_credit_coefficient" if cupis_credit_evidence else
+                               "svbet_caption_coefficient" if is_svbet_esports and svbet_caption_coefficients else
                                "kflg_caption_coefficient" if is_kflg_kefology and kflg_caption_match else
                                "tt_elite_selected_market_cell" if used_highlighted_odds else
                                "infinity_caption_coefficient" if is_infinity else
@@ -5035,7 +5056,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                             None,
                         )
                     ),
-                    "text": (f"Коэффициент из подписи: {source_match}" if (is_svbet_esports and svbet_caption_coefficients) or (is_kflg_kefology and kflg_caption_match) else
+                    "text": (f"Зачётный коэффициент из подписи: {cupis_credit_evidence}" if cupis_credit_evidence else
+                             f"Коэффициент из подписи: {source_match}" if (is_svbet_esports and svbet_caption_coefficients) or (is_kflg_kefology and kflg_caption_match) else
                              f"Выбранное светлое поле рынка на скриншоте: {coefficient}" if is_tt_elite and used_highlighted_odds else
                              f"Выделенное значение коэффициента на скриншоте: {coefficient}" if used_highlighted_odds else
                              f"Единственный коэффициент в OCR скриншота: {coefficient}"
@@ -5043,6 +5065,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                              source_match.group(0) if source_match else f"Кф: {coefficient}"),
                     "raw": coefficient,
                 }
+                if cupis_announced_odds:
+                    compact_leg["announced_odds"] = cupis_announced_odds
+                    compact_leg["credited_odds"] = coefficient
             if status:
                 compact_leg["evidence"]["status"] = {
                     "source": status_item.get("source", "cupis_post_status"),

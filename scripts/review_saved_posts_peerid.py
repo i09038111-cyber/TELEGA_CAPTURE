@@ -23,7 +23,7 @@ from urllib.parse import unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from telega_capture.config import Config, secure_local_auth_paths
-from telega_capture.channel_rules import get_channel_rule, normalize_source
+from telega_capture.channel_rules import get_channel_rule, normalize_source, source_message_link
 from telethon import TelegramClient, utils
 from rebuild_saved_posts import rebuild as rebuild_saved_posts
 
@@ -1553,7 +1553,10 @@ def make_print_page(posts: list[dict], state: dict, source: str = "@solovyev_pro
         source_id = post.get("source_message_id")
         source_username = str(post.get("source_username") or source.lstrip("@"))
         source_name = str(post.get("source_name") or source_username)
-        source_link = f'https://t.me/{source_username}/{int(source_id)}' if source_id else ""
+        source_link = source_message_link(
+            source, source_id, source_username=source_username,
+            source_peer_id=post.get("source_peer_id"),
+        )
         attachments = []
         for attachment in post.get("attachments", []):
             digest = attachment["sha256"]
