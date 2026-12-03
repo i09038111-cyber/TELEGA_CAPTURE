@@ -12,6 +12,8 @@ SECRET_EXCLUDES=(
   "*.key"
   "*.pem"
   "*.token"
+  # This reviewed SV bet batch is private Drive-only training data.
+  "sv_bet_esports_2026-12-02.jsonl"
   "rclone.conf"
   "*secret*"
   ".git"

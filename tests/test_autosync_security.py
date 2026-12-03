@@ -15,6 +15,9 @@ IGNORE = ROOT / ".gitignore"
 WORKFLOW = ROOT / ".github" / "workflows" / "tests.yml"
 GITHUB_HELPER = ROOT / "scripts" / "telega_autosync_github.py"
 REPO_ID = "1yCeRR_FBtFdqo93nea79laCavm5cUq4e"
+TRAINING_ID = "1H_kujUq-0UsPP6egzwgmLZgjlv4o4oY-"
+PRIVATE_SVBET_TRAINING = "sv_bet_esports_2026-12-02.jsonl"
+PUBLIC_SVBET_TRAINING = "sv_bet_esports_2026-11-06.jsonl"
 MERGE_SHA = "a" * 40
 
 spec = importlib.util.spec_from_file_location("telega_autosync_github", GITHUB_HELPER)
@@ -53,6 +56,7 @@ class AutosyncFunctionalTests(unittest.TestCase):
             "nested/.trashed-12345/data.json",
             "data/telegram.session",
             "nested/capture.lock",
+            f"training-examples/{PRIVATE_SVBET_TRAINING}",
         )
         safe_paths = (
             "README.md",
@@ -60,6 +64,7 @@ class AutosyncFunctionalTests(unittest.TestCase):
             "config.example.json",
             "scripts/telega_autosync.sh",
             "docs/security.md",
+            f"training-examples/{PUBLIC_SVBET_TRAINING}",
         )
         for path in secret_paths:
             with self.subTest(path=path):
@@ -82,6 +87,7 @@ class AutosyncFunctionalTests(unittest.TestCase):
             "nested/rclone.conf",
             "nested/app_secret.json",
             "nested/.trashed-42/file.bin",
+            f"training-examples/{PRIVATE_SVBET_TRAINING}",
             ".git/config",
         )
         for path in secret_paths:
@@ -103,7 +109,7 @@ class AutosyncFunctionalTests(unittest.TestCase):
         args = args[:-1]
         self.assertEqual(args.count("--exclude"), len(args) // 2)
         patterns = set(args[1::2])
-        for pattern in (".env*", "*.key", "*.pem", "*.token", "rclone.conf", "*secret*", ".git", ".trashed-*"):
+        for pattern in (".env*", "*.key", "*.pem", "*.token", "rclone.conf", "*secret*", ".git", ".trashed-*", PRIVATE_SVBET_TRAINING):
             self.assertIn(pattern, patterns)
             self.assertIn(f"**/{pattern}", patterns)
             self.assertIn(f"{pattern}/**", patterns)
@@ -215,6 +221,16 @@ class AutosyncFunctionalTests(unittest.TestCase):
         rclone.write_text(
             "#!/bin/sh\n"
             "printf '%s\\n' \"$*\" >>\"$RCLONE_LOG\"\n"
+            f"case \"$*\" in *{TRAINING_ID}*)\n"
+            "  if [ \"$1\" = copy ] && [ -n \"${FAKE_DRIVE_TRAINING_DIR:-}\" ]; then\n"
+            "    dst=; for arg do dst=$arg; done; mkdir -p \"$dst\"\n"
+            "    for file in \"$FAKE_DRIVE_TRAINING_DIR\"/*.jsonl; do\n"
+            "      [ -f \"$file\" ] || continue; name=${file##*/}\n"
+            "      case \" $* \" in *\"--exclude $name \"*) continue;; esac\n"
+            "      cp -- \"$file\" \"$dst/$name\"\n"
+            "    done\n"
+            "  fi\n"
+            "  ;; esac\n"
             f"case \"$*\" in *{REPO_ID}*) test -f \"$VERIFY_FLAG\" || exit 81;; esac\n"
             "if [ \"$1\" = check ] && [ \"${RCLONE_FAIL_CHECKS:-0}\" = 1 ]; then exit 2; fi\n"
             "exit 0\n",
@@ -243,6 +259,7 @@ class AutosyncFunctionalTests(unittest.TestCase):
             "RCLONE_LOG": str(rclone_log),
             "VERIFY_FLAG": str(verified_flag),
             "MOCK_MERGE_SHA": "",
+            "FAKE_DRIVE_TRAINING_DIR": str(base / "drive-training"),
         })
         if fail_checks:
             env["RCLONE_FAIL_CHECKS"] = "1"
@@ -266,6 +283,60 @@ class AutosyncFunctionalTests(unittest.TestCase):
             self.assertNotIn(REPO_ID, log)
             self.assertEqual(self._git(f["bare"], "rev-parse", "refs/heads/main"),
                              self._git(root, "rev-parse", "origin/main"))
+
+    def test_private_svbet_training_is_excluded_from_download_staging_commit_and_push(self):
+        with tempfile.TemporaryDirectory() as temp:
+            f = self._make_fixture(temp)
+            root = f["root"]
+            drive_training = Path(f["env"]["FAKE_DRIVE_TRAINING_DIR"])
+            drive_training.mkdir()
+            private_source = drive_training / PRIVATE_SVBET_TRAINING
+            private_source.write_text('{"fixture":"private"}\n', encoding="utf-8")
+            (drive_training / PUBLIC_SVBET_TRAINING).write_text('{"fixture":"public"}\n', encoding="utf-8")
+            (root / "channel_rules.json").write_text('{"updated": true}\n', encoding="utf-8")
+
+            result = subprocess.run(["bash", str(SCRIPT), "auto"], cwd=ROOT, env=f["env"],
+                                    text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertEqual(result.returncode, 3, result.stdout)
+            local_training = root / "training-examples"
+            self.assertFalse((local_training / PRIVATE_SVBET_TRAINING).exists())
+            self.assertTrue((local_training / PUBLIC_SVBET_TRAINING).is_file())
+            self.assertTrue(private_source.is_file(), "Drive source must remain unchanged")
+
+            commands = f["log"].read_text(encoding="utf-8").splitlines()
+            training_ops = [line for line in commands if TRAINING_ID in line]
+            self.assertEqual(len(training_ops), 2, commands)
+            self.assertTrue(all(f"--exclude {PRIVATE_SVBET_TRAINING}" in line for line in training_ops))
+
+            branch = self._git(root, "branch", "--show-current")
+            committed_paths = self._git(root, "ls-tree", "-r", "--name-only", "HEAD").splitlines()
+            pushed_paths = self._git(f["bare"], "ls-tree", "-r", "--name-only", f"refs/heads/{branch}").splitlines()
+            private_repo_path = f"training-examples/{PRIVATE_SVBET_TRAINING}"
+            public_repo_path = f"training-examples/{PUBLIC_SVBET_TRAINING}"
+            self.assertNotIn(private_repo_path, committed_paths)
+            self.assertNotIn(private_repo_path, pushed_paths)
+            self.assertIn(public_repo_path, committed_paths)
+            self.assertIn(public_repo_path, pushed_paths)
+
+    def test_force_staged_private_training_stops_before_download_commit_or_push(self):
+        with tempfile.TemporaryDirectory() as temp:
+            f = self._make_fixture(temp)
+            root = f["root"]
+            private_path = root / "training-examples" / PRIVATE_SVBET_TRAINING
+            private_path.parent.mkdir()
+            private_path.write_text('{"fixture":"private"}\n', encoding="utf-8")
+            subprocess.run(["git", "add", "-f", str(private_path)], cwd=root, check=True)
+
+            result = subprocess.run(["bash", str(SCRIPT), "auto"], cwd=ROOT, env=f["env"],
+                                    text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Staged edits exist; refusing to create topic branch", result.stdout)
+            self.assertNotIn("COMPLETE auto", result.stdout)
+            self.assertFalse((f["cache"] / "pending-sync").exists())
+            self.assertEqual(self._git(root, "branch", "--show-current"), "main")
+            self.assertEqual(self._git(f["bare"], "rev-parse", "refs/heads/main"),
+                             self._git(root, "rev-parse", "origin/main"))
+            self.assertFalse(f["log"].exists(), "rclone must not run after private data was staged")
 
     def test_finish_channel_waits_for_verified_pr_and_ci_without_false_complete(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -785,20 +785,179 @@ def _apply_family_room_recap(result: dict, texts: list[str]) -> bool:
 
 REUSABLE_FIELDS = ("event", "selection", "odds", "stake", "event_time_raw")
 
-def _apply_svbet_reviewed_examples(result: dict, message_id: int, examples_path: str | None) -> None:
-    """Use manually reviewed SV bet selections; a rotate marker is not a settlement."""
-    path = Path(examples_path or "training-examples/sv_bet_esports_2026-11-06.jsonl")
-    if not path.is_absolute():
-        path = Path(__file__).resolve().parents[1] / path
-    if not path.is_file():
+
+def _apply_svbet_caption_structure(result: dict, texts: list[str]) -> None:
+    """Parse all coefficient-backed picks and keep parent/leg data separate."""
+    marker_status = {"✅": "WIN", "❌": "LOSS", "🔄": "REFUND", "♻️": "REFUND"}
+    parent_pattern = re.compile(
+        r"(?i)^\s*\d+[.)]?\s*экспресс\s+(?P<odds>\d+[.,]\d{3})\s*"
+        r"\[\s*\d+(?:[.,]\d+)?\s+флет(?:а|ов)\s*\]\s*"
+        r"(?P<marker>✅|❌|🔄|♻️)?"
+    )
+    pick_pattern = re.compile(
+        r"(?i)^\s*(?P<selection>.*?)\s+(?P<odds>\d+[.,]\d{3})\s*"
+        r"(?:\[\s*\d+(?:[.,]\d+)?\s+флет(?:а|ов)\s*\]\s*)?"
+        r"(?P<marker>✅|❌|🔄|♻️)?"
+    )
+    event_pattern = re.compile(r"^\s*(?:\d+[.)]\s*)?(?P<event>.+?\s[-–—]\s.+?)\s*$")
+    market_prefixes = ("money line", "handicap", "total", "map ", "match ")
+    legs = []
+    current_event = None
+    current_market = None
+    parent = None
+
+    def market_fields(line: str) -> tuple[str | None, str | None]:
+        value = re.sub(r"\s+", " ", line.strip())
+        lowered = value.casefold()
+        if lowered.startswith("money line"):
+            market = "Money Line"
+        elif lowered.startswith("map ") or lowered.startswith("match "):
+            # Map/match identifies the period or event scope, not the market.
+            market = None
+        elif lowered.startswith("handicap"):
+            market = "Handicap"
+        elif lowered.startswith("total"):
+            market = "Total"
+        else:
+            return None, None
+        period_match = re.search(r"(?i)\b(map\s*\d+|regulation time|ot included|match)\b", value)
+        period = re.sub(r"\s+", " ", period_match.group(1)) if period_match else None
+        return market, period
+
+    for text in texts:
+        for raw_line in str(text or "").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            parent_match = parent_pattern.match(line)
+            if parent_match:
+                marker = parent_match.group("marker")
+                parent = {
+                    "total_odds": parent_match.group("odds").replace(",", "."),
+                    "reported_status": marker_status.get(marker),
+                    "reported_status_marker": marker,
+                    "evidence": {"total_odds": {
+                        "source": "svbet_caption_coefficient", "raw": parent_match.group("odds"),
+                        "text": line,
+                    }},
+                }
+                if marker:
+                    parent["evidence"]["reported_status"] = {
+                        "source": "telegram_text", "text": line, "markers": [marker],
+                    }
+                current_event = current_market = None
+                continue
+            market, period = market_fields(line)
+            if market or period:
+                current_market = {"market": market, "market_period": period}
+                continue
+            pick_match = pick_pattern.match(line)
+            if pick_match:
+                marker = pick_match.group("marker")
+                selection = re.sub(r"\s+", " ", pick_match.group("selection")).strip(" :-–—")
+                if not selection:
+                    continue
+                market_name = (current_market or {}).get("market")
+                if not market_name:
+                    if re.match(r"(?i)^(?:over|under)\b", selection):
+                        market_name = "Total"
+                    elif re.search(r"(?:^|\s)[+-]\s*\d+(?:[.,]\d+)?(?:\b|$)", selection):
+                        market_name = "Handicap"
+                    else:
+                        market_name = "Money Line"
+                status = marker_status.get(marker)
+                evidence = {"odds": {
+                    "source": "svbet_caption_coefficient", "raw": pick_match.group("odds"),
+                    "text": line,
+                }}
+                if marker:
+                    evidence["reported_status"] = {
+                        "source": "telegram_text", "text": line, "markers": [marker],
+                    }
+                legs.append({
+                    "event": current_event,
+                    "selection": selection,
+                    "market": market_name,
+                    "market_period": (current_market or {}).get("market_period"),
+                    "odds": pick_match.group("odds").replace(",", "."),
+                    "reported_status": status,
+                    "reported_status_marker": marker,
+                    "author_status": status,
+                    "status_absence_confirmed": marker is None,
+                    "leg_number": len(legs) + 1,
+                    "evidence": evidence,
+                    "warnings": [],
+                })
+                current_market = None
+                continue
+            if any(prefix in line.casefold() for prefix in market_prefixes):
+                continue
+            event_match = event_pattern.match(line)
+            if event_match:
+                candidate = re.sub(r"\s+", " ", event_match.group("event")).strip()
+                if not re.match(r"(?i)^(?:экспресс|money line|handicap|total|map\s+\d+|match)\b", candidate):
+                    current_event = re.sub(r"\s+(?:-|–|—)\s+", " — ", candidate)
+
+    if not legs:
         return
+    result["legs"] = legs
+    if parent:
+        result.update({
+            "ticket_structure": "express",
+            "ticket_structure_evidence": "SV bet caption explicitly labels one express with ordered pick lines",
+            "total_odds": parent["total_odds"],
+            "reported_status": parent["reported_status"],
+            "reported_status_marker": parent["reported_status_marker"],
+            "reported_status_scope": "express_coupon",
+        })
+        result.setdefault("evidence", {}).update(parent.get("evidence") or {})
+    elif len(legs) > 1:
+        result.update({
+            "ticket_structure": "independent_singles",
+            "ticket_structure_evidence": "SV bet caption contains multiple independent coefficient-backed pick lines",
+            "total_odds": None,
+            "reported_status": None,
+        })
+        result.pop("reported_status_marker", None)
+    else:
+        result.update({
+            "ticket_structure": "single",
+            "ticket_structure_evidence": "SV bet caption contains one coefficient-backed pick line",
+            "total_odds": None,
+            "reported_status": legs[0]["reported_status"],
+        })
+        if legs[0]["reported_status_marker"]:
+            result["reported_status_marker"] = legs[0]["reported_status_marker"]
+        else:
+            result.pop("reported_status_marker", None)
+    result["record_type"] = "tip_card"
+    result["stake"] = None
+    missing = sorted({field for leg in legs for field in ("event", "selection", "odds")
+                      if not leg.get(field)})
+    result["review_needed_fields"] = missing
+    result["review_needed"] = bool(missing)
+
+def _apply_svbet_reviewed_examples(
+    result: dict, message_id: int, examples_path: str | None,
+    additional_examples_path: str | None = None,
+) -> None:
+    """Apply exact reviewed SV bet picks without collapsing coupon structure."""
+    paths = [examples_path or "training-examples/sv_bet_esports_2026-11-06.jsonl"]
+    if additional_examples_path:
+        paths.append(additional_examples_path)
     rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
+    for raw_path in paths:
+        path = Path(raw_path)
+        if not path.is_absolute():
+            path = Path(__file__).resolve().parents[1] / path
+        if not path.is_file():
             continue
-        example = json.loads(line)
-        if int(example.get("source_message_id", -1)) == int(message_id):
-            rows.append(example)
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            example = json.loads(line)
+            if int(example.get("source_message_id", -1)) == int(message_id):
+                rows.append(example)
     if not rows:
         return
     rows.sort(key=lambda row: int(row.get("leg_index", 0)))
@@ -811,14 +970,20 @@ def _apply_svbet_reviewed_examples(result: dict, message_id: int, examples_path:
     for index, row in enumerate(rows):
         fields = row.get("fields") or {}
         status = fields.get("reported_status")
-        if status not in {"WIN", "LOSS", "VOID"}:
+        if status not in {"WIN", "LOSS", "REFUND", "VOID"}:
             status = None
-        evidence_text = (row.get("evidence") or {}).get("text", "Reviewed SV bet caption and screenshot")
+        row_evidence = row.get("evidence") or {}
+        evidence_text = row_evidence.get("text", "Reviewed SV bet caption and screenshot")
         evidence = {
             name: {"source": "reviewed_channel_training_example", "source_message_id": message_id,
-                   "text": evidence_text}
+                   "text": evidence_text, "media_sha": row_evidence.get("media_sha")}
             for name in ("event", "selection", "odds")
         }
+        for field in ("market", "market_period", "status_absence_confirmed"):
+            if field in fields:
+                evidence[field] = {"source": "reviewed_channel_training_example",
+                                   "source_message_id": message_id, "text": evidence_text,
+                                   "media_sha": row_evidence.get("media_sha")}
         reviewed_odds = str(fields.get("odds")) if fields.get("odds") is not None else None
         caption_odds = source_odds_evidence.get(index)
         if caption_odds and reviewed_odds == caption_odds[0]:
@@ -840,6 +1005,9 @@ def _apply_svbet_reviewed_examples(result: dict, message_id: int, examples_path:
             "warnings": [],
             "reviewed": True,
         }
+        for field in ("market", "market_period", "status_absence_confirmed"):
+            if field in fields:
+                leg[field] = fields[field]
         if status:
             leg["evidence"]["reported_status"] = {
                 "source": "reviewed_channel_training_example",
@@ -848,14 +1016,36 @@ def _apply_svbet_reviewed_examples(result: dict, message_id: int, examples_path:
             }
         legs.append(leg)
     result["legs"] = legs
-    result["ticket_structure"] = "independent_singles" if len(legs) > 1 else "single"
-    result["ticket_structure_evidence"] = "Reviewed SV bet examples; each numbered pick is a separate single"
-    result["record_type"] = "tip_card"
+    record_fields = rows[0].get("record") or {}
+    result["ticket_structure"] = record_fields.get(
+        "ticket_structure", "independent_singles" if len(legs) > 1 else "single"
+    )
+    result["ticket_structure_evidence"] = record_fields.get(
+        "ticket_structure_evidence", "Reviewed SV bet examples; each numbered pick is a separate single"
+    )
+    result["record_type"] = record_fields.get("record_type", "tip_card")
     result["stake"] = None
-    result["total_odds"] = None
-    result["reported_status"] = None
+    result["total_odds"] = (str(record_fields["total_odds"])
+                             if record_fields.get("total_odds") is not None else None)
+    result["reported_status"] = record_fields.get("reported_status")
+    if result["reported_status"] is None and len(legs) == 1:
+        result["reported_status"] = legs[0].get("reported_status")
+    if result["reported_status"]:
+        result["reported_status_marker"] = MARKERS.get(result["reported_status"])
+        result["reported_status_scope"] = record_fields.get("reported_status_scope", "express_coupon")
+    else:
+        result.pop("reported_status_marker", None)
+        result.pop("reported_status_scope", None)
     result["review_needed_fields"] = []
-    result["review_needed"] = False
+    missing = sorted({field for leg in legs for field in ("event", "selection", "odds")
+                      if not leg.get(field)})
+    result["review_needed_fields"] = missing
+    result["review_needed"] = bool(missing)
+    if any(row.get("training_batch") == "2026-12-02" for row in rows):
+        result["training"] = {
+            "source": "svbet_esports_2026-12-02_reviewed_training_example",
+            "example_count": len(rows),
+        }
     (result.get("evidence") or {}).pop("stake", None)
 
 
@@ -4927,8 +5117,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if is_svbet_esports:
             # Apply reviewed picks last so generic OCR/status inference cannot
             # turn 🔄 into REFUND or collapse two picks from one source post.
+            _apply_svbet_caption_structure(result, item["texts"])
             _apply_svbet_reviewed_examples(
-                result, message_id, channel_rule.get("training_examples")
+                result, message_id, channel_rule.get("training_examples"),
+                channel_rule.get("reviewed_training_examples"),
             )
         if is_morskoy_forecast:
             _apply_na_step_ahead_examples(
@@ -5482,7 +5674,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                               "ten_stavok_sport", "statist_nba", "vseprosport", "rvatbukov", "panagea",
                               "istorik_stavit", "makson_plussuet", "lucky_bets_parovoziki",
                               "midasbet_esports", "best_sports_witch", "prognozysegodnya_match_date",
-                              "hockey_bomond", "winstreak_results"}:
+                              "hockey_bomond", "winstreak_results", "svbet_esports"}:
             # These profiles explicitly permit unresolved author result status.
             fields.discard("reported_status")
         if parser_profile == "quickintent" and any(
@@ -5529,7 +5721,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if is_kflg_kefology:
             return item.get("source_message_url") or f"https://t.me/kefolog/{item.get('source_message_id')}"
         if is_svbet_esports:
-            return f"Пост Telegram №{item.get('source_message_id')}"
+            message_id = item.get("source_message_id")
+            return item.get("source_message_url") or (
+                f"https://t.me/SVBet_Esports/{message_id}" if message_id is not None
+                else "ссылка на пост не найдена"
+            )
         return item.get("source_message_url") or f"#{item.get('source_message_id') or 'source unknown'}"
 
     def market_selection_text(leg: dict) -> str:
@@ -5550,6 +5746,12 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         period = leg.get("market_period") or ""
         event_date = leg.get("event_date") or leg.get("match_date") or ""
         rendered_odds = odds if odds is not None else (leg.get("odds") or "")
+        if is_svbet_esports:
+            fields = [source, event, market, f"период: {period}"]
+            if event_date:
+                fields.append(f"дата матча: {event_date}")
+            fields.extend((f"@{rendered_odds}", "Расчет для чата телега"))
+            return " | ".join(fields)
         line = (
             f"{source} | {event} | {market} | период: {period} | "
             f"дата матча: {event_date} | @{rendered_odds}"
@@ -5732,6 +5934,21 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             export_name = "TOKAREV_STATUS_ODDS.txt"
         else:
             for item in bets:
+                if is_svbet_esports and item.get("ticket_structure") == "express":
+                    status = item.get("reported_status")
+                    parent_odds = item.get("total_odds") or "не распознан"
+                    leg_details = "; ".join(
+                        f"{index}. {leg.get('event') or 'матч не распознан'}: "
+                        f"{leg.get('selection') or 'исход не распознан'} @{leg.get('odds') or 'не распознан'} "
+                        f"{leg.get('reported_status') or 'статус не указан'}"
+                        for index, leg in enumerate(item.get("legs") or [], 1)
+                    )
+                    export_lines.append(
+                        f"{source_for_export(item)} | Экспресс @{parent_odds} | "
+                        f"{status or 'статус не указан'} | плечи: {leg_details}"
+                        f"{' | Расчет для чата телега' if is_svbet_esports and not status else ''}"
+                    )
+                    continue
                 for leg in item.get("legs") or []:
                     status = leg.get("reported_status")
                     odds_label = leg.get("odds") or "не распознан"
@@ -6349,7 +6566,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         )} if is_winstreak else {}),
         "reviewed_training_records_applied": solovyev_examples_applied + sum(
             1 for item in bets
-            if (item.get("training") or {}).get("source") in {"reviewed_favorites_training_example", "winstreak_reviewed_training_example"}
+            if (item.get("training") or {}).get("source") in {
+                "reviewed_favorites_training_example", "winstreak_reviewed_training_example",
+                "svbet_esports_2026-12-02_reviewed_training_example",
+            }
         ),
     }
 

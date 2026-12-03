@@ -20,6 +20,7 @@ Global status rule: retain a status only when it is explicitly visible in the so
 | `Goodzon Bet` | Source, odds and visible status. Open picks also include the matchup and selection. | Read the unique filled bookmaker cell or the Pinnacle odds column. Save reports separately and link them only by a confirmed reference or a unique earlier matchup and selection. |
 | `⚽️WinStreak | Ставки на футбол` | Match, one free pick, explicit coefficient when present, and result status | Read the single selection line after the matchup; use caption `КФ`, then a unique trailing ticket OCR price; never use settlement return 1.00 as original odds. Map ✅/🔴/🔙 to WIN/LOSS/REFUND. Prefer ticket market when caption wording conflicts; ignore streak counters, promotions, and ticket return 1.00. Reapply 20 reviewed examples in two batches by source message ID. In the result header, 🔙 and «ВОЗВРАТ БЕСПЛАТКИ» indicate REFUND. Keep confirmed absent odds empty and export the full pick context. Gallery confirmed stake 1000 on posts 14146, 14320, and 14369; apply only to those IDs and ignore promotion date fragments as stake. |
 | `@anti_gol` | Settled daily report: date, strategy category, source bet ID, status and odds | Parse numbered report rows; use the inline marker and trailing parenthesized coefficient. Ignore payout/profit amounts and summary aggregates. Do not invent match or selection from the category. |
+| `SV bet` | Source post, event, market/period, selection, exact odds, explicit status; preserve one express parent and ordered legs | Parse each coefficient-backed caption pick separately. Multiple picks are independent singles unless the caption explicitly labels an express. `✅` = WIN, `❌` = LOSS, `🔄` = REFUND. An unmarked pick keeps its event, market, period, selection and odds with no inferred status. |
 
 ## Хоккейный Бомонд
 
@@ -184,3 +185,5 @@ python scripts/rebuild_saved_posts.py --source @kefolog \
   --output "$telega_out/recheck/rebuilt_trained.jsonl"
 ```
 
+
+- SV bet parsing follows caption structure: coefficient-backed picks remain separate singles unless the caption explicitly labels an express; explicit express parents retain their own total coefficient/status and ordered legs. Market thresholds such as `Over 2.5` are not prices. Exact source coefficients stay in JSONL; display rounding applies only to TXT.

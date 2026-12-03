@@ -1152,6 +1152,7 @@
         "-1002442890395"
       ],
       "parser_profile": "svbet_esports",
+      "source_link_template": "https://t.me/SVBet_Esports/{message_id}",
       "result_mode": "status_odds_only_when_status_visible",
       "fields": [
         "source_message_id",
@@ -1164,14 +1165,15 @@
       "status_markers": {
         "✅": "WIN",
         "❌": "LOSS",
-        "🔄": "VOID"
+        "🔄": "REFUND"
       },
-      "ticket_policy": "Treat each numbered pick as an independent single. Multiple picks in one post stay separate; never combine them into an express.",
+      "ticket_policy": "Keep each coefficient-backed pick as an ordered leg. Multiple picks in one post are independent singles unless the caption explicitly labels one express; an express remains one parent with ordered legs.",
       "odds_strategy": "Prefer the exact coefficient in the Telegram caption, including a decimal immediately before the bracketed flat count on a settled pick line (for example, 1.900 [5 флетов]❌). Ignore unrelated displayed limits and possible payouts; use screenshot OCR only when caption odds are absent and the screenshot yields one unambiguous selected price.",
       "stake_policy": "Do not export flat stake amounts or flat profit amounts.",
-      "status_policy": "✅ is WIN, ❌ is LOSS, and 🔄 is VOID. For post #2225, Aurora won the series 2:0 and map 3 was not played.",
-      "rule_evidence": "Seven reviewed Saved Messages posts #2224–#2230 contain eight independent CS2 picks. Seven picks have explicit ✅/❌ statuses; pick #2225 has 🔄 and remains unsettled. Post #2229 contains two separate singles.",
-      "training_examples": "training-examples/sv_bet_esports_2026-11-06.jsonl"
+      "status_policy": "✅ is WIN, ❌ is LOSS, and 🔄 is REFUND. An unmarked coefficient-backed pick has no author status; preserve its event, market, selection and exact odds without inferring the outcome.",
+      "rule_evidence": "Apply the caption structure literally: separate coefficient-backed singles remain independent; an explicitly labelled express has one parent, its own total coefficient/status, and ordered legs. Preserve complete pick details when status is absent.",
+      "training_examples": "training-examples/sv_bet_esports_2026-11-06.jsonl",
+      "reviewed_training_examples": "training-examples/sv_bet_esports_2026-12-02.jsonl"
     },
     "best_sports_witch": {
       "source": "𝔹𝔼𝕊𝕋 𝕊ℙ𝕆ℝ𝕋𝕊 𝕎𝕀𝕋ℂℍ",

@@ -8,6 +8,9 @@ data/
 work/
 *.zip
 
+# Private SV bet reviewed examples stay on Drive and must not enter Git.
+training-examples/sv_bet_esports_2026-12-02.jsonl
+
 # Local secrets and login material must never enter Git.
 config_*.json
 telega_favorites_login_tmp.py

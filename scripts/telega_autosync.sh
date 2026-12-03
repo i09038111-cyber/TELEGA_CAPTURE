@@ -307,7 +307,8 @@ auto_sync() {
   git -C "$ROOT" add -u -- channel_rules.json PARSER_SPEC.md source_categories.json scripts src/telega_capture
   if [[ -d "$ROOT/training-examples" ]]; then
     while IFS= read -r -d '' path; do
-      is_secret_path "$path" || git -C "$ROOT" add -- "$path"
+      rel="${path#"$ROOT/"}"
+      is_secret_path "$rel" || git -C "$ROOT" add -- "$path"
     done < <(find "$ROOT/training-examples" -maxdepth 1 -type f -name '*.jsonl' \
       ! -name '*_DRIVE_PRE_*' -print0)
   fi
