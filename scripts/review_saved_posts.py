@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from telega_capture.config import Config, secure_local_auth_paths
 from telega_capture.channel_rules import get_channel_rule, normalize_source, source_message_link
 from telega_capture.saved_image_odds import orange_box_selected_odds
+from telega_capture.tt_elite_selected import METHOD as TT_ELITE_ODDS_METHOD, selected_odds as tt_elite_selected_odds
 from telega_capture.goodzon import private_link as goodzon_private_link
 from telethon import TelegramClient, utils
 from rebuild_saved_posts import rebuild as rebuild_saved_posts
@@ -494,99 +495,7 @@ async def collect(config_path: Path, output: Path, source: str,
 
 
 def _tt_elite_selected_odds(path: Path, executable: str, language: str) -> str | None:
-    """Read odds from the light-filled selected market cell in TT Elite screenshots."""
-    try:
-        from PIL import Image, ImageOps, ImageFilter
-        image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
-    except (ImportError, OSError, ValueError):
-        return None
-
-    image.thumbnail((1000, 1000))
-    width, height = image.size
-    if width < 80 or height < 60:
-        return None
-
-    # The selected market cell is light on the app's dark board. Close small
-    # dark letter gaps so each highlighted cell becomes a single OCR region.
-    gray = image.convert("L")
-    mask = gray.point(lambda value: 255 if value >= 195 else 0)
-    mask = mask.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
-    pixels = mask.load()
-    min_run = max(75, int(width * 0.17))
-    row_runs = []
-    for y in range(height):
-        x = 0
-        while x < width:
-            if pixels[x, y] == 0:
-                x += 1
-                continue
-            x1 = x
-            while x < width and pixels[x, y] != 0:
-                x += 1
-            if x - x1 >= min_run:
-                row_runs.append((y, x1, x - 1))
-
-    # Group near-identical horizontal spans across rows into candidate cells.
-    groups = []
-    for y, x1, x2 in row_runs:
-        match = next((group for group in reversed(groups)
-                      if y - group[-1][0] <= 4
-                      and min(x2, group[0][2]) - max(x1, group[0][1]) + 1
-                          >= 0.55 * min(x2 - x1 + 1, group[0][2] - group[0][1] + 1)),
-                     None)
-        if match is None:
-            groups.append([(y, x1, x2)])
-        else:
-            match.append((y, x1, x2))
-
-    cells = []
-    for group in groups:
-        ys = [row[0] for row in group]
-        left = min(row[1] for row in group)
-        right = max(row[2] for row in group) + 1
-        top, bottom = min(ys), max(ys) + 1
-        cell_width, cell_height = right - left, bottom - top
-        if (cell_height < max(16, int(height * 0.018))
-                or not 2.0 <= cell_width / cell_height <= 10.0
-                or cell_width > width * 0.85):
-            continue
-        cells.append((left, top, right, bottom))
-
-    found = []
-    for left, top, right, bottom in cells:
-        cell_width, cell_height = right - left, bottom - top
-        # Odds sit at the right edge of the selected option; crop that area
-        # so handicap/total numbers on the left are not mistaken for odds.
-        crop = image.crop((
-            left + int(cell_width * 0.62),
-            top + max(1, int(cell_height * 0.12)),
-            right - 1,
-            bottom - 1,
-        ))
-        if crop.width < 10 or crop.height < 8:
-            continue
-        crop = crop.resize((crop.width * 5, crop.height * 5))
-        with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
-            crop.save(tmp.name)
-            result = subprocess.run(
-                [executable, tmp.name, "stdout", "-l", language, "--psm", "7",
-                 "-c", "tessedit_char_whitelist=0123456789.,"],
-                capture_output=True, text=True,
-            )
-        values = set()
-        if result.returncode == 0:
-            for raw in re.findall(r"(?<!\d)(\d{1,2}[.,]\d{1,3})(?!\d)", result.stdout):
-                try:
-                    value = float(raw.replace(",", "."))
-                except ValueError:
-                    continue
-                if 1.01 <= value <= 100:
-                    values.add(f"{value:.3f}".rstrip("0").rstrip("."))
-        if len(values) == 1:
-            found.append(next(iter(values)))
-
-    # If more than one selected cell produces odds, leave the card ambiguous.
-    return found[0] if len(found) == 1 else None
+    return tt_elite_selected_odds(path, executable, language)
 
 def run_ocr(path: Path, source: str = "") -> dict:
     executable = shutil.which("tesseract")
@@ -629,6 +538,8 @@ def run_ocr(path: Path, source: str = "") -> dict:
         return {
             "ocr_text": result.stdout.strip(),
             "highlighted_odds": highlighted_odds,
+            **({"highlighted_odds_method": TT_ELITE_ODDS_METHOD}
+               if odds_strategy == "selected_light_market_cell_right_edge" else {}),
             "ocr_alternates": alternates,
             "ocr_confidence": round(sum(confidence) / len(confidence)) if confidence else None,
             "ocr_note": "",
@@ -720,6 +631,8 @@ def refresh_profile_image_odds(
         else:
             continue
         attachment["highlighted_odds"] = value
+        if strategy == "selected_light_market_cell_right_edge":
+            attachment["highlighted_odds_method"] = TT_ELITE_ODDS_METHOD
         updated += 1
         if index == 1 or index % 5 == 0 or index == total:
             print(f"Проверка коэффициентов на изображениях: {index}/{total}", flush=True)
