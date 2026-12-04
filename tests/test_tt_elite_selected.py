@@ -87,6 +87,18 @@ class TTEliteSelectedTests(unittest.TestCase):
         self.assertEqual(row["legs"][0]["evidence"]["odds"]["source"],
                          "tt_elite_selected_market_cell")
 
+    def test_version_marker_does_not_authorize_invalid_or_multiple_images(self):
+        for value in ("1.0", "7", "NaN", "1.85 1.82"):
+            with self.subTest(value=value):
+                row = self.parse([self.post(highlighted=value, method=METHOD)])[0]
+                self.assertIsNone(row["legs"][0]["odds"])
+                self.assertTrue(row["review_needed"])
+        post = self.post(highlighted="1.85", method=METHOD)
+        post["attachments"].append({**post["attachments"][0], "sha256": "b"*64})
+        row = self.parse([post])[0]
+        self.assertIsNone(row["legs"][0]["odds"])
+        self.assertTrue(row["review_needed"])
+
     def test_reviewed_examples_exact_hash_and_odds(self):
         examples = []
         for name in ("tt_elite_analytics_2026-11-01_2026-11-09.jsonl",
