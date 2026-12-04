@@ -374,10 +374,10 @@ def _antigol_nastolka_tt_singles(results: list[dict], grouped: dict[int, dict]) 
     """Read each timestamped TT Elite result as a separate single."""
     header = re.compile(r"(?mi)^[^\S\n]*📊\s*TT Elite\s*·\s*итог дня\s+(\d{2}\.\d{2})(?:\.(\d{4}))?[^\S\n]*$")
     row = re.compile(
-        r"(?m)^[^\S\n]*([✅❌♻])\ufe0f?[^\S\n]+(\d{2}:\d{2})[^\S\n]+"
+        r"(?m)^[^\S\n]*([✅❌♻➖])\ufe0f?[^\S\n]+(\d{2}:\d{2})[^\S\n]+"
         r"([^\n]+?)\s*·\s*(Т[БМ]\s+\d+(?:[.,]\d+)?)\s*@\s*(\d+[.,]\d+)[^\S\n]*$"
     )
-    statuses = {"✅": "WIN", "❌": "LOSS", "♻": "REFUND"}
+    statuses = {"✅": "WIN", "❌": "LOSS", "♻": "REFUND", "➖": "REFUND"}
     output = []
     for record in results:
         message_id = record.get("source_message_id")
@@ -392,7 +392,10 @@ def _antigol_nastolka_tt_singles(results: list[dict], grouped: dict[int, dict]) 
         day, month = report[1].split(".")
         report_date = f"{year}-{month}-{day}" if year.isdecimal() else report[1]
         summary = re.search(r"(?mi)^ИТОГО:\s*(\d+)\b", body)
-        warnings = ["TT Elite report row count differs from summary"] if summary and int(summary[1]) != len(matches) else []
+        # The author may exclude explicit ➖ returns from the daily count.
+        # Keep every row and retain warnings for other count discrepancies.
+        counted_without_minus = sum(match[1] != "➖" for match in matches)
+        warnings = ["TT Elite report row count differs from summary"] if summary and int(summary[1]) not in {len(matches), counted_without_minus} else []
         for number, match in enumerate(matches, 1):
             marker, time, event, selection, odds = match.groups()
             status = statuses[marker]
