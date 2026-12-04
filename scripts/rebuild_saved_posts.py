@@ -4867,7 +4867,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     )
                 if caption_coefficients:
                     explicit_coefficients = caption_coefficients
-            if not explicit_coefficients:
+            if not is_tt_elite and not explicit_coefficients:
                 explicit_coefficients = find_explicit_coefficients([
                     str(block.get("text") or "") for block in item["blocks"].values()
                 ])
@@ -4898,6 +4898,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for block in item["blocks"].values()
                 if block.get("highlighted_odds")
             }
+            if is_tt_elite:
+                # A TT Elite card must contain exactly one price-bearing image.
+                highlighted_odds_values = {
+                    v for v in highlighted_odds_values
+                    if re.fullmatch(r"\d{1,2}\.\d{1,3}", v)
+                    and Decimal("1.01") <= Decimal(v) <= Decimal("100")
+                } if len(item["blocks"]) == 1 else set()
             used_highlighted_odds = False
             if (channel_rule.get("odds_strategy") and not coefficient and not explicit_coefficients
                     and len(highlighted_odds_values) == 1):
