@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from telega_capture.parser import ameneli_bets_legs, parse_message, prognozysegodnya_legs
 from telega_capture.masterdraw import apply_coupon as apply_masterdraw_coupon
 from telega_capture import goodzon
+from telega_capture.tt_elite_selected import METHOD as TT_ELITE_ODDS_METHOD
 from telega_capture.channel_rules import get_channel_rule, normalize_source, source_message_link
 
 
@@ -4047,7 +4048,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     ocr_text = corrected.strip()
                     break
             is_image = str(attachment.get("mime") or "").startswith("image/")
-            usable_image = ((use_masterdraw_coupon or is_goodzon) and is_image
+            usable_image = ((use_masterdraw_coupon or is_goodzon or is_tt_elite) and is_image
                             or is_goodzon and attachment.get("highlighted_odds"))
             if not digest or not (ocr_text or usable_image):
                 continue
@@ -4059,7 +4060,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 "engine": "saved_posts_ocr",
                 "version": "saved-posts-rebuild-v1",
                 "confidence": attachment.get("ocr_confidence"),
-                "highlighted_odds": attachment.get("highlighted_odds"),
+                "highlighted_odds": (
+                    attachment.get("highlighted_odds")
+                    if not is_tt_elite or attachment.get("highlighted_odds_method") == TT_ELITE_ODDS_METHOD
+                    else None
+                ),
             })
             if attachment.get("ocr_alternates"):
                 target["ocr_alternates"].setdefault(digest, []).extend(
@@ -4830,7 +4835,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
             # The channel post carries the publisher's coefficient. OCR on the
             # attached bookmaker screen can contain unrelated market prices.
-            explicit_coefficients = find_explicit_coefficients(item["texts"])
+            explicit_coefficients = [] if is_tt_elite else find_explicit_coefficients(item["texts"])
             svbet_caption_coefficients = find_svbet_caption_coefficients(item["texts"])
             if svbet_caption_coefficients:
                 explicit_coefficients = svbet_caption_coefficients
@@ -4862,7 +4867,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                     )
                 if caption_coefficients:
                     explicit_coefficients = caption_coefficients
-            if not explicit_coefficients:
+            if not is_tt_elite and not explicit_coefficients:
                 explicit_coefficients = find_explicit_coefficients([
                     str(block.get("text") or "") for block in item["blocks"].values()
                 ])
@@ -4893,6 +4898,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 for block in item["blocks"].values()
                 if block.get("highlighted_odds")
             }
+            if is_tt_elite:
+                # A TT Elite card must contain exactly one price-bearing image.
+                highlighted_odds_values = {
+                    v for v in highlighted_odds_values
+                    if re.fullmatch(r"\d{1,2}\.\d{1,3}", v)
+                    and Decimal("1.01") <= Decimal(v) <= Decimal("100")
+                } if len(item["blocks"]) == 1 else set()
             used_highlighted_odds = False
             if (channel_rule.get("odds_strategy") and not coefficient and not explicit_coefficients
                     and len(highlighted_odds_values) == 1):
@@ -4905,7 +4917,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 outcome for outcome in reported_outcomes
                 if outcome.get("source") == "telegram_text"
             ]
-            status_evidence = caption_outcomes or reported_outcomes
+            status_evidence = caption_outcomes if is_tt_elite else (caption_outcomes or reported_outcomes)
             statuses = {
                 outcome.get("reported_status")
                 for outcome in status_evidence
@@ -4913,7 +4925,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             }
             if channel_rule.get("status_markers"):
                 # Channel-specific result markers are reusable profile rules.
-                for text in all_texts:
+                for text in (item["texts"] if is_tt_elite else all_texts):
                     for marker, outcome in channel_rule["status_markers"].items():
                         if marker not in text:
                             continue
@@ -4973,7 +4985,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             # Some channel profiles publish the coefficient only in the
             # attached bookmaker screenshot. Reuse OCR only when it yields one
             # distinct parsed coefficient, avoiding unrelated board prices.
-            if (is_tt_elite or channel_rule.get("odds_strategy")) and not coefficient:
+            if not is_tt_elite and channel_rule.get("odds_strategy") and not coefficient:
                 odds_legs = [leg for leg in (candidate_legs or source_legs) if leg.get("odds")]
                 parsed_coefficients = {
                     str(leg.get("odds")).replace(",", ".")
@@ -5068,6 +5080,14 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                              source_match.group(0) if source_match else f"Кф: {coefficient}"),
                     "raw": coefficient,
                 }
+                if is_tt_elite:
+                    verified_evidence = (selected_leg.get("evidence") or {}).get("odds") or {}
+                    if verified_evidence.get("source") in {"reviewed_channel_training_example", "manual_review_field",
+                                                          "reviewed_correction", "previous_reviewed_record"}:
+                        compact_leg["evidence"]["odds"] = {**verified_evidence, "raw": coefficient}
+                        for field in ("event", "selection", "market", "event_date", "market_period"):
+                            if selected_leg.get(field):
+                                compact_leg[field] = selected_leg[field]
                 if cupis_announced_odds:
                     compact_leg["announced_odds"] = cupis_announced_odds
                     compact_leg["credited_odds"] = coefficient
