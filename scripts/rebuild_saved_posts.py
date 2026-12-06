@@ -14,7 +14,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from telega_capture.parser import ameneli_bets_legs, parse_message, prognozysegodnya_legs
 from telega_capture.masterdraw import apply_coupon as apply_masterdraw_coupon
-from telega_capture import goodzon
+from telega_capture import goodzon, dodep_reviewed
 from telega_capture.tt_elite_selected import METHOD as TT_ELITE_ODDS_METHOD
 from telega_capture.channel_rules import get_channel_rule, normalize_source, source_message_link
 
@@ -3952,7 +3952,8 @@ def _apply_cyclobetting_ocr_cards(result: dict, source_message_id: int,
 
 def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             corrections_path: Path | list[Path] | None, source: str,
-            review_state_path: Path | None = None) -> dict:
+            review_state_path: Path | None = None, *,
+            dodep_reviewed_path: Path | None = None) -> dict:
     channel_rule = get_channel_rule(source)
     if channel_rule.get("excluded_from_processing"):
         raise ValueError(f"Channel is excluded from parsing and review: {source}")
@@ -3961,6 +3962,17 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         raise ValueError("saved_posts.json must contain a list")
 
     parser_profile = str(channel_rule.get("parser_profile") or "")
+    bound_dodep_examples = []
+    if dodep_reviewed_path is not None:
+        if parser_profile != "dodep_bet":
+            raise ValueError("--dodep-reviewed is restricted to the dodep_bet profile")
+        if output.with_name("STATUS_ODDS_SOURCE.txt").exists():
+            raise ValueError("Use a fresh output directory for an evidence-bound Dodep rebuild")
+        bound_dodep_examples = read_jsonl(dodep_reviewed_path)
+        legacy_path = Path(__file__).resolve().parents[1] / channel_rule["training_examples"]
+        legacy_ids = {row.get("source_message_id") for row in read_jsonl(legacy_path)}
+        if legacy_ids.intersection(row.get("source_message_id") for row in bound_dodep_examples):
+            raise ValueError("New Dodep review package overlaps historical training IDs")
     is_family_room_results = parser_profile == "family_room_results"
     is_remaining_favorites_profile = parser_profile in {
         "ten_stavok_sport", "statist_nba", "family_room_results",
@@ -5507,11 +5519,23 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
                 or any(leg.get("warnings") for leg in legs)
             )
 
+    dodep_bound_records_applied = 0
+    if dodep_reviewed_path is not None:
+        results, dodep_bound_records_applied = dodep_reviewed.apply_bound_reviews(
+            posts, results, bound_dodep_examples, posts_path.parent / "media", require_all=True,
+        )
+
     bets = []
     record_type_counts: dict[str, int] = defaultdict(int)
     records_without_bets = []
     for item in results:
         record_type_counts[str(item.get("record_type") or "unclassified")] += 1
+        if parser_profile == "dodep_bet" and (
+                item.get("training") or {}).get("source") == "dodep_evidence_bound_review":
+            # Fully reviewed source fields and unresolved source flags supersede
+            # generic OCR heuristics; do not reinterpret a visible coupon.
+            bets.append(item)
+            continue
         if is_makson_plussuet:
             if item.get("record_type") in ("recap", "outcome_recap", "outcome_update", "settlement_update"):
                 item["exclude_from_bet_output"] = True
@@ -5734,6 +5758,9 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         )
 
     for record in bets:
+        if parser_profile == "dodep_bet" and (
+                record.get("training") or {}).get("source") == "dodep_evidence_bound_review":
+            continue
         normalize_export_record(record)
         if is_tokarev and record.get("legs") and all(
             all((leg.get("evidence", {}).get(field) or {}).get("source")
@@ -5757,6 +5784,15 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             if not record.get("legs"):
                 record["missing_or_ambiguous_field_count"] += len(missing & leg_fields)
 
+    dodep_coverage = []
+    if parser_profile == "dodep_bet":
+        dodep_coverage = dodep_reviewed.coverage(grouped, results, bets)
+        if dodep_reviewed_path is not None and (
+                len(bets) != dodep_bound_records_applied or
+                len(dodep_coverage) != dodep_bound_records_applied or
+                any(row["state"] != "EXPORTED" for row in dodep_coverage)):
+            raise ValueError("Evidence-bound Dodep output coverage mismatch")
+
     output.parent.mkdir(parents=True, exist_ok=True)
     temp = output.with_suffix(output.suffix + ".tmp")
     with temp.open("w", encoding="utf-8") as stream:
@@ -5764,6 +5800,18 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             stream.write(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n")
         stream.flush()
     temp.replace(output)
+    if parser_profile == "dodep_bet":
+        coverage_path = output.with_name("DODEP_COVERAGE.jsonl")
+        coverage_tmp = coverage_path.with_suffix(".jsonl.tmp")
+        coverage_tmp.write_text(
+            "".join(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n"
+                    for row in dodep_coverage), encoding="utf-8",
+        )
+        coverage_tmp.replace(coverage_path)
+        if dodep_reviewed_path is not None:
+            output.with_name("DODEP_BET_REVIEW.txt").write_text(
+                dodep_reviewed.render_bound_txt(bets), encoding="utf-8",
+            )
 
     def source_for_export(item: dict) -> str:
         if is_kflg_kefology:
@@ -6537,6 +6585,7 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     channel_has_status_txt = (
         is_status_odds_only or is_na_step_ahead or is_makson_plussuet or is_masterdraw
         or is_ameneli or is_panpopan or is_vplus or is_kedikiim or is_panagea or is_rvatbukov
+        or (parser_profile == "dodep_bet" and dodep_reviewed_path is not None)
     )
     if not channel_has_status_txt:
         compact_status_lines = []
@@ -6612,7 +6661,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             bool(leg.get("odds_absence_confirmed")) and not leg.get("odds")
             for item in bets for leg in item.get("legs") or []
         )} if is_winstreak else {}),
-        "reviewed_training_records_applied": solovyev_examples_applied + sum(
+        **({
+            "dodep_bound_records_applied": dodep_bound_records_applied,
+            "dodep_unresolved_source_posts": sum(
+                row["state"] not in {"EXPORTED", "LINKED_DUPLICATE"} for row in dodep_coverage),
+            "dodep_coverage_rows": len(dodep_coverage),
+        } if parser_profile == "dodep_bet" else {}),
+        "reviewed_training_records_applied": solovyev_examples_applied + dodep_bound_records_applied + sum(
             1 for item in bets
             if (item.get("training") or {}).get("source") in {
                 "reviewed_favorites_training_example", "winstreak_reviewed_training_example",
@@ -6630,8 +6685,12 @@ def main() -> int:
     parser.add_argument("--corrections", type=Path, action="append", help="Correction JSONL; repeat to combine user and reviewed archive corrections")
     parser.add_argument("--review-state", type=Path, help="Saved review_state.json; corrected OCR is used before parsing")
     parser.add_argument("--source", default="@solovyev_project")
+    parser.add_argument("--dodep-reviewed", type=Path,
+                        help="Private, fully reviewed Dodep package for exactly this input archive")
     args = parser.parse_args()
-    print(json.dumps(rebuild(args.input, args.output, args.previous, args.corrections, args.source, args.review_state), ensure_ascii=False))
+    print(json.dumps(rebuild(args.input, args.output, args.previous, args.corrections,
+                             args.source, args.review_state, dodep_reviewed_path=args.dodep_reviewed),
+                     ensure_ascii=False))
     return 0
 
 
