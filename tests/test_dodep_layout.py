@@ -190,6 +190,41 @@ class DodepLayoutUnitTests(unittest.TestCase):
         def no_ocr(images,**kw):self.fail('resolved tokens must not be reread')
         self.assertEqual(m.reread_age_event_lines(jobs,resolved,no_ocr,'tesseract'),resolved)
 
+    def test_age_prefix_consensus_replays_noisy_ocr(self):
+        # Synthetic team names; replay the observed token-level OCR failure modes.
+        crop=Image.new('L',(1000,232),255)
+        def line(words,block='1'):
+            return [dict(text=word,left=str(x),top='94',width=str(w),height='22',
+                         block_num=block,par_num='1',line_num='2',conf='70')
+                    for word,x,w in words]
+        primary1=line([('Альфа',12,97),('U19',208,59),('-',280,15),('Бета',309,173),('419',497,59)])
+        primary2=line([('Гамма',12,121),('119',282,59),('-',354,15),('Дельта',381,201),('419',596,59)])
+        alt1=line([('Alpha',12,97),('U19',208,59),('-',280,15),('Beta',309,173),('U19',497,59)],'2')
+        alt2=line([('Gamma',12,121),('U1l9',282,59),('-',354,15),('Delta',381,201),('U19',596,59)],'2')
+        jobs=[(0,0,crop,'Альфа U19 – Бета 419'),(1,0,crop,'Гамма 119 – Дельта 419')]
+        calls=[]
+        def fake(images,**kw):
+            calls.append((kw['language'],kw['psm'],len(images)))
+            if kw.get('tsv'):
+                return [alt1,alt2] if kw['language']=='eng' else [primary1,primary2]
+            return ['UleQ','UlQ','UlQ']
+        out=m.reread_age_tokens(jobs,fake,'tesseract')
+        self.assertEqual([(v['original'],v['observed']) for v in out[(0,0)]],[('419','U19')])
+        self.assertEqual([(v['original'],v['observed']) for v in out[(1,0)]],[('119','U19'),('419','U19')])
+        self.assertTrue(all(v['source']=='same_geometry_age_prefix_consensus' for vs in out.values() for v in vs))
+        self.assertEqual(len({tuple(v['word_box_xywh']) for vs in out.values() for v in vs}),3)
+        self.assertEqual(calls,[('rus+eng',6,2),('eng',7,3),('eng',11,2)])
+        for raw,eng,isolated in [('119','U18','UlQ'),('119','U1l8','UlQ'),
+                                 ('119','U1l9','U99'),('119','U19','419'),
+                                 ('419','Ull9','UlQ'),('119','U1ll9','UlQ')]:
+            self.assertFalse(m._age_prefix_evidence(raw,eng,isolated))
+        shifted=deepcopy(alt2);shifted[-1]['left']='597'
+        self.assertIsNone(m._age_same_geometry_line(shifted,primary2))
+        duplicate=deepcopy(alt2)
+        for w in duplicate:w['block_num']='3'
+        self.assertIsNone(m._age_same_geometry_line(alt2+duplicate,primary2))
+        self.assertIsNone(m._age_exact_event_line(primary2,'Гамма 119 – Другая 419'))
+
     def test_footer_not_market_or_inferred_price(self):
         self.assertFalse(m.footer_confirmed('> 147.5'))
         self.assertFalse(m.footer_confirmed('> 100'))
