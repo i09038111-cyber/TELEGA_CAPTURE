@@ -14,7 +14,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from telega_capture.parser import ameneli_bets_legs, parse_message, prognozysegodnya_legs
 from telega_capture.masterdraw import apply_coupon as apply_masterdraw_coupon
-from telega_capture import goodzon, dodep_reviewed
+from telega_capture import goodzon, dodep_reviewed, dodep_layout
+from telega_capture.dodep_digit_model import PROTOTYPES as DODEP_DIGIT_PROTOTYPES
 from telega_capture.tt_elite_selected import METHOD as TT_ELITE_ODDS_METHOD
 from telega_capture.channel_rules import get_channel_rule, normalize_source, source_message_link
 
@@ -5520,10 +5521,44 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             )
 
     dodep_bound_records_applied = 0
+    dodep_layout_rows = []
     if dodep_reviewed_path is not None:
         results, dodep_bound_records_applied = dodep_reviewed.apply_bound_reviews(
             posts, results, bound_dodep_examples, posts_path.parent / "media", require_all=True,
         )
+    elif parser_profile == "dodep_bet":
+        # Do not overwrite historical exact reviews, explicitly suppressed
+        # historical duplicates, or an operator's current gallery corrections.
+        legacy_path = Path(__file__).resolve().parents[1] / channel_rule["training_examples"]
+        legacy_ids = {row.get("source_message_id") for row in read_jsonl(legacy_path)}
+        manual_ids = {int(row["source_message_id"]) for row in corrections
+                      if row.get("source_message_id") is not None}
+        manual_ids.update(pid for pid, group in grouped.items() if any(
+            (review_state.get(key, {}).get("ocr_corrections") or
+             review_state.get(key, {}).get("field_corrections"))
+            for key in group["review_keys"]))
+        protected_ids = legacy_ids | replaced_ids | manual_ids
+        pending = [post for post in posts if post.get("source_message_id") not in protected_ids]
+        if pending:
+            # The trained model runs on actual image bytes and never opens a
+            # reviewed coupon answer file. OCR failures cannot fall back to a
+            # plausible-looking generic result. The old exact archive path is
+            # available only via the already accepted --dodep-reviewed option.
+            dodep_layout_rows = dodep_layout.read_layouts_batched(
+                pending, posts_path.parent / "media", DODEP_DIGIT_PROTOTYPES,
+            )
+            layout_ids = {row["source_message_id"] for row in dodep_layout_rows}
+            if layout_ids != {row["source_message_id"] for row in pending}:
+                raise ValueError("Incomplete Dodep learned layout coverage")
+            results = sorted(
+                [r for r in results if r.get("source_message_id") not in layout_ids]
+                + [dodep_layout.as_rebuild_record(row) for row in dodep_layout_rows],
+                key=lambda r: r.get("source_message_id") or 0,
+            )
+            # Generic recap inference was superseded for these posts; count
+            # retained links only, and keep new embedded/report evidence separate.
+            linked = sum("reference" in link for r in results for link in r.get("linked_outcomes", []))
+            cross_linked = sum("matched_leg_index" in link for r in results for link in r.get("linked_outcomes", []))
 
     bets = []
     record_type_counts: dict[str, int] = defaultdict(int)
@@ -5535,6 +5570,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
             # Fully reviewed source fields and unresolved source flags supersede
             # generic OCR heuristics; do not reinterpret a visible coupon.
             bets.append(item)
+            continue
+        if parser_profile == "dodep_bet" and item.get("layout_method") == dodep_layout.METHOD:
+            if item.get("exclude_from_bet_output"):
+                records_without_bets.append({"source_message_id": item["source_message_id"],
+                                             "record_type": item["record_type"]})
+            else:
+                bets.append(item)
             continue
         if is_makson_plussuet:
             if item.get("record_type") in ("recap", "outcome_recap", "outcome_update", "settlement_update"):
@@ -5759,7 +5801,8 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
 
     for record in bets:
         if parser_profile == "dodep_bet" and (
-                record.get("training") or {}).get("source") == "dodep_evidence_bound_review":
+                (record.get("training") or {}).get("source") == "dodep_evidence_bound_review"
+                or record.get("layout_method") == dodep_layout.METHOD):
             continue
         normalize_export_record(record)
         if is_tokarev and record.get("legs") and all(
@@ -5787,6 +5830,13 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     dodep_coverage = []
     if parser_profile == "dodep_bet":
         dodep_coverage = dodep_reviewed.coverage(grouped, results, bets)
+        if dodep_layout_rows:
+            layout_by_id = {row["source_message_id"]: row for row in dodep_layout_rows}
+            for row in dodep_coverage:
+                if row["source_message_id"] in layout_by_id:
+                    candidate = layout_by_id[row["source_message_id"]]
+                    row.update(layout_candidate_only=True, review_needed=candidate["review_needed"],
+                               layout_flags=candidate["flags"])
         if dodep_reviewed_path is not None and (
                 len(bets) != dodep_bound_records_applied or
                 len(dodep_coverage) != dodep_bound_records_applied or
@@ -5811,6 +5861,15 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         if dodep_reviewed_path is not None:
             output.with_name("DODEP_BET_REVIEW.txt").write_text(
                 dodep_reviewed.render_bound_txt(bets), encoding="utf-8",
+            )
+        else:
+            diagnostic = output.with_name("DODEP_LAYOUT_CANDIDATES.jsonl")
+            staged = diagnostic.with_suffix(".jsonl.tmp")
+            staged.write_text("".join(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n"
+                                      for row in dodep_layout_rows), encoding="utf-8")
+            staged.replace(diagnostic)
+            output.with_name("DODEP_LAYOUT_REVIEW.txt").write_text(
+                dodep_layout.render_layout_txt(dodep_layout_rows), encoding="utf-8",
             )
 
     def source_for_export(item: dict) -> str:
@@ -6589,7 +6648,11 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
     )
     if not channel_has_status_txt:
         compact_status_lines = []
+        if dodep_layout_rows:
+            compact_status_lines.append("Автоматические кандидаты исключены. Не для TRACK до технической приёмки.")
         for item in bets:
+            if item.get("layout_candidate_only"):
+                continue
             for index, leg in enumerate(item.get("legs") or [], 1):
                 if leg.get("reported_status") or leg.get("author_status"):
                     detail = f"плечо {index}" if item.get("ticket_structure") == "express" else None
@@ -6663,6 +6726,10 @@ def rebuild(posts_path: Path, output: Path, previous_path: Path | None,
         )} if is_winstreak else {}),
         **({
             "dodep_bound_records_applied": dodep_bound_records_applied,
+            "dodep_layout_candidates": len(dodep_layout_rows),
+            "dodep_layout_review_required": sum(row["review_needed"] for row in dodep_layout_rows),
+            "dodep_layout_embedded_links": sum(len(row.get("embedded_ticket_links", [])) for row in dodep_layout_rows),
+            "dodep_layout_unlinked_report_lines": sum(len(row.get("report_lines_unlinked", [])) for row in dodep_layout_rows),
             "dodep_unresolved_source_posts": sum(
                 row["state"] not in {"EXPORTED", "LINKED_DUPLICATE"} for row in dodep_coverage),
             "dodep_coverage_rows": len(dodep_coverage),
