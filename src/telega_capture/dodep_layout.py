@@ -223,7 +223,7 @@ def reconcile_full_ocr(event,selection,flags,raw,dark,price):
         e=EVENT_DASH.sub(' – ',re.sub(r'\s[<>]$','',line)).strip(' |`/.,')
         ce,fe=norm(event),norm(e)
         suffix=ce[len(fe):].strip() if ce.startswith(fe+' ') else None
-        if ce==fe or (suffix is not None and re.fullmatch(r'[a-zа-яё0-9]{1,2}',suffix)):
+        if ce==fe or (suffix is not None and re.fullmatch(r'[a-zа-яё0-9£¢”’\"]{1,2}',suffix)):
             candidates.append((i,e))
     if len(candidates)!=1:return event,selection,flags
     index,e=candidates[0]
@@ -247,35 +247,154 @@ def reconcile_full_ocr(event,selection,flags,raw,dark,price):
 
 
 
+# A missing decimal point or punctuation is repaired only when two archived
+# OCR observations agree on the market of the uniquely matched event.
+def reconcile_source_fields(event, selection, flags, raw, alternates, dark, price):
+    evidence = []
+    primary_event, primary_selection, primary_flags = reconcile_full_ocr(
+        event, selection, flags, raw, dark, price.get('value'))
+    if event != primary_event or selection != primary_selection:
+        evidence.append({'source': 'aligned_full_ocr', 'event': primary_event,
+                         'selection': primary_selection})
+    if not dark or primary_event is None:
+        return primary_event, primary_selection, primary_flags, evidence
+    aligned = []
+    for index, text in enumerate([raw, *alternates]):
+        e, market, _ = reconcile_full_ocr(primary_event, None, ['selection_unreadable'],
+                                           text, True, price.get('value'))
+        if e and norm(e) == norm(primary_event) and market:
+            aligned.append((index, market))
+    # Never choose between conflicting aligned markets. Ignore failed reads.
+    values = {norm(market) for _, market in aligned}
+    if len(values) == 1 and len(aligned) >= 2 and aligned[0][0] == 0:
+        observed = aligned[0][1]
+        cur = primary_selection or ''
+        def comparator(value):
+            return re.fullmatch(r'([<>])\s*([0-9.]+)', value)
+        a, b = comparator(cur), comparator(observed)
+        same_digits = (a and b and a[1] == b[1] and
+                       a[2].replace('.', '') == b[2].replace('.', '') and
+                       re.fullmatch(r'\d+\.\d+', b[2]) and
+                       not re.fullmatch(r'\d+\.\d+', a[2]))
+        trailing_dash = (cur.endswith((' -', ' –', ' —')) and
+                         norm(cur[:-2]) == norm(observed))
+        if cur != observed and (not cur or same_digits or trailing_dash):
+            primary_selection = observed
+            primary_flags = [f for f in primary_flags if f != 'selection_unreadable']
+            evidence.append({'source': 'aligned_archived_ocr_market', 'before': cur,
+                             'observations': [{'pass': i, 'market': m} for i,m in aligned]})
+    # A model/OCR disagreement is not a license to trust the model alone.
+    # Require exceptionally distinct glyphs plus the identical event/market
+    # and coefficient on one explicit line in the original archived OCR.
+    learned = price.get('learned_candidate'); ds = price.get('digit_distances') or []
+    if (price.get('value') is None and valid_price(learned) and primary_selection and
+        len(ds) == len(learned) and all(d['distance'] <= .04 and d['margin'] >= .10 for d in ds)):
+        lines = [_clean(l) for l in raw.splitlines() if l.strip()]
+        matches = [i for i,l in enumerate(lines) if _event(l) and
+                   norm(EVENT_DASH.sub(' – ', l).strip(' |`/.,')) == norm(primary_event)]
+        if len(matches) == 1:
+            index = matches[0]; observations = []
+            for line in lines[index+1:]:
+                if _skip(line) or _event(line): break
+                match = re.fullmatch(r'(.+?)\s+([0-9]+\.[0-9]+)', line)
+                if match and _market(match[1]) and norm(match[1]) == norm(primary_selection):
+                    observations.append((line, match[2]))
+            if len(observations) == 1 and observations[0][1] == learned:
+                price['value'] = learned
+                price['flags'] = [f for f in price['flags'] if f != 'odds_conflict_or_unreadable']
+                price['archived_ocr_confirmation'] = {'event': primary_event,
+                    'market_and_price_line': observations[0][0], 'value': learned}
+                evidence.append({'source': 'aligned_archived_ocr_price', **price['archived_ocr_confirmation']})
+    return primary_event, primary_selection, primary_flags, evidence
+
+
 AGE_SUSPECT = re.compile(r'\b[14I]([12][0-9])\b')
 
 
-def reread_age_tokens(jobs,ocr,executable):
-    """Resolve ambiguous age-group glyphs by a new English OCR of their pixels.
+def _age_u_shape(crop):
+    """Strict open-top two-stem U shape on the first of three isolated glyphs."""
+    mask = ImageOps.autocontrast(crop.convert('L')).point(lambda v: 255 if v < 140 else 0)
+    box = mask.getbbox()
+    if not box: return False
+    mask = mask.crop(box); w,h = mask.size
+    xs = [any(mask.getpixel((x,y)) for y in range(h)) for x in range(w)]
+    runs = []; x = 0
+    while x < w:
+        if not xs[x]: x += 1; continue
+        left = x
+        while x < w and xs[x]: x += 1
+        runs.append((left,x))
+    if len(runs) != 3: return False
+    parts = [mask.crop((l,0,r,h)) for l,r in runs]
+    parts = [g.crop(g.getbbox()) for g in parts]
+    if any(g.height < .75*h for g in parts) or not .55 <= parts[0].width/parts[0].height <= 1.05:
+        return False
+    g = parts[0].resize((16,24), Image.Resampling.LANCZOS)
+    def ink(x,y): return g.getpixel((x,y)) >= 128
+    # No top crossbar or mid-stroke; both outer stems present for upper 2/3.
+    for y in (2,5,8,11,14):
+        if not any(ink(x,y) for x in range(4)) or not any(ink(x,y) for x in range(12,16)):
+            return False
+        if any(ink(x,y) for x in range(5,11)): return False
+    return sum(all(ink(x,y) for x in range(5,11)) for y in range(19,24)) >= 2
 
-    Never convert 419/119 to U19 from football context or the other team's name.
-    Only an observed Uxx on the exact suspect token can replace its OCR reading.
-    """
+
+def reread_age_tokens(jobs,ocr,executable):
+    """Resolve ambiguous age glyphs by actual localized pixels, not context."""
     if not jobs:return {}
-    rows=ocr([j[2] for j in jobs],executable=executable,language='rus+eng',psm=6,tsv=True)
-    token_jobs=[]
-    for (i,j,crop,event),words in zip(jobs,rows):
-        expected={m.group(0) for m in AGE_SUSPECT.finditer(event)}
-        for raw in expected:
-            matches=[word for word in words if word.get('text','').strip()==raw]
-            # Do not choose among repeated or geometrically unbound tokens.
-            if len(matches)!=1 or len(re.findall(r'(?<!\w)'+re.escape(raw)+r'(?!\w)',event))!=1:continue
-            row=matches[0];x,y,w,h=[int(row[k]) for k in ('left','top','width','height')]
-            if not (w>0 and h>0 and 0<=x<x+w<=crop.width and 0<=y<y+h<=crop.height):continue
-            pad=max(3,round(crop.width*.005));box=(max(0,x-pad),max(0,y-pad),min(crop.width,x+w+pad),min(crop.height,y+h+pad))
-            c=crop.crop(box);c=c.resize((c.width*3,c.height*3),Image.Resampling.LANCZOS);c=ImageOps.expand(c,border=20,fill=255)
-            token_jobs.append((i,j,raw,box,c))
-    reread=ocr([j[4] for j in token_jobs],executable=executable,language='eng',psm=7)
     result=defaultdict(list)
-    for (i,j,raw,box,_),value in zip(token_jobs,reread):
-        observed=value.strip();suspect=AGE_SUSPECT.fullmatch(raw)
-        if suspect and observed=='U'+suspect[1]:result[(i,j)].append({'original':raw,'observed':observed,'body_crop_box':list(box),'source':'english_token_crop'})
-    return dict(result)
+    age_word = re.compile(r'[14IU]([12][0-9])\Z')
+    for language,psm in (('rus+eng',6), ('eng',11), ('rus+eng',11)):
+        remaining = [(i,j,c,e) for i,j,c,e in jobs if
+                     any(m[0] not in {v['original'] for v in result[(i,j)]} for m in AGE_SUSPECT.finditer(e))]
+        if not remaining: break
+        rows=ocr([j[2] for j in remaining],executable=executable,language=language,psm=psm,tsv=True)
+        token_jobs=[]
+        for (i,j,crop,event),words in zip(remaining,rows):
+            tokens=list(re.finditer(r'\b[14IU]([12][0-9])\b',event))
+            done={v['original'] for v in result[(i,j)]}
+            # If a second OCR pass changes the first glyph, identify the token
+            # by its ordinal within a uniquely matched event line and suffixes.
+            lines=defaultdict(list)
+            for word in words:
+                key=tuple(word.get(k) for k in ('block_num','par_num','line_num'))
+                lines[key].append(word)
+            aligned=[]
+            for line in lines.values():
+                line=sorted(line,key=lambda r:int(r['left']))
+                if not any(w.get('text','').strip() in ('-','–','—') for w in line):continue
+                candidates=[w for w in line if age_word.fullmatch(w.get('text','').strip())]
+                if [age_word.fullmatch(w['text'].strip())[1] for w in candidates]==[m[1] for m in tokens]:
+                    aligned.append(candidates)
+            for pos,match in enumerate(tokens):
+                raw=match[0]
+                if not AGE_SUSPECT.fullmatch(raw) or raw in done:continue
+                if sum(t[0]==raw for t in tokens)!=1:continue
+                matches=[word for word in words if word.get('text','').strip()==raw]
+                if len(aligned)==1: row=aligned[0][pos]
+                elif len(tokens)==1 and len(matches)==1: row=matches[0]
+                elif len(tokens)>1 and len(matches)==1 and len(aligned)==0 and len(words)==1:
+                    # No row-level geometry: do not bind one token to two teams.
+                    # A unique exact token is usable only with one suspect.
+                    if len(list(AGE_SUSPECT.finditer(event)))!=1:continue
+                    row=matches[0]
+                else:continue
+                x,y,w,h=[int(row[k]) for k in ('left','top','width','height')]
+                if not (w>0 and h>0 and 0<=x<x+w<=crop.width and 0<=y<y+h<=crop.height):continue
+                pad=max(3,round(crop.width*.005));box=(max(0,x-pad),max(0,y-pad),min(crop.width,x+w+pad),min(crop.height,y+h+pad))
+                c=crop.crop(box);c=c.resize((c.width*3,c.height*3),Image.Resampling.LANCZOS);c=ImageOps.expand(c,border=20,fill=255)
+                token_jobs.append((i,j,raw,box,c))
+        reread=ocr([j[4] for j in token_jobs],executable=executable,language='eng',psm=7)
+        for (i,j,raw,box,c),value in zip(token_jobs,reread):
+            observed=value.strip();suspect=AGE_SUSPECT.fullmatch(raw);expected='U'+suspect[1]
+            source=None
+            if observed==expected:source='english_token_crop'
+            elif observed in (raw, suspect[1], '4'+suspect[1], '1'+suspect[1], 'I'+suspect[1]) and _age_u_shape(c):
+                source='localized_open_top_u_glyph'
+            if source and raw not in {v['original'] for v in result[(i,j)]}:
+                result[(i,j)].append({'original':raw,'observed':expected,'body_crop_box':list(box),
+                    'source':source,'token_ocr':observed,'localization_language':language,'localization_psm':psm})
+    return {k:v for k,v in result.items() if v}
 
 def light_leg_color(image,box,next_box):
     """Require colored result text in the score band, not the sport icon."""
@@ -454,13 +573,14 @@ def read_layouts(posts,media_dir,prototypes,*,ocr=ocr_batch,executable='tesserac
         legs=[]
         for j,body in enumerate(r['body']):
             ev,selection,lf=parse_leg_text(body,dark);pr=prices[j]
-            ev,selection,lf=reconcile_full_ocr(ev,selection,lf,r['raw'],dark,pr['value'])
+            alternates=[str(v.get('text') or '') for v in a.get('ocr_alternates',[]) if isinstance(v,dict)]
+            ev,selection,lf,source_evidence=reconcile_source_fields(ev,selection,lf,main_ocr,alternates,dark,pr)
             age=age_evidence.get((i,j),[])
             for item in age:
                 if ev:ev=re.sub(r'(?<!\w)'+re.escape(item['original'])+r'(?!\w)',item['observed'],ev,count=1)
             if ev and AGE_SUSPECT.search(ev):lf.append('age_group_ocr_unconfirmed')
             ls=status if r.get('single') else ((leg_color(image,pr['box']) if dark else light_leg_color(image,pr['box'],prices[j+1]['box'])) if visual else None)
-            lf+=pr['flags'];legs.append({'leg_index':j+1,'event':ev,'selection':selection,'market':selection,'odds':pr['value'],'reported_status':ls,'ocr_text':body,'price_evidence':pr,'age_token_evidence':age,'flags':lf})
+            lf+=pr['flags'];legs.append({'leg_index':j+1,'event':ev,'selection':selection,'market':selection,'odds':pr['value'],'reported_status':ls,'ocr_text':body,'price_evidence':pr,'age_token_evidence':age,'source_ocr_evidence':source_evidence,'flags':lf})
         if len(legs)!=r.get('n') or any(l['flags'] for l in legs):flags.append('leg_review_required')
         total=prices[-1]['value'] if prices and r.get('footer_confirmed') and legs else None
         if prices:flags.extend(prices[-1]['flags'])
@@ -521,7 +641,7 @@ def as_rebuild_record(row):
         evidence={'source':METHOD,'media_sha':digest,'source_message_id':pid}
         leg={'leg_index':item['leg_index'],'leg_number':item['leg_index'],'event':event,'selection':selection,'market':selection,'market_details':selection,'odds':price,'reported_status':status,'reviewed':False,'review_needed':bool(lf),'review_needed_fields':list(lf),'evidence':{}}
         for field in ('event','selection','market'):
-            if leg[field] is not None:leg['evidence'][field]={**evidence,'raw':leg[field],'ocr_text':item['ocr_text'],'age_token_evidence':item.get('age_token_evidence',[])}
+            if leg[field] is not None:leg['evidence'][field]={**evidence,'raw':leg[field],'ocr_text':item['ocr_text'],'age_token_evidence':item.get('age_token_evidence',[]),'source_ocr_evidence':item.get('source_ocr_evidence',[])}
         if price is not None:leg['evidence']['odds']={**evidence,'raw':price,'price_evidence':item['price_evidence']}
         if status is not None:leg['evidence']['reported_status']={**evidence,'raw':status,'basis':'single_ticket_status' if row.get('ticket_structure')=='single' else 'image_settlement_color','price_box':item['price_evidence']['box']}
         legs.append(leg)
