@@ -187,3 +187,12 @@ python scripts/rebuild_saved_posts.py --source @kefolog \
 
 
 - SV bet parsing follows caption structure: coefficient-backed picks remain separate singles unless the caption explicitly labels an express; explicit express parents retain their own total coefficient/status and ordered legs. Market thresholds such as `Over 2.5` are not prices. Exact source coefficients stay in JSONL; display rounding applies only to TXT.
+
+
+## Dodep BET — learned image-layout profile (2026-12-06)
+
+- Status: `TRAINING_CANDIDATE / ARCHIVE_REGRESSION_PASS / TERMUX_PENDING`; not yet operationally accepted.
+- Method: two right-column OCR passes; 18 aggregate digit prototypes from 405 glyphs on 43 archived coupons; 16 coupons excluded from fitting. Layout and text rules were tuned on the archive, so this is not a blind future-data test.
+- Local archive regression without coupon-answer lookup: 59/59 coupon totals and structures, 146/146 leg odds, events, markets and statuses (normalized text); 24 records remain marked for review. Unknown data is not inferred.
+- Default Dodep rebuild candidate path validates peer and media bytes, preserves existing reviewed/manual examples, and exports candidate-only diagnostics and explicit coverage. Candidate rows are excluded from compact settlement TXT; no TRACK authorization or collection is implied.
+- Raw examples, fit manifest, source images and benchmark evidence stay in the private Drive archive. PR78 evidence-bound archive rebuild remains available separately. Full CI, isolated Termux rebuild, merge authorization and safe synchronization are required before operational acceptance.
