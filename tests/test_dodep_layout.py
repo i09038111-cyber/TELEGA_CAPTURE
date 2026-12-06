@@ -163,6 +163,33 @@ class DodepLayoutUnitTests(unittest.TestCase):
         out=m.reread_age_tokens([(0,0,crop,'A 119 – B 419')],fake,'tesseract')[(0,0)]
         self.assertEqual([v['original'] for v in out],['119'])
 
+    def test_age_event_line_fallback_requires_two_unique_aligned_reads(self):
+        crop=Image.new('L',(400,90),255)
+        d=ImageDraw.Draw(crop)
+        d.rectangle((15,20,280,32),fill=0)
+        jobs=[(0,0,crop,'Команда А 119 – Команда Б 419')]
+        corrected='Команда А U19 - Команда Б U19'
+        def fake(images,**kw):
+            self.assertEqual(kw['psm'],7)
+            return [corrected]*len(images)
+        out=m.reread_age_event_lines(jobs,{},fake,'tesseract')[(0,0)]
+        self.assertEqual([(v['original'],v['observed'],v['token_position']) for v in out],
+                         [('119','U19',0),('419','U19',1)])
+        self.assertEqual(out[0]['source'],'localized_event_line_two_preparations')
+        for bad in ('Команда А U19 - Другая Б U19','Команда А U18 - Команда Б U19',
+                    'Команда А 119 - Команда Б 419'):
+            self.assertEqual(m.reread_age_event_lines(jobs,{},lambda images,**kw:[bad]*len(images),'tesseract'),{})
+        calls=[]
+        def disagree(images,**kw):
+            calls.append(1)
+            return [corrected if len(calls)==1 else 'Команда А 119 - Команда Б U19']*len(images)
+        self.assertEqual(m.reread_age_event_lines(jobs,{},disagree,'tesseract'),{})
+        d.rectangle((15,55,280,67),fill=0)
+        self.assertEqual(m.reread_age_event_lines(jobs,{},fake,'tesseract'),{})
+        resolved={(0,0):[{'original':'119','observed':'U19'},{'original':'419','observed':'U19'}]}
+        def no_ocr(images,**kw):self.fail('resolved tokens must not be reread')
+        self.assertEqual(m.reread_age_event_lines(jobs,resolved,no_ocr,'tesseract'),resolved)
+
     def test_footer_not_market_or_inferred_price(self):
         self.assertFalse(m.footer_confirmed('> 147.5'))
         self.assertFalse(m.footer_confirmed('> 100'))
