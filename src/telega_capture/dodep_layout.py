@@ -396,6 +396,94 @@ def reread_age_tokens(jobs,ocr,executable):
                     'source':source,'token_ocr':observed,'localization_language':language,'localization_psm':psm})
     return {k:v for k,v in result.items() if v}
 
+
+def reread_age_event_lines(jobs, evidence, ocr, executable):
+    """Fallback independent of TSV word segmentation; only unresolved age tokens.
+
+    Find physical text bands in the body crop. Read each band with two
+    different image preparations. Require the exact event (except the
+    age-prefix glyph), the same band, and agreement on the corrected token.
+    Never accept an unaligned or conflicting line.
+    """
+    age = re.compile(r'\b[14IU]([12][0-9])\b', re.I)
+    def signature(text):
+        return norm(age.sub(lambda m: '@AGE'+m[1], text))
+    pending = []
+    for i,j,crop,event in jobs:
+        done = {v['original'] for v in evidence.get((i,j), [])}
+        tokens = list(age.finditer(event))
+        if not any(AGE_SUSPECT.fullmatch(m[0]) and m[0] not in done for m in tokens):
+            continue
+        if not tokens or not EVENT_DASH.search(event):
+            continue
+        gray = ImageOps.autocontrast(crop.convert('L'))
+        mask = gray.point(lambda v: 255 if v < 170 else 0)
+        # Horizontal ink projection; ignore sparse isolated specks.
+        rows = [y for y in range(mask.height)
+                if mask.crop((0,y,mask.width,y+1)).histogram()[255] >= max(3,round(mask.width*.008))]
+        bands = []
+        for y in rows:
+            if bands and y-bands[-1][1] <= 3:
+                bands[-1][1] = y
+            else:
+                bands.append([y,y])
+        for top,bottom in bands:
+            if not 6 <= bottom-top+1 <= max(12,round(gray.width*.09)):
+                continue
+            pad = max(3,round((bottom-top+1)*.15))
+            box = (0,max(0,top-pad),gray.width,min(gray.height,bottom+1+pad))
+            line = gray.crop(box)
+            scaled = line.resize((line.width*2,line.height*2),Image.Resampling.LANCZOS)
+            a = ImageOps.expand(scaled,border=20,fill=255)
+            scaled = line.resize((line.width*3,line.height*3),Image.Resampling.BICUBIC)
+            b = ImageOps.expand(scaled.point(lambda v: 255 if v>=160 else 0),border=30,fill=255)
+            pending.append((i,j,event,box,a,b))
+    if not pending:
+        return evidence
+    reads = [ocr([p[k] for p in pending],executable=executable,language='rus+eng',psm=7)
+             for k in (4,5)]
+    aligned = defaultdict(list)
+    for (i,j,event,box,_,_), a,b in zip(pending,*reads):
+        lines = []
+        for value in (a,b):
+            cleaned = _clean(value.strip())
+            if EVENT_DASH.search(cleaned) and signature(cleaned)==signature(event):
+                lines.append(cleaned)
+            else:
+                lines.append(None)
+        if any(lines):
+            aligned[(i,j)].append((event,box,lines))
+    for key, candidates in aligned.items():
+        if len(candidates)!=1:
+            continue
+        event,box,lines=candidates[0]
+        if not all(lines):
+            continue
+        tokens=list(age.finditer(event))
+        observed=[list(age.finditer(line)) for line in lines]
+        if any(len(v)!=len(tokens) for v in observed):
+            continue
+        # The complete line must agree, including already correct age tokens.
+        if norm(lines[0])!=norm(lines[1]):
+            continue
+        existing=evidence.get(key,[])
+        done={v['original'] for v in existing}
+        for pos,match in enumerate(tokens):
+            raw=match[0]
+            if not AGE_SUSPECT.fullmatch(raw) or raw in done:
+                continue
+            if sum(t[0]==raw for t in tokens)!=1:
+                continue
+            expected='U'+match[1]
+            if any(v[pos][0]!=expected for v in observed):
+                continue
+            evidence.setdefault(key,[]).append({
+                'original':raw,'observed':expected,'body_crop_box':list(box),
+                'source':'localized_event_line_two_preparations',
+                'token_position':pos,'event_line_ocr':lines})
+    return evidence
+
+
 def light_leg_color(image,box,next_box):
     """Require colored result text in the score band, not the sport icon."""
     w,h=image.size;y0=box[3]+round(w*.04);y1=min(h,next_box[1]-round(w*.035))
@@ -550,6 +638,7 @@ def read_layouts(posts,media_dir,prototypes,*,ocr=ocr_batch,executable='tesserac
         event,_,_=parse_leg_text(text,prepared[i]['dark'])
         if event and AGE_SUSPECT.search(event):age_jobs.append((i,j,crop,event))
     age_evidence=reread_age_tokens(age_jobs,ocr,executable)
+    age_evidence=reread_age_event_lines(age_jobs,age_evidence,ocr,executable)
     footer_pages=ocr([r[1] for r in footer_jobs],executable=executable,language='rus+eng',psm=7)
     for (i,_),text in zip(footer_jobs,footer_pages):prepared[i]['footer_ocr']=text
     out=[]
