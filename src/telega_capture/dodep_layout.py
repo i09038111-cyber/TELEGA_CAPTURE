@@ -339,11 +339,65 @@ def _age_u_shape(crop):
     return sum(all(ink(x,y) for x in range(5,11)) for y in range(19,24)) >= 2
 
 
+
+def _age_exact_event_line(words,event):
+    """Anchor a unique TSV event line to the primary body OCR, not team names guessed in English."""
+    lines=defaultdict(list)
+    for word in words:
+        lines[tuple(word.get(k) for k in ('block_num','par_num','line_num'))].append(word)
+    candidates=[]
+    for line in lines.values():
+        line=sorted(line,key=lambda r:int(r['left']))
+        if norm(_clean(' '.join(w['text'].strip() for w in line)))==norm(event):
+            if sum(w['text'].strip() in ('-','–','—') for w in line)==1:
+                candidates.append(line)
+    return candidates[0] if len(candidates)==1 else None
+
+
+def _age_word_box(row):
+    return tuple(int(row[k]) for k in ('left','top','width','height'))
+
+
+def _age_same_geometry_line(words,primary):
+    """Match the entire line's ordered word boxes, including the separator."""
+    lines=defaultdict(list)
+    for word in words:
+        lines[tuple(word.get(k) for k in ('block_num','par_num','line_num'))].append(word)
+    boxes=[_age_word_box(w) for w in primary]
+    candidates=[]
+    for line in lines.values():
+        line=sorted(line,key=lambda r:int(r['left']))
+        if [_age_word_box(w) for w in line]!=boxes:continue
+        if [k for k,w in enumerate(line) if w['text'].strip() in ('-','–','—')]!=[
+            k for k,w in enumerate(primary) if w['text'].strip() in ('-','–','—')]:continue
+        candidates.append(line)
+    return candidates[0] if len(candidates)==1 else None
+
+
+def _age_prefix_evidence(raw,english,isolated):
+    """Only recover the prefix. The unchanged digits must also be present in English TSV.
+
+    A single spurious I/l among the two digits is allowed only as insertion,
+    not as substitution. The isolated reading must explicitly contain U,
+    and must not contain a contradictory digit sequence.
+    """
+    suspect=AGE_SUSPECT.fullmatch(raw)
+    if not suspect:return False
+    suffix=suspect[1]
+    if english!='U'+suffix:
+        if not re.fullmatch(r'U(?:[Il]\d{2}|\d[Il]\d|\d{2}[Il])',english):return False
+        if re.sub(r'[Il]','',english[1:])!=suffix:return False
+    if not re.fullmatch(r'U[A-Za-z0-9]{2,3}',isolated):return False
+    digits=re.sub(r'[^0-9]','',isolated[1:])
+    return digits in ('',suffix)
+
+
 def reread_age_tokens(jobs,ocr,executable):
     """Resolve ambiguous age glyphs by actual localized pixels, not context."""
     if not jobs:return {}
     result=defaultdict(list)
     age_word = re.compile(r'[14IU]([12][0-9])\Z')
+    primary_lines={}; primary_reads={}
     for language,psm in (('rus+eng',6), ('eng',11), ('rus+eng',11)):
         remaining = [(i,j,c,e) for i,j,c,e in jobs if
                      any(m[0] not in {v['original'] for v in result[(i,j)]} for m in AGE_SUSPECT.finditer(e))]
@@ -353,6 +407,32 @@ def reread_age_tokens(jobs,ocr,executable):
         for (i,j,crop,event),words in zip(remaining,rows):
             tokens=list(re.finditer(r'\b[14IU]([12][0-9])\b',event))
             done={v['original'] for v in result[(i,j)]}
+            if language=='rus+eng' and psm==6:
+                line=_age_exact_event_line(words,event)
+                if line is not None:primary_lines[(i,j)]=line
+            if language=='eng' and psm==11 and (i,j) in primary_lines:
+                primary=primary_lines[(i,j)]
+                alternative=_age_same_geometry_line(words,primary)
+                if alternative is not None:
+                    for pos,row in enumerate(primary):
+                        raw=row['text'].strip()
+                        if raw in done or not AGE_SUSPECT.fullmatch(raw):continue
+                        if sum(t[0]==raw for t in tokens)!=1:continue
+                        saved=primary_reads.get((i,j,raw))
+                        if saved is None:continue
+                        observed,box,word_box=saved
+                        other=alternative[pos]
+                        if word_box!=_age_word_box(row):continue
+                        if not _age_prefix_evidence(raw,other['text'].strip(),observed):continue
+                        result[(i,j)].append({
+                            'original':raw,'observed':'U'+AGE_SUSPECT.fullmatch(raw)[1],
+                            'source':'same_geometry_age_prefix_consensus',
+                            'body_crop_box':list(box),'word_box_xywh':list(word_box),
+                            'primary_tsv_token':raw,'english_tsv_token':other['text'].strip(),
+                            'token_ocr':observed,'token_position':pos,
+                            'primary_tsv_conf':row.get('conf'),'english_tsv_conf':other.get('conf'),
+                            'localization_language':'eng','localization_psm':11})
+                        done.add(raw)
             # If a second OCR pass changes the first glyph, identify the token
             # by its ordinal within a uniquely matched event line and suffixes.
             lines=defaultdict(list)
@@ -383,10 +463,13 @@ def reread_age_tokens(jobs,ocr,executable):
                 if not (w>0 and h>0 and 0<=x<x+w<=crop.width and 0<=y<y+h<=crop.height):continue
                 pad=max(3,round(crop.width*.005));box=(max(0,x-pad),max(0,y-pad),min(crop.width,x+w+pad),min(crop.height,y+h+pad))
                 c=crop.crop(box);c=c.resize((c.width*3,c.height*3),Image.Resampling.LANCZOS);c=ImageOps.expand(c,border=20,fill=255)
-                token_jobs.append((i,j,raw,box,c))
+                token_jobs.append((i,j,raw,box,c,(x,y,w,h)))
+        if not token_jobs:continue
         reread=ocr([j[4] for j in token_jobs],executable=executable,language='eng',psm=7)
-        for (i,j,raw,box,c),value in zip(token_jobs,reread):
+        for (i,j,raw,box,c,word_box),value in zip(token_jobs,reread):
             observed=value.strip();suspect=AGE_SUSPECT.fullmatch(raw);expected='U'+suspect[1]
+            if language=='rus+eng' and psm==6:
+                primary_reads[(i,j,raw)]=(observed,box,word_box)
             source=None
             if observed==expected:source='english_token_crop'
             elif observed in (raw, suspect[1], '4'+suspect[1], '1'+suspect[1], 'I'+suspect[1]) and _age_u_shape(c):
