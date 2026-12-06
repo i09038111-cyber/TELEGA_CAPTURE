@@ -17,7 +17,15 @@ import re
 import subprocess
 import tempfile
 import unicodedata
-from PIL import Image, ImageDraw, ImageOps, ImageStat
+# Keep the existing non-layout rebuild paths usable without Pillow.
+# A learned layout rebuild must fail before inference if the dependency is missing.
+try:
+    from PIL import Image, ImageDraw, ImageOps, ImageStat
+except ImportError as exc:
+    Image = ImageDraw = ImageOps = ImageStat = None
+    _PIL_IMPORT_ERROR = exc
+else:
+    _PIL_IMPORT_ERROR = None
 
 METHOD = "dodep_layout_digit_prototypes_v1"
 PEER = -1003975677988
@@ -378,6 +386,8 @@ def footer_confirmed(text, final_loss=False, full_ocr="", total=None):
 
 def read_layouts(posts,media_dir,prototypes,*,ocr=ocr_batch,executable='tesseract'):
     """Batch OCR on raw archived images, independent of reviewed answer files."""
+    if _PIL_IMPORT_ERROR is not None:
+        raise RuntimeError("DODEP_LAYOUT_DEPENDENCY_MISSING: Pillow is required for learned OCR") from _PIL_IMPORT_ERROR
     media_dir=Path(media_dir).resolve();prepared=[];invalid={};ids=set()
     for post in posts:
         if not isinstance(post,dict):raise ValueError('Invalid source post')
