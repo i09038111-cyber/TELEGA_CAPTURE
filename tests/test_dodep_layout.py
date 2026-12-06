@@ -108,6 +108,61 @@ class DodepLayoutUnitTests(unittest.TestCase):
         def dup(images,**kwargs):return [[row,row]] if kwargs.get('tsv') else ['U19']
         self.assertEqual(m.reread_age_tokens(jobs,dup,'tesseract'),{})
 
+    def test_archived_market_correction_requires_unique_event_and_agreement(self):
+        event='Команда А – Команда Б'; price={'value':'1.42'}
+        primary='Команда А - Команда Б.\n> 2.5 1.42'
+        alternate='Команда А - Команда Б\n> 2.5\n1.42'
+        for bad in ('>.2.5','> 25'):
+            e,s,f,ev=m.reconcile_source_fields(event+' £',bad,[],primary,[alternate],True,dict(price))
+            self.assertEqual((e,s),(event,'> 2.5')); self.assertTrue(ev)
+        for raw,alts in ((primary,[]),(primary,[alternate.replace('2.5','25')]),
+                         (primary.replace('Команда Б','Другая Б'),[alternate]),
+                         (primary+'\nСегодня, 15:00\n'+primary,[alternate])):
+            self.assertEqual(m.reconcile_source_fields(event,'> 25',[],raw,alts,True,dict(price))[1],'> 25')
+        self.assertEqual(m.reconcile_source_fields(event,'< 25',[],primary,[alternate],True,dict(price))[1],'< 25')
+        self.assertEqual(m.reconcile_source_fields(event,'> 2.5',[],primary.replace('2.5','25'),[alternate.replace('2.5','25')],True,dict(price))[1],'> 2.5')
+        self.assertEqual(m.reconcile_source_fields(event,'> 25.0',[],primary.replace('2.5','2.50'),[alternate.replace('2.5','2.50')],True,dict(price))[1],'> 25.0')
+        full='Команда А - Команда Б\nПоб 2 (осн. время)'
+        self.assertEqual(m.reconcile_source_fields(event,'Поб 2 (осн. время) -',[],full,[full],True,dict(price))[1],'Поб 2 (осн. время)')
+
+    def test_price_conflict_requires_strong_model_and_same_event_market_line(self):
+        e='Команда А – Команда Б'; market='Команда А > 0.5'
+        raw='Команда А - Команда Б\nКоманда А > 0.5 1.57'
+        p={'value':None,'learned_candidate':'1.57','flags':['odds_conflict_or_unreadable'],
+           'digit_distances':[{'distance':.02,'margin':.15}]*4}
+        good=deepcopy(p)
+        m.reconcile_source_fields(e,market,[],raw,[],True,good)
+        self.assertEqual(good['value'],'1.57');self.assertIn('archived_ocr_confirmation',good)
+        for text in (raw.replace('1.57','1.97'),raw.replace('Команда Б','Другая Б'),
+                     raw.replace('0.5','1.5'),raw+'\nКоманда А > 0.5 1.97',
+                     raw.replace(' 1.57','\n1.57')):
+            bad=deepcopy(p);m.reconcile_source_fields(e,market,[],text,[],True,bad);self.assertIsNone(bad['value'])
+        bad=deepcopy(p);bad['digit_distances'][0]={'distance':.02,'margin':.08}
+        m.reconcile_source_fields(e,market,[],raw,[],True,bad);self.assertIsNone(bad['value'])
+
+    def test_age_shape_and_distinct_geometry(self):
+        # Synthetic black U-shaped glyph followed by two digit-shaped glyphs.
+        def token(u=True):
+            im=Image.new('L',(90,40),255);d=ImageDraw.Draw(im)
+            if u:
+                d.rectangle((3,4,7,27),fill=0);d.rectangle((23,4,27,27),fill=0)
+                d.rectangle((5,26,25,32),fill=0);d.rectangle((8,31,22,35),fill=0)
+            else:
+                d.line((4,25,18,4,18,35),fill=0,width=5);d.line((3,25,27,25),fill=0,width=5)
+            d.rectangle((37,4,41,35),fill=0);d.rectangle((55,4,73,35),outline=0,width=4)
+            return im
+        self.assertTrue(m._age_u_shape(token()));self.assertFalse(m._age_u_shape(token(False)))
+        crop=Image.new('L',(320,70),255);crop.paste(token(),(10,10));crop.paste(token(),(180,10))
+        def row(text,x,w):return {'text':text,'left':str(x),'top':'10','width':str(w),'height':'40','block_num':'1','par_num':'1','line_num':'1'}
+        words=[row('U19',10,90),row('-',130,15),row('119',180,90)]
+        def fake(images,**kw):return [words for _ in images] if kw.get('tsv') else ['119']*len(images)
+        out=m.reread_age_tokens([(0,0,crop,'A 119 – B 419')],fake,'tesseract')[(0,0)]
+        self.assertEqual({v['original'] for v in out},{'119','419'})
+        self.assertEqual(len({tuple(v['body_crop_box']) for v in out}),2)
+        crop.paste(token(False),(180,10))
+        out=m.reread_age_tokens([(0,0,crop,'A 119 – B 419')],fake,'tesseract')[(0,0)]
+        self.assertEqual([v['original'] for v in out],['119'])
+
     def test_footer_not_market_or_inferred_price(self):
         self.assertFalse(m.footer_confirmed('> 147.5'))
         self.assertFalse(m.footer_confirmed('> 100'))
