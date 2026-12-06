@@ -3,7 +3,9 @@ from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from hashlib import sha256
+import builtins
 import json
+import runpy
 import sys
 import unittest
 from unittest.mock import patch
@@ -34,6 +36,20 @@ def group(im,*prices):
 
 
 class DodepLayoutUnitTests(unittest.TestCase):
+    def test_missing_pillow_does_not_break_import_and_layout_fails_closed(self):
+        real_import = builtins.__import__
+        def without_pillow(name, *args, **kwargs):
+            if name == "PIL" or name.startswith("PIL."):
+                raise ModuleNotFoundError("No module named 'PIL'")
+            return real_import(name, *args, **kwargs)
+        with patch("builtins.__import__", side_effect=without_pillow):
+            namespace = runpy.run_path(str(ROOT / "src/telega_capture/dodep_layout.py"))
+        self.assertEqual(namespace["METHOD"], m.METHOD)
+        self.assertIsNone(namespace["Image"])
+        self.assertIn("Не для TRACK", namespace["render_layout_txt"]([]))
+        with self.assertRaisesRegex(RuntimeError, "DODEP_LAYOUT_DEPENDENCY_MISSING"):
+            namespace["read_layouts"]([], Path("."), PROTOTYPES)
+
     def test_model_has_all_digits_and_aggregate_support(self):
         self.assertEqual(set(d for _,d,_ in PROTOTYPES),set('0123456789'))
         self.assertTrue(all(len(v)==384 for _,_,v in PROTOTYPES))
