@@ -20,6 +20,7 @@ PINS = {
     "collector": ("src/telega_capture/collector.py", "4314608593f7f8672bdc5aaa6a837e0fefdc0c39ac60407b875cda01e8082768", "telega_capture"),
     "cli": ("src/telega_capture/cli.py", "0bf7502dcff028380ec43c305634988b9fe92af2f492d31d96eee457df0ebcaa", "telega_capture"),
     "reviewer": ("scripts/review_saved_posts_peerid.py", "deb55c6089145b4bddcad43cae4372071bfdfe621e0bd9fcae792fbad62fa655", ""),
+    "legacy_reviewer": ("scripts/review_saved_posts.py", "4de011156dad81159053b1b038e929ee312df0cc196d11976be4924ca2f05814", ""),
     "batch": ("scripts/collect_saved_posts_accounts.py", "4f60a2069783c0783ce7c9aa5a82f6b3d2441b65e4e93f43bc7373e853ec449a", ""),
 }
 
@@ -32,7 +33,7 @@ def legacy_module(kind):
     return _load(kind)
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=5)
 def _load(kind):
     path, digest, package = PINS[kind]
     env = dict(os.environ, GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0")
