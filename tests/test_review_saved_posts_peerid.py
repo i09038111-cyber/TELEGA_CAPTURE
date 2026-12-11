@@ -68,6 +68,11 @@ class ReviewSavedPostsPeerIdSafetyTests(unittest.TestCase):
             ensure_incremental_output_safe(output, incremental=False)
 
 
+from legacy_online_fixture import legacy_module
+
+legacy_reviewer = legacy_module("reviewer")
+
+
 class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
     peer = -1001711631706
 
@@ -88,7 +93,7 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
             iter_messages=Mock(side_effect=self.iter_messages),
         )
         self.enterContext(patch.dict(os.environ, TELEGRAM_API_ID="1", TELEGRAM_API_HASH="test"))
-        self.enterContext(patch.object(reviewer, "TelegramClient", return_value=self.client))
+        self.enterContext(patch.object(legacy_reviewer, "TelegramClient", return_value=self.client))
 
     async def iter_messages(self, chat, *, reverse):
         for message in self.messages:
@@ -108,7 +113,7 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
                 self.client.get_entity.return_value = PeerChannel(raw)
                 peer = -(10**12 + raw)
                 self.messages = [self.message(1, PeerChannel(raw))]
-                records, _ = await reviewer.collect(
+                records, _ = await legacy_reviewer.collect(
                     self.config, self.output / str(raw), name,
                     expected_peer_id=peer, expected_account_id=42,
                 )
@@ -124,11 +129,11 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
             ("Ameneli Bets", -1001142024883),
             ("@in_the_plus_forecasts", None),
         ):
-            with self.subTest(source=source, peer=peer), patch.object(reviewer.Config, "read") as read:
+            with self.subTest(source=source, peer=peer), patch.object(legacy_reviewer.Config, "read") as read:
                 with self.assertRaisesRegex(RuntimeError, "Channel is excluded"):
-                    await reviewer.collect(self.config, self.output, source, expected_peer_id=peer)
+                    await legacy_reviewer.collect(self.config, self.output, source, expected_peer_id=peer)
                 read.assert_not_called()
-                reviewer.TelegramClient.assert_not_called()
+                legacy_reviewer.TelegramClient.assert_not_called()
                 self.client.connect.assert_not_called()
                 self.client.iter_messages.assert_not_called()
                 self.assertFalse(self.output.exists())
@@ -136,7 +141,7 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
     async def test_excluded_peer_discovered_during_resolution_is_never_collected(self):
         self.client.get_entity.return_value = PeerChannel(1142024883)
         with self.assertRaisesRegex(RuntimeError, "Channel is excluded"):
-            await reviewer.collect(self.config, self.output, "https://t.me/+opaque-invite")
+            await legacy_reviewer.collect(self.config, self.output, "https://t.me/+opaque-invite")
         self.client.iter_messages.assert_not_called()
         self.client.download_media.assert_not_called()
         self.client.disconnect.assert_awaited_once()
@@ -145,14 +150,14 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
     async def test_rejects_wrong_account_and_same_name_wrong_peer_before_read(self):
         self.client.get_me.return_value.id = 43
         with self.assertRaisesRegex(RuntimeError, "аккаунту"):
-            await reviewer.collect(self.config, self.output, "Ameneli Bets",
+            await legacy_reviewer.collect(self.config, self.output, "Ameneli Bets",
                                    expected_peer_id=self.peer, expected_account_id=42)
         self.client.get_entity.assert_not_called()
         self.client.get_me.return_value.id = 42
         self.client.get_entity.return_value = SimpleNamespace(title="Ameneli Bets")
-        with patch.object(reviewer.utils, "get_peer_id", return_value=self.peer - 1):
+        with patch.object(legacy_reviewer.utils, "get_peer_id", return_value=self.peer - 1):
             with self.assertRaisesRegex(RuntimeError, "другим peer ID"):
-                await reviewer.collect(self.config, self.output, "Ameneli Bets",
+                await legacy_reviewer.collect(self.config, self.output, "Ameneli Bets",
                                        expected_peer_id=self.peer, expected_account_id=42)
         self.client.iter_messages.assert_not_called()
 
@@ -168,7 +173,7 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
             self.message(8, saved=PeerUser(2666000)),
         ]
         self.messages[1].media = object()
-        records, _ = await reviewer.collect(
+        records, _ = await legacy_reviewer.collect(
             self.config, self.output, "Ameneli Bets",
             expected_peer_id=self.peer, expected_account_id=42,
             review_account_peer_ids=(self.peer, -(10**12 + 100)),
@@ -201,7 +206,7 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
         ]
         for message in self.messages:
             message.media = object()
-        records, _ = await reviewer.collect(
+        records, _ = await legacy_reviewer.collect(
             self.config, self.output, "Ameneli Bets",
             expected_peer_id=self.peer, expected_account_id=42,
             review_account_peer_ids=(self.peer,),
@@ -219,7 +224,7 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
         self.messages[1].media = object()
         self.client.download_media.side_effect = OSError("download failed")
         with self.assertRaisesRegex(OSError, "download failed"):
-            await reviewer.collect(
+            await legacy_reviewer.collect(
                 self.config, self.output, "Ameneli Bets",
                 expected_peer_id=self.peer, expected_account_id=42,
                 review_account_peer_ids=(self.peer,),
@@ -230,13 +235,13 @@ class VerifiedSavedPostsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_legacy_call_keeps_name_fallback(self):
         self.messages = [self.message(1)]
-        records, _ = await reviewer.collect(self.config, self.output, "Ameneli Bets")
+        records, _ = await legacy_reviewer.collect(self.config, self.output, "Ameneli Bets")
         self.assertEqual(records[0]["saved_message_ids"], [1])
         self.assertNotIn("source_peer_id", records[0])
         self.assertFalse((self.output / "review_required.json").exists())
 
     async def test_strict_empty_result_is_written(self):
-        records, _ = await reviewer.collect(
+        records, _ = await legacy_reviewer.collect(
             self.config, self.output, "Ameneli Bets",
             expected_peer_id=self.peer, expected_account_id=42,
             review_account_peer_ids=(self.peer,),

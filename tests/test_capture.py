@@ -6,10 +6,12 @@ from types import SimpleNamespace
 import json
 import unittest
 
-from telega_capture.collector import Collector
+from legacy_online_fixture import legacy_module
 from telega_capture.config import Config
 from telega_capture.store import Store
 
+
+Collector = legacy_module("collector").Collector
 
 START = datetime(2026, 10, 18, 19, tzinfo=timezone.utc)
 

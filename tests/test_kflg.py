@@ -13,7 +13,7 @@ from unittest import mock
 from telethon import types
 
 import rebuild_saved_posts
-import review_saved_posts
+from legacy_online_fixture import legacy_module
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -189,6 +189,7 @@ class KflgReviewRegressionTests(unittest.TestCase):
                 self.assertEqual(extract([], [{"text": body}]), expected)
 
     def test_collection_filters_saved_forwards_by_peer_id_without_resolving_channel(self):
+        legacy_reviewer = legacy_module("legacy_reviewer")
         message = SimpleNamespace(
             id=19002,
             fwd_from=SimpleNamespace(
@@ -231,19 +232,19 @@ class KflgReviewRegressionTests(unittest.TestCase):
             with (
                 mock.patch.dict(os.environ, env),
                 mock.patch.object(
-                    review_saved_posts.Config,
+                    legacy_reviewer.Config,
                     "read",
                     return_value=SimpleNamespace(session=Path("unused-session")),
                 ),
-                mock.patch.object(review_saved_posts, "TelegramClient", FakeClient),
+                mock.patch.object(legacy_reviewer, "TelegramClient", FakeClient),
                 mock.patch.object(
-                    review_saved_posts,
+                    legacy_reviewer,
                     "resolve_source",
                     side_effect=AssertionError("KFLG should not resolve the source channel"),
                 ),
             ):
                 records, _ = asyncio.run(
-                    review_saved_posts.collect(Path("unused-config.json"), output, "@kefolog")
+                    legacy_reviewer.collect(Path("unused-config.json"), output, "@kefolog")
                 )
 
         self.assertEqual(len(records), 1)

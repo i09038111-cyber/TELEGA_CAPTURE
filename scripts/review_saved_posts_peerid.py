@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
+import stat
 import re
 import asyncio
 from collections import defaultdict
@@ -25,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from telega_capture.config import Config, secure_local_auth_paths
 from telega_capture.channel_rules import get_channel_rule, normalize_source, source_message_link
 from telethon import TelegramClient, utils
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rebuild_saved_posts import rebuild as rebuild_saved_posts
 
 
@@ -341,6 +345,7 @@ async def collect(config_path: Path, output: Path, source: str,
                  expected_account_id: int | None = None,
                  review_account_peer_ids: tuple[int, ...] = (),
                  ) -> tuple[list[dict], Path]:
+    raise RuntimeError("CAPTURE_PROSPECTIVE_ROUTE_REQUIRED")
     channel_rule = _require_allowed_source(source, expected_peer_id)
     if not os.environ.get("TELEGRAM_API_ID") or not os.environ.get("TELEGRAM_API_HASH"):
         raise RuntimeError("TELEGRAM_API_ID / TELEGRAM_API_HASH не заданы в этом окне Termux")
@@ -1715,6 +1720,51 @@ def serve(output: Path, parsed_path: Path, host: str, port: int, extra_review_id
         server.server_close()
 
 
+
+class CaptureCollectorLockBusy(RuntimeError):
+    pass
+
+
+@contextlib.contextmanager
+def capture_collector_lock():
+    """CAPTURE_COLLECT_LOCK_V2: whole-session lock shared with the bridge candidate."""
+    lock_dir = Path.home() / ".cache" / "termux_bridge"
+    lock_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    dst = lock_dir.lstat()
+    if not stat.S_ISDIR(dst.st_mode) or dst.st_uid != os.getuid() or dst.st_mode & 0o077:
+        raise RuntimeError("COLLECTOR_LOCK_UNAVAILABLE")
+    lock_path = lock_dir / "capture_collect.lock"
+    inherited = os.environ.get("CAPTURE_COLLECT_LOCK_FD")
+    if inherited is not None:
+        try:
+            fd = int(inherited)
+            st = os.fstat(fd)
+            path_st = lock_path.lstat()
+        except (ValueError, OSError):
+            raise RuntimeError("COLLECTOR_LOCK_UNAVAILABLE") from None
+        if (not stat.S_ISREG(st.st_mode) or st.st_dev != path_st.st_dev or st.st_ino != path_st.st_ino
+                or st.st_uid != os.getuid() or st.st_nlink != 1 or st.st_mode & 0o077):
+            raise RuntimeError("COLLECTOR_LOCK_UNAVAILABLE")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise CaptureCollectorLockBusy("COLLECTOR_BUSY") from None
+        yield
+        return
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1 or st.st_mode & 0o077:
+            raise RuntimeError("COLLECTOR_LOCK_UNAVAILABLE")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise CaptureCollectorLockBusy("COLLECTOR_BUSY") from None
+        yield
+    finally:
+        os.close(fd)
+
+
 def main() -> int:
     os.umask(0o077)
     parser = argparse.ArgumentParser(description="Сбор и построчная ручная проверка постов из Telegram Избранного")
@@ -1871,4 +1921,12 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        with capture_collector_lock():
+            raise SystemExit(main())
+    except CaptureCollectorLockBusy:
+        print("COLLECTOR_BUSY", file=sys.stderr)
+        raise SystemExit(75) from None
+    except (OSError, RuntimeError):
+        print("COLLECTOR_LOCK_UNAVAILABLE", file=sys.stderr)
+        raise SystemExit(78) from None

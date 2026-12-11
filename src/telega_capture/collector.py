@@ -9,6 +9,7 @@ class Collector:
         self.client, self.store, self.since = client, store, since
 
     async def capture(self, entity, chat_id, message, *, advance=True):
+        raise RuntimeError("CAPTURE_PROSPECTIVE_ROUTE_REQUIRED")
         if not message or not getattr(message, "date", None):
             return False
         date = message.date.astimezone(timezone.utc)
@@ -45,6 +46,7 @@ class Collector:
         return self.store.save(chat_id, message.id, date, raw, key, media, advance)
 
     async def sync(self, entity, chat_id, overlap_ids=200):
+        raise RuntimeError("CAPTURE_PROSPECTIVE_ROUTE_REQUIRED")
         cursor = self.store.checkpoint(chat_id)
         latest = await self.client.get_messages(entity, limit=1)
         if not latest:
@@ -67,6 +69,7 @@ class Collector:
         return {"new_revisions": count, "checkpoint": self.store.checkpoint(chat_id)}
 
     async def audit(self, entity, chat_id, start, end):
+        raise RuntimeError("CAPTURE_PROSPECTIVE_ROUTE_REQUIRED")
         if start < 1 or end < start or end - start + 1 > 10000:
             raise ValueError("audit requires an inclusive range of 1..10000 positive IDs")
         report = {"present": 0, "unavailable": 0, "before_since": 0}

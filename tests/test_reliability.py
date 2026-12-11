@@ -14,11 +14,13 @@ import unittest
 import zipfile
 
 from telega_capture.cli import main
-from telega_capture.collector import Collector
+from legacy_online_fixture import legacy_module
 from telega_capture.config import Config
 from telega_capture.store import Store
 from test_capture import Client, Message, START
 
+
+Collector = legacy_module("collector").Collector
 
 class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -259,8 +261,9 @@ class ConfigAndCliTests(unittest.TestCase):
             path = Path(tmp) / "config.json"
             path.write_text('{"sources": ["@test"]}')
             stderr = StringIO()
-            with patch("telega_capture.cli.online", AsyncMock(side_effect=RuntimeError("SENSITIVE_SENTINEL"))), redirect_stderr(stderr):
-                self.assertEqual(main(["--config", str(path), "sync"]), 1)
+            legacy_cli = legacy_module("cli")
+            with patch.object(legacy_cli, "online", AsyncMock(side_effect=RuntimeError("SENSITIVE_SENTINEL"))), redirect_stderr(stderr):
+                self.assertEqual(legacy_cli.main(["--config", str(path), "sync"]), 1)
             self.assertNotIn("SENSITIVE_SENTINEL", stderr.getvalue())
 
     def test_future_schema_is_not_silently_downgraded_and_lock_is_released(self):

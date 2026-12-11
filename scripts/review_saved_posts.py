@@ -309,6 +309,7 @@ async def collect(config_path: Path, output: Path, source: str,
                  baseline_signatures: dict[int, tuple[str, tuple[str, ...]]] | None = None,
                  session_override: Path | None = None
                  ) -> tuple[list[dict], Path]:
+    raise RuntimeError("CAPTURE_PROSPECTIVE_ROUTE_REQUIRED")
     channel_rule = get_channel_rule(source)
     if channel_rule.get("excluded_from_processing"):
         raise RuntimeError(f"Channel is excluded from collection and review: {source}")

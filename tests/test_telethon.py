@@ -6,9 +6,11 @@ from tempfile import TemporaryDirectory
 import json
 import unittest
 
-from telega_capture.collector import Collector
+from legacy_online_fixture import legacy_module
 from telega_capture.store import Store
 
+
+Collector = legacy_module("collector").Collector
 
 @unittest.skipUnless(find_spec("telethon"), "Telethon not installed; core tests are dependency-free")
 class TelethonObjectTests(unittest.IsolatedAsyncioTestCase):
