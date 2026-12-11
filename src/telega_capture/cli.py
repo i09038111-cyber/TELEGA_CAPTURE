@@ -25,6 +25,7 @@ def emit(value):
 
 async def online(args, config, store):
     # Omit excluded channels from multi-source sync without blocking other sources.
+    raise RuntimeError("CAPTURE_PROSPECTIVE_ROUTE_REQUIRED")
     if args.command == "login":
         allowed_sources = []
     else:
@@ -652,6 +653,8 @@ def main(argv=None):
     media_args.add_argument("--chat-id", type=int, required=True, help="Numeric Telegram chat ID")
     media_args.add_argument("--output", type=Path, help="JSONL manifest path; defaults to Android Download/TELEGA_CAPTURE_MTPROTO")
     args = parser.parse_args(argv)
+    if args.command in {"login", "sync", "audit"}:
+        raise RuntimeError("CAPTURE_PROSPECTIVE_ROUTE_REQUIRED")
     store = None
     try:
         if args.command == "parse-archive":

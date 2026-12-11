@@ -13,7 +13,9 @@ from unittest.mock import AsyncMock, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import collect_saved_posts_accounts as collector
+from legacy_online_fixture import legacy_module
+
+collector = legacy_module("batch")
 
 
 class TwoAccountCollectionTests(unittest.TestCase):

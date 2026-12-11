@@ -8,11 +8,13 @@ import json
 import sqlite3
 import unittest
 
-from telega_capture.collector import Collector
+from legacy_online_fixture import legacy_module
 from telega_capture.identity import canonical, content, fingerprint
 from telega_capture.store import Store
 from test_capture import Client, Message, START
 
+
+Collector = legacy_module("collector").Collector
 
 def raw(mid=1, text="Ставка 2.10", views=1):
     return {"_": "Message", "id": mid, "date": START.isoformat(), "message": text,

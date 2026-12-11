@@ -141,6 +141,7 @@ def add_provenance(path: Path, account: dict, source_name: str, source_peer_id: 
 
 
 def main() -> int:
+    raise RuntimeError("CAPTURE_PROSPECTIVE_ROUTE_REQUIRED")
     os.umask(0o077)
     parser = argparse.ArgumentParser(
         description="Однократный сбор пересланных постов из Избранного аккаунтов A1 и A2"
